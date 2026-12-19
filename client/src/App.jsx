@@ -5,6 +5,7 @@ import "./App.css";
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "")
 ).replace(/\/+$/, "");
+const API_CONFIG_ERROR = !API_BASE_URL && !import.meta.env.DEV;
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
@@ -53,6 +54,12 @@ function StoreApp() {
       try {
         setLoading(true);
         setError("");
+
+        if (API_CONFIG_ERROR) {
+          throw new Error(
+            "Backend URL configured nahi hai. Vercel Project Settings > Environment Variables mein VITE_API_URL ko Render API URL se set karke redeploy karein."
+          );
+        }
 
         const response = await fetch(API_URL);
 
