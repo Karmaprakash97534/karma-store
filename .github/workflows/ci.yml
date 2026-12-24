@@ -32,4 +32,7 @@ jobs:
           node --check server/src/routes/productRoutes.js
           node --check server/src/routes/orderRoutes.js
           node --check server/src/routes/sellerRoutes.js
+          node --check server/src/routes/adminRoutes.js
+          node --check server/src/middleware/requireAdmin.js
+          node --check server/src/utils/adminAuth.js
           node --check server/src/models/SellerApplication.js
