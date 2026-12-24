@@ -3,7 +3,10 @@ import { useState } from "react";
 import "./Admin.css";
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "")
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? "http://localhost:5000"
+    : "https://karma-store-mansi.onrender.com")
 ).replace(/\/+$/, "");
 
 const API_URL = `${API_BASE_URL}/api/v1/orders`;
@@ -43,7 +46,10 @@ function Admin() {
         },
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({
+        success: false,
+        message: "Backend ne valid JSON response nahi diya.",
+      }));
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Orders load nahi hue.");
@@ -75,7 +81,10 @@ function Admin() {
         body: JSON.stringify({ status }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({
+        success: false,
+        message: "Backend ne valid JSON response nahi diya.",
+      }));
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Status update nahi hua.");
