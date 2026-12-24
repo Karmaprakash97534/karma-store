@@ -1,5 +1,6 @@
 
 import Admin from "./Admin";
+import TrackOrder from "./TrackOrder";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -330,6 +331,7 @@ function StoreApp() {
           <a href="#home">Home</a>
           <a href="#products">Shop</a>
           <a href="#products">New Arrivals</a>
+          <a href="/track">Track Order</a>
           <a href="/admin">Admin</a>
         </nav>
 
@@ -820,6 +822,10 @@ function App() {
 
   if (path === "/admin") {
     return <Admin />;
+  }
+
+  if (path === "/track") {
+    return <TrackOrder />;
   }
 
   return <StoreApp />;
