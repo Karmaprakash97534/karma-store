@@ -16,7 +16,7 @@ A React + Vite storefront with an Express API, MongoDB products/orders, shopping
    npm install
    ```
 
-3. Copy `server/.env.example` to `server/.env`, then set a valid `MONGODB_URI` and a strong unique `ADMIN_PASSWORD`.
+3. Copy `server/.env.example` to `server/.env`, then set `MONGODB_URI`, a strong unique `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET`, and `SELLER_JWT_SECRET`.
 4. Copy `client/.env.example` to `client/.env` if you need to change the API URL.
 5. Start both frontend and backend:
 
@@ -50,7 +50,10 @@ npm run lint
 ## Environment and security
 - Never commit `.env` files or credentials. `.env.example` files contain placeholders only.
 - Rotate any database password or admin password that was previously shared in an archive, screenshot, chat, or repository.
-- Admin access currently uses a shared password header. For a public production deployment, replace this with proper user accounts, hashed passwords, sessions or short-lived tokens, rate limiting, audit logs, and HTTPS.
+- Admin APIs use a short-lived (2-hour) signed Bearer JWT issued by `POST /api/v1/admin/login`. The Angular admin portal keeps this token in memory and clears it when the API reports an expired session.
+- Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_JWT_SECRET` to a cryptographically random secret of at least 32 bytes. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and store it only in Render environment variables or your local `.env`.
+- Seller access uses `SELLER_JWT_SECRET`; keep it separate from `ADMIN_JWT_SECRET` and make it at least 32 bytes.
+- Login throttling is currently process-local. Use a shared rate-limit store before running multiple backend instances. Add audit logging and MFA before handling high-value production operations.
 - Configure production CORS to the exact deployed frontend origin.
 - Use a dedicated least-privilege database user and backups.
 - Add a payment provider only through a server-side integration; the current checkout supports COD only.
