@@ -116,3 +116,16 @@ footer p, footer small { margin: 0; color: #c6c7bf; font-size: 12px; }
 @media(max-width:420px){.shop-tools{grid-template-columns:1fr}.search-field{grid-column:auto}}
 
 .footer-track-link{color:#fff;font-size:12px;text-decoration:none}.footer-track-link:hover{color:#ff7a1a}
+
+/* KARVIO multi-category marketplace discovery */
+.market-category-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 58px}
+.market-category{display:flex;min-height:132px;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;padding:18px;border:1px solid var(--line);background:#fff;color:var(--ink);text-align:left;cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s}
+.market-category:hover{transform:translateY(-3px);border-color:#ff7a1a;box-shadow:0 10px 24px rgba(20,30,45,.08)}
+.market-category.active{border-color:#ff7a1a;background:#fff8f1;box-shadow:inset 0 0 0 1px #ff7a1a}
+.market-category>span{font-size:27px;line-height:1.2}
+.market-category strong{font-size:14px}
+.market-category small{font-size:11px;color:var(--muted);line-height:1.4}
+.marketplace-list-heading{margin-bottom:22px}
+.marketplace-list-heading h2{font-size:clamp(25px,2.6vw,34px)}
+@media(max-width:900px){.market-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.market-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:42px}.market-category{min-height:116px;padding:13px}.market-category strong{font-size:13px}.market-category small{font-size:10px}.marketplace-list-heading{align-items:flex-end}.marketplace-list-heading>span{font-size:11px}}

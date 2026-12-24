@@ -13,7 +13,18 @@ const API_BASE_URL = (
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
-const CART_KEY = "karmaStoreCart";
+const CART_KEY = "karvioCart";
+
+const marketplaceCategories = [
+  { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"] },
+  { name: "Electronics", icon: "🎧", detail: "Mobiles, audio & gadgets", matches: ["electronics", "mobiles", "audio", "computers", "accessories"] },
+  { name: "Home & Kitchen", icon: "🏠", detail: "Home, decor & appliances", matches: ["home & kitchen", "home", "kitchen", "furniture", "appliances", "decor"] },
+  { name: "Beauty", icon: "✨", detail: "Skincare & personal care", matches: ["beauty", "skincare", "makeup", "personal care"] },
+  { name: "Sports", icon: "🏃", detail: "Fitness & outdoor gear", matches: ["sports", "fitness", "outdoor"] },
+  { name: "Toys & Baby", icon: "🧸", detail: "Toys, baby & learning", matches: ["toys & baby", "toys", "baby", "kids"] },
+  { name: "Books", icon: "📚", detail: "Books & stationery", matches: ["books", "stationery"] },
+  { name: "Grocery", icon: "🛒", detail: "Daily essentials", matches: ["grocery", "groceries", "daily essentials"] },
+];
 
 function StoreApp() {
   const [products, setProducts] = useState([]);
@@ -130,13 +141,14 @@ function StoreApp() {
   );
 
   const shippingFee = cartTotal >= 1999 || cartTotal === 0 ? 0 : 99;
-  const categories = ["All", ...new Set(products.map((product) => product.category).filter(Boolean))];
+  const categories = ["All", ...new Set([...marketplaceCategories.map((category) => category.name), ...products.map((product) => product.category).filter(Boolean)])];
   const filteredProducts = products
     .filter((product) => {
       const query = searchTerm.trim().toLowerCase();
       const matchesSearch = !query || [product.name, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
-      const matchesCategory = selectedCategory === "All" || product.category === selectedCategory;
+      const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
+      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       return matchesSearch && matchesCategory;
     })
     .sort((a, b) => {
@@ -151,7 +163,7 @@ function StoreApp() {
     const sizes =
       Array.isArray(product.sizes) && product.sizes.length > 0
         ? product.sizes
-        : ["S", "M", "L", "XL"];
+        : ["One Size"];
 
     const size = selectedSizes[product._id] || sizes[0];
     const stock = Number(product.stock || 0);
@@ -289,9 +301,12 @@ function StoreApp() {
       localStorage.removeItem(CART_KEY);
 
       alert(
-        `Order successfully placed!\n` +
-          `Order ID: ${orderId}\n` +
-          `Total: ₹${finalAmount.toLocaleString("en-IN")}\n` +
+        `Order successfully placed!
+` +
+          `Order ID: ${orderId}
+` +
+          `Total: ₹${finalAmount.toLocaleString("en-IN")}
+` +
           "Payment: Cash on Delivery"
       );
 
@@ -327,7 +342,8 @@ function StoreApp() {
         <nav>
           <a href="#home">Home</a>
           <a href="#products">Shop</a>
-          <a href="#products">New Arrivals</a>
+          <a href="#categories">Categories</a>
+          <a href="#products">Deals</a>
           <a href="/track">Track Order</a>
           <a href="/admin">Admin</a>
         </nav>
@@ -349,8 +365,8 @@ function StoreApp() {
             <h1>Discover More. Shop Better.</h1>
 
             <p>
-              Discover your style with the latest clothing
-              collections at KARVIO.
+              Shop fashion, electronics, home essentials and more—all in one place.
+              Discover more with KARVIO.
             </p>
 
             <a className="shop-button" href="#products">
@@ -362,11 +378,21 @@ function StoreApp() {
         <section className="products-section" id="products">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">CURATED FOR YOU</p>
-              <h2>Trending Collection</h2>
+              <p className="eyebrow">ONE STORE. MANY DISCOVERIES.</p>
+              <h2>Shop by Category</h2>
             </div>
 
-            <span>Fashion • Comfort • Quality</span>
+            <span>Everything you need, in one place</span>
+          </div>
+
+          <div className="market-category-grid" id="categories">
+            <button className={selectedCategory === "All" ? "market-category active" : "market-category"} onClick={() => setSelectedCategory("All")} type="button"><span>🛍️</span><strong>All Products</strong><small>Explore everything</small></button>
+            {marketplaceCategories.map((category) => <button key={category.name} className={selectedCategory === category.name ? "market-category active" : "market-category"} onClick={() => setSelectedCategory(category.name)} type="button"><span>{category.icon}</span><strong>{category.name}</strong><small>{category.detail}</small></button>)}
+          </div>
+
+          <div className="section-heading marketplace-list-heading">
+            <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
+            <span>{filteredProducts.length} products</span>
           </div>
 
           <div className="shop-tools" role="search" aria-label="Find products">
@@ -425,7 +451,7 @@ function StoreApp() {
                   Array.isArray(product.sizes) &&
                   product.sizes.length > 0
                     ? product.sizes
-                    : ["S", "M", "L", "XL"];
+                    : ["One Size"];
 
                 return (
                   <article
@@ -462,7 +488,7 @@ function StoreApp() {
                       className="size-label"
                       htmlFor={`size-${product._id}`}
                     >
-                      Select Size
+                      Select Option
                     </label>
 
                     <select
@@ -512,7 +538,7 @@ function StoreApp() {
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
-        <p>Discover More. Shop Better.</p>
+        <p>Discover More. Shop Better. Fashion, tech, home and everyday essentials.</p>
 
         <small>© {new Date().getFullYear()} KARVIO</small>
         <a className="footer-track-link" href="/track">Track your order</a>
