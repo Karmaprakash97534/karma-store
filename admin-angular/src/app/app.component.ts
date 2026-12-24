@@ -14,6 +14,7 @@ interface SellerApplication {
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
 }
+interface AdminOrder { _id: string; customer?: { name?: string; phone?: string; city?: string; state?: string; pincode?: string }; items?: { name: string; quantity: number; price: number }[]; subtotal: number; shippingFee: number; total: number; paymentMethod: string; status: string; createdAt: string; }
 interface AdminProduct { _id: string; name: string; category: string; description?: string; price: number; stock: number; image?: string; sizes?: string[]; active: boolean; sellerId?: string | null; createdAt?: string; }
 interface SellerProduct {
   _id: string; name: string; category: string; description?: string;
@@ -38,11 +39,12 @@ const emptyProduct = (): ProductForm => ({
         <p class="nav-label">WORKSPACE</p>
         <button class="nav" [class.active]="view === 'admin'" (click)="view = 'admin'">▦ &nbsp; Admin review</button>
         <button class="nav" [class.active]="view === 'catalog'" (click)="view = 'catalog'; loadAdminProducts()">▤ &nbsp; Product moderation</button>
+        <button class="nav" [class.active]="view === 'orders'" (click)="view = 'orders'; loadOrders()">▧ &nbsp; Orders</button>
         <button class="nav" [class.active]="view === 'seller'" (click)="view = 'seller'">▣ &nbsp; Seller workspace</button>
         <div class="sidebar-foot">Marketplace administration<br><span>React storefront · Angular admin & seller</span></div>
       </aside>
       <main class="main">
-        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : 'SELLER' }}</span><h1>{{ view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
+        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : view === 'orders' ? 'ORDERS' : 'SELLER' }}</span><h1>{{ view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : view === 'orders' ? 'Order management' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
 
         <ng-container *ngIf="view === 'admin'">
           <section class="intro"><div><h2>Seller review queue</h2><p>Review marketplace partner applications before granting seller access.</p></div><span class="count">{{ applications.length }} records</span></section>
@@ -69,6 +71,19 @@ const emptyProduct = (): ProductForm => ({
             <div class="empty" *ngIf="!adminProducts.length">No catalogue loaded. Authorize above to view products.</div>
             <div class="table-wrap" *ngIf="adminProducts.length"><table><thead><tr><th>PRODUCT</th><th>PRICE</th><th>STOCK</th><th>OWNER</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
               <tr *ngFor="let p of adminProducts"><td><strong>{{ p.name }}</strong><small>{{ p.category }}</small></td><td>₹{{ p.price }}</td><td>{{ p.stock }}</td><td>{{ p.sellerId ? 'Marketplace seller' : 'KARVIO admin' }}</td><td><span class="status" [class.approved]="p.active" [class.pending]="!p.active">{{ p.active ? 'Published' : 'Pending / hidden' }}</span></td><td><button *ngIf="!p.active" class="approve" (click)="setProductVisibility(p, true)" [disabled]="productLoading">Publish</button><button *ngIf="p.active" class="reject" (click)="setProductVisibility(p, false)" [disabled]="productLoading">Unpublish</button></td></tr>
+            </tbody></table></div>
+          </section>
+        </ng-container>
+
+
+        <ng-container *ngIf="view === 'orders'">
+          <section class="intro"><div><h2>Order management</h2><p>Review customer orders and update fulfilment status.</p></div><span class="count">{{ adminOrders.length }} orders</span></section>
+          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Enter the backend admin password to load customer orders.</p></div><div class="auth-controls"><input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadOrders()"><button (click)="loadOrders()" [disabled]="ordersLoading">{{ ordersLoading ? 'Loading…' : 'Load orders' }}</button></div></section>
+          <p class="message error" *ngIf="ordersError">{{ ordersError }}</p><p class="message success" *ngIf="ordersNotice">{{ ordersNotice }}</p>
+          <section class="table-card"><div class="table-head"><div><h3>Recent orders</h3><p>Latest 100 orders from the marketplace.</p></div><span class="pill">COD ORDERS</span></div>
+            <div class="empty" *ngIf="!adminOrders.length">No orders loaded. Authorize above to view orders.</div>
+            <div class="table-wrap" *ngIf="adminOrders.length"><table><thead><tr><th>ORDER</th><th>CUSTOMER</th><th>ITEMS</th><th>TOTAL</th><th>PAYMENT</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>
+              <tr *ngFor="let o of adminOrders"><td><strong>#{{ o._id.slice(-8).toUpperCase() }}</strong><small>{{ o.createdAt | date:'medium' }}</small></td><td>{{ o.customer?.name }}<small>{{ o.customer?.phone }} · {{ o.customer?.city }}</small></td><td>{{ o.items?.length || 0 }} lines<small>{{ o.items?.slice(0,2)?.map ? '' : '' }}</small></td><td>₹{{ o.total }}</td><td>{{ o.paymentMethod }}</td><td><span class="status" [class.approved]="o.status === 'Delivered'" [class.pending]="o.status === 'Pending'">{{ o.status }}</span></td><td><select #status [value]="o.status"><option>Pending</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select><button (click)="updateOrderStatus(o, status.value)" [disabled]="ordersLoading">Save</button></td></tr>
             </tbody></table></div>
           </section>
         </ng-container>
@@ -113,7 +128,7 @@ export class AppComponent {
   private readonly http = inject(HttpClient);
   readonly year = new Date().getFullYear();
   readonly apiBase = (globalThis as typeof globalThis & { KARVIO_API_URL?: string }).KARVIO_API_URL || 'http://localhost:5000/api/v1';
-  view: 'admin' | 'catalog' | 'seller' = 'admin';
+  view: 'admin' | 'catalog' | 'orders' | 'seller' = 'admin';
   adminPassword = '';
   applications: SellerApplication[] = [];
   loading = false;
@@ -127,7 +142,7 @@ export class AppComponent {
   sellerError = '';
   sellerNotice = '';
   products: SellerProduct[] = [];
-  adminProducts: AdminProduct[] = [];
+  adminProducts: AdminProduct[] = [];\n  adminOrders: AdminOrder[] = [];\n  ordersLoading = false;\n  ordersError = '';\n  ordersNotice = '';
   productLoading = false;
   catalogError = '';
   catalogNotice = '';
@@ -135,6 +150,24 @@ export class AppComponent {
   editingId = '';
 
 
+
+  loadOrders(): void {
+    if (!this.adminPassword.trim()) { this.ordersError = 'Enter the admin password first.'; return; }
+    this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
+    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    this.http.get<{ orders: AdminOrder[] }>(this.apiBase + '/orders', { headers }).subscribe({
+      next: (r) => { this.adminOrders = r.orders || []; this.ordersLoading = false; },
+      error: (e: { error?: { message?: string } }) => { this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not load orders.'; }
+    });
+  }
+  updateOrderStatus(order: AdminOrder, status: string): void {
+    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
+    this.http.patch(this.apiBase + '/orders/' + order._id + '/status', { status }, { headers }).subscribe({
+      next: () => { order.status = status; this.ordersLoading = false; this.ordersNotice = 'Order ' + order._id.slice(-8).toUpperCase() + ' updated to ' + status + '.'; },
+      error: (e: { error?: { message?: string } }) => { this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not update order status.'; }
+    });
+  }
   loadAdminProducts(): void {
     if (!this.adminPassword.trim()) { this.catalogError = 'Enter the admin password first.'; return; }
     this.productLoading = true; this.catalogError = ''; this.catalogNotice = '';
