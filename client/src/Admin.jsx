@@ -118,14 +118,15 @@ function Admin() {
     <main className="admin-page">
       <header className="admin-header">
         <div>
-          <p className="admin-eyebrow">KARMA STORE</p>
+          <p className="admin-eyebrow">KARVIO STORE</p>
           <h1>Admin Panel</h1>
           <p>Orders aur delivery status manage karein.</p>
         </div>
 
-        <a className="admin-store-link" href="/">
-          ← Back to Store
-        </a>
+        <div className="admin-toolbar-actions">
+          <a className="admin-store-link" href="/admin/products">Manage Products →</a>
+          <a className="admin-store-link" href="/">← Back to Store</a>
+        </div>
       </header>
 
       {!authenticated && (
@@ -267,7 +268,7 @@ function Admin() {
       )}
 
       <footer className="admin-footer">
-        Karma Store Admin · Keep customer information private
+        KARVIO Admin · Keep customer information private
       </footer>
     </main>
   );

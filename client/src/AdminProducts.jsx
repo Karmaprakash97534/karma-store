@@ -1,0 +1,143 @@
+import { useEffect, useState } from "react";
+import "./AdminProducts.css";
+
+const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
+const API = `${API_BASE}/api/v1/products`;
+const emptyForm = { name: "", category: "Clothing", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL", active: true };
+const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+
+export default function AdminProducts() {
+  const [password, setPassword] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [products, setProducts] = useState([]);
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function request(url, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: { "Content-Type": "application/json", "x-admin-password": password, ...(options.headers || {}) },
+    });
+    const result = await response.json().catch(() => ({ success: false, message: "Invalid server response." }));
+    if (!response.ok || !result.success) throw new Error(result.message || "Request failed.");
+    return result;
+  }
+
+  async function loadProducts() {
+    setLoading(true); setError("");
+    try {
+      const result = await request(`${API}/admin`);
+      setProducts(result.products || []);
+      setAuthenticated(true);
+    } catch (err) {
+      setAuthenticated(false); setError(err.message);
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { if (authenticated) loadProducts(); }, [authenticated]);
+
+  function editProduct(product) {
+    setEditingId(product._id);
+    setForm({
+      name: product.name || "", category: product.category || "Clothing",
+      description: product.description || "", price: String(product.price ?? ""),
+      stock: String(product.stock ?? 0), image: product.image || "",
+      sizes: (product.sizes || []).join(", "), active: product.active !== false,
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetForm() { setForm(emptyForm); setEditingId(""); }
+
+  async function saveProduct(event) {
+    event.preventDefault(); setSaving(true); setError(""); setMessage("");
+    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    try {
+      const result = await request(editingId ? `${API}/${editingId}` : API, {
+        method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
+      });
+      setMessage(result.message); resetForm(); await loadProducts();
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  }
+
+  async function archiveProduct(product) {
+    if (!window.confirm(`Hide "${product.name}" from the storefront?`)) return;
+    setError(""); setMessage("");
+    try {
+      const result = await request(`${API}/${product._id}`, { method: "DELETE" });
+      setMessage(result.message); await loadProducts();
+    } catch (err) { setError(err.message); }
+  }
+
+  async function restoreProduct(product) {
+    setError(""); setMessage("");
+    try {
+      const result = await request(`${API}/${product._id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ ...product, active: true }),
+      });
+      setMessage(result.message); await loadProducts();
+    } catch (err) { setError(err.message); }
+  }
+
+  function logout() {
+    setPassword(""); setAuthenticated(false); setProducts([]); resetForm(); setMessage(""); setError("");
+  }
+
+  return (
+    <main className="catalog-admin">
+      <header className="catalog-admin-header">
+        <div><a href="/" className="catalog-brand">KARVIO<span>.</span></a><p>STORE MANAGEMENT</p><h1>Product catalogue</h1><small>Add products, update pricing and manage stock.</small></div>
+        <nav><a href="/admin">Order dashboard</a><a href="/">View store</a></nav>
+      </header>
+
+      {!authenticated ? (
+        <form className="catalog-login" onSubmit={(event) => { event.preventDefault(); setAuthenticated(true); }}>
+          <h2>Admin access</h2><p>Enter the ADMIN_PASSWORD configured on your Render backend.</p>
+          <label htmlFor="catalog-password">Admin password</label>
+          <input id="catalog-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+          {error && <p className="catalog-error" role="alert">{error}</p>}
+          <button disabled={loading}>{loading ? "Checking…" : "Open catalogue"}</button>
+        </form>
+      ) : (
+        <>
+          <div className="catalog-toolbar"><div><strong>{products.length} products</strong><span>{products.filter((p) => p.active).length} active in store</span></div><button className="catalog-logout" onClick={logout}>Logout</button></div>
+          <section className="catalog-editor">
+            <div className="catalog-section-title"><div><p>{editingId ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editingId ? "Update product" : "Add a product"}</h2></div>{editingId && <button className="catalog-cancel" type="button" onClick={resetForm}>Cancel edit</button>}</div>
+            <form onSubmit={saveProduct}>
+              <div className="catalog-form-grid">
+                <label>Product name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} required /></label>
+                <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
+                <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
+                <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
+                <label className="catalog-wide">Product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+                <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
+              </div>
+              <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
+            </form>
+          </section>
+
+          {error && <p className="catalog-error" role="alert">{error}</p>}
+          {message && <p className="catalog-success" role="status">{message}</p>}
+          <section className="catalog-list">
+            <div className="catalog-section-title"><div><p>INVENTORY</p><h2>All products</h2></div><button className="catalog-refresh" onClick={loadProducts} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+            {products.length === 0 ? <p className="catalog-empty">No products found. Add your first product above.</p> : products.map((product) => (
+              <article className={`catalog-product ${product.active ? "" : "is-archived"}`} key={product._id}>
+                <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
+                <div className="catalog-product-info"><strong>{product.name}</strong><span>{product.category} · {money(product.price)} · Stock: {product.stock}</span><small>{product.active ? "Visible in store" : "Hidden from store"}</small></div>
+                <div className="catalog-product-actions"><button onClick={() => editProduct(product)}>Edit</button>{product.active ? <button className="catalog-hide" onClick={() => archiveProduct(product)}>Hide</button> : <button className="catalog-restore" onClick={() => restoreProduct(product)}>Restore</button>}</div>
+              </article>
+            ))}
+          </section>
+        </>
+      )}
+      <footer className="catalog-admin-footer">KARVIO · Product operations</footer>
+    </main>
+  );
+}
