@@ -305,7 +305,7 @@ function StoreApp() {
 
       <header className="navbar">
         <a className="logo" href="#home">
-          KARMA <span>STORE.</span>
+          KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
         <nav>
@@ -327,13 +327,13 @@ function StoreApp() {
       <main>
         <section className="hero" id="home">
           <div className="hero-content">
-            <p className="eyebrow">THE NEW FASHION ERA</p>
+            <p className="eyebrow">WELCOME TO KARVIO</p>
 
-            <h1>Style That Speaks. Quality That Lasts.</h1>
+            <h1>Discover More. Shop Better.</h1>
 
             <p>
               Discover your style with the latest clothing
-              collections at Karma Store.
+              collections at KARVIO.
             </p>
 
             <a className="shop-button" href="#products">
@@ -464,9 +464,9 @@ function StoreApp() {
           KARMA <span>STORE.</span>
         </a>
 
-        <p>Wear Your Style. Own Your Karma.</p>
+        <p>Discover More. Shop Better.</p>
 
-        <small>© {new Date().getFullYear()} Karma Store</small>
+        <small>© {new Date().getFullYear()} KARVIO</small>
       </footer>
 
       {/* Shopping cart modal */}
