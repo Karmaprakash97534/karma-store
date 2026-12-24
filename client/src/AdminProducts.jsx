@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
@@ -8,7 +8,7 @@ const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
 export default function AdminProducts() {
   const [password, setPassword] = useState("");
-  const [authenticated, setAuthenticated] = useState(false);
+  const [adminToken, setAdminToken] = useState("");
   const [products, setProducts] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState("");
@@ -17,28 +17,55 @@ export default function AdminProducts() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function request(url, options = {}) {
+  async function request(url, options = {}, token = adminToken) {
     const response = await fetch(url, {
       ...options,
-      headers: { "Content-Type": "application/json", "x-admin-password": password, ...(options.headers || {}) },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(options.headers || {}) },
     });
     const result = await response.json().catch(() => ({ success: false, message: "Invalid server response." }));
-    if (!response.ok || !result.success) throw new Error(result.message || "Request failed.");
+    if (!response.ok || !result.success) {
+      if (response.status === 401) {
+        setAdminToken("");
+        setProducts([]);
+      }
+      throw new Error(result.message || "Request failed.");
+    }
     return result;
   }
 
-  async function loadProducts() {
+  async function loadProducts(token = adminToken) {
     setLoading(true); setError("");
     try {
-      const result = await request(`${API}/admin`);
+      const result = await request(`${API}/admin`, {}, token);
       setProducts(result.products || []);
-      setAuthenticated(true);
     } catch (err) {
-      setAuthenticated(false); setError(err.message);
+      setError(err.message);
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { if (authenticated) loadProducts(); }, [authenticated]);
+  async function signIn(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/admin/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const result = await response.json().catch(() => ({ success: false, message: "Invalid server response." }));
+      if (!response.ok || !result.success || !result.accessToken) {
+        throw new Error(result.message || "Admin sign in failed.");
+      }
+      setPassword("");
+      setAdminToken(result.accessToken);
+      await loadProducts(result.accessToken);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function editProduct(product) {
     setEditingId(product._id);
@@ -86,7 +113,7 @@ export default function AdminProducts() {
   }
 
   function logout() {
-    setPassword(""); setAuthenticated(false); setProducts([]); resetForm(); setMessage(""); setError("");
+    setPassword(""); setAdminToken(""); setProducts([]); resetForm(); setMessage(""); setError("");
   }
 
   return (
@@ -96,9 +123,9 @@ export default function AdminProducts() {
         <nav><a href="/admin">Order dashboard</a><a href="/">View store</a></nav>
       </header>
 
-      {!authenticated ? (
-        <form className="catalog-login" onSubmit={(event) => { event.preventDefault(); setAuthenticated(true); }}>
-          <h2>Admin access</h2><p>Enter the ADMIN_PASSWORD configured on your Render backend.</p>
+      {!adminToken ? (
+        <form className="catalog-login" onSubmit={signIn}>
+          <h2>Admin access</h2><p>Sign in with your backend admin password. Your session uses a short-lived secure token.</p>
           <label htmlFor="catalog-password">Admin password</label>
           <input id="catalog-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
           {error && <p className="catalog-error" role="alert">{error}</p>}
