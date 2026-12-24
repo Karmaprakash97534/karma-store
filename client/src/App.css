@@ -85,3 +85,21 @@ footer p, footer small { margin: 0; color: #c6c7bf; font-size: 12px; }
 @media (max-width: 900px) { .navbar { padding-inline: 24px; } .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 16px; } .products-section { padding-top: 60px; } .hero { min-height: 520px; padding-inline: 7vw; } }
 @media (max-width: 620px) { footer { flex-wrap: wrap; padding: 23px 18px; } footer p { order: 3; width: 100%; } .announcement { font-size: 9px; letter-spacing: 1px; } .navbar { min-height: 70px; padding-inline: 16px; gap: 12px; } .logo { font-size: 19px; } .navbar nav { display: none; } .cart-button { padding: 11px 12px; } .hero { min-height: 520px; padding: 48px 24px; background-position: 58% center; } .hero::before { background: linear-gradient(90deg, rgba(247,247,239,.97) 0%, rgba(247,247,239,.87) 55%, rgba(247,247,239,.2) 100%); } .hero h1 { font-size: clamp(39px, 12vw, 55px); letter-spacing: -2px; } .hero-content > p:not(.eyebrow) { font-size: 14px; } .products-section { padding: 54px 16px 68px; } .section-heading { align-items: flex-start; flex-direction: column; } .product-grid { gap: 27px 12px; } .product-category { margin-top: 12px; font-size: 9px; } .product-card h3 { font-size: 13px; } .product-description { font-size: 11px; } .product-bottom strong { font-size: 14px; } .product-bottom button { padding-inline: 6px; font-size: 10px; } .store-footer { flex-direction: column; padding: 24px 18px; } .cart-panel, .checkout-panel { padding: 20px 17px; } .checkout-two-columns { grid-template-columns: 1fr; gap: 5px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+
+/* KARVIO brand refresh */
+:root{--ink:#111827;--paper:#fff;--accent:#ff7a1a;--line:#e5e7eb;--muted:#6b7280;--serif:"Inter","Segoe UI",sans-serif}
+.announcement{background:#111827;color:#fff}
+.navbar{background:rgba(255,255,255,.97);backdrop-filter:blur(12px)}
+.logo{font-family:"Inter","Segoe UI",sans-serif;font-size:27px;font-weight:900;letter-spacing:-1.8px;color:#111827}
+.logo span{color:#ff7a1a}
+.navbar nav a{font-weight:600;color:#374151}.navbar nav a:hover{color:#ff7a1a}
+.cart-button,.shop-button{border-radius:999px;background:#ff7a1a;border-color:#ff7a1a;color:#111827;font-weight:800}
+.cart-button:hover,.shop-button:hover{background:#ff963f;border-color:#ff963f;color:#111827}
+.hero::before{background:linear-gradient(90deg,rgba(17,24,39,.94),rgba(17,24,39,.72) 48%,rgba(17,24,39,.12))}
+.hero-content .eyebrow{color:#ffad70}.hero h1{color:#fff;font-family:"Inter","Segoe UI",sans-serif;font-weight:850;letter-spacing:-2.8px}
+.hero-content>p:not(.eyebrow){color:#f3f4f6}
+.section-heading h2{font-family:"Inter","Segoe UI",sans-serif;font-weight:800}
+.product-image{border-radius:14px}.product-card h3{font-weight:750}
+.product-bottom button{border-radius:999px;background:#111827;border-color:#111827}
+.product-bottom button:hover:not(:disabled){background:#ff7a1a;border-color:#ff7a1a}
+.store-footer{background:#111827}
