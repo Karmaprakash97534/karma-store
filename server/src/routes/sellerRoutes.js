@@ -16,14 +16,14 @@ function validateApplication(body) {
     businessName: String(body.businessName || "").trim(),
     ownerName: String(body.ownerName || "").trim(),
     email: String(body.email || "").trim().toLowerCase(),
-    phone: String(body.phone || "").replace(/[\\s-]/g, ""),
+    phone: String(body.phone || "").replace(/[\s-]/g, ""),
     gstin: String(body.gstin || "").trim().toUpperCase(),
     businessAddress: String(body.businessAddress || "").trim(),
   };
   if (!value.businessName || value.businessName.length > 120) return { error: "Business name is required (max 120 characters)." };
   if (!value.ownerName || value.ownerName.length > 100) return { error: "Owner name is required (max 100 characters)." };
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.email) || value.email.length > 254) return { error: "Enter a valid email address." };
-  if (!/^[6-9]\\d{9}$/.test(value.phone)) return { error: "Enter a valid 10-digit Indian mobile number." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 254) return { error: "Enter a valid email address." };
+  if (!/^[6-9]\d{9}$/.test(value.phone)) return { error: "Enter a valid 10-digit Indian mobile number." };
   if (value.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value.gstin)) return { error: "Enter a valid GSTIN or leave it blank." };
   if (!value.businessAddress || value.businessAddress.length > 500) return { error: "Business address is required (max 500 characters)." };
   return { value };
@@ -62,13 +62,13 @@ router.get("/applications", requireAdmin, async (req, res) => {
 // Approval/rejection does not yet create login credentials or dashboard access.
 router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
   const { id } = req.params;
-  if (!/^[a-f\\d]{24}$/i.test(id)) return res.status(400).json({ success: false, message: "Invalid application ID." });
+  if (!/^[a-f\d]{24}$/i.test(id)) return res.status(400).json({ success: false, message: "Invalid application ID." });
   const status = String(req.body?.status || "");
   if (!["approved", "rejected"].includes(status)) return res.status(400).json({ success: false, message: "Status must be approved or rejected." });
   try {
     const application = await SellerApplication.findByIdAndUpdate(id, { status, reviewedAt: new Date() }, { new: true, runValidators: true }).select("-__v");
     if (!application) return res.status(404).json({ success: false, message: "Seller application not found." });
-    res.json({ success: true, message: `Seller application ${status}.`, application });
+    res.json({ success: true, message: \`Seller application \${status}.\`, application });
   } catch (err) {
     console.error("Seller application review error:", err.message);
     res.status(500).json({ success: false, message: "Could not update seller application." });
