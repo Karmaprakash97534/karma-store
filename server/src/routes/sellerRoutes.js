@@ -18,13 +18,7 @@ const loginAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
 
-function requireAdmin(req, res, next) {
-  const expected = process.env.ADMIN_PASSWORD;
-  const supplied = req.get("x-admin-password");
-  if (!expected) return res.status(503).json({ success: false, message: "Admin access is not configured." });
-  if (!supplied || supplied !== expected) return res.status(401).json({ success: false, message: "Unauthorized." });
-  next();
-}
+const requireAdmin = require("../middleware/requireAdmin");
 
 function validateApplication(body) {
   const value = {
