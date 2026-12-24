@@ -1,0 +1,22 @@
+.seller-apply-page{min-height:calc(100vh - 150px);padding:64px max(22px,calc((100vw - 1120px)/2));display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,500px);gap:56px;align-items:center;background:linear-gradient(135deg,#fff8f1,#f8fafc 58%,#fff)}
+.seller-apply-intro h1{max-width:620px;margin:12px 0 18px;color:#111827;font-size:clamp(38px,5vw,62px);line-height:1.05;letter-spacing:-2.5px}
+.seller-apply-intro>p:not(.seller-kicker){max-width:560px;color:#4b5563;font-size:17px;line-height:1.7}
+.seller-kicker{margin:0;color:#e66a12;font-size:11px;font-weight:850;letter-spacing:2px}
+.seller-benefits{display:grid;gap:13px;margin-top:32px;color:#273449;font-size:14px;font-weight:650}
+.seller-apply-card{padding:32px;border:1px solid #e5e7eb;border-radius:22px;background:#fff;box-shadow:0 24px 70px rgba(17,24,39,.09)}
+.seller-form-heading h2{margin:7px 0;color:#111827;font-size:27px;letter-spacing:-.7px}
+.seller-form-heading>p:last-child{margin:0 0 22px;color:#6b7280;font-size:13px}
+.seller-apply-form{display:grid;gap:8px}
+.seller-apply-form label{margin-top:8px;color:#273449;font-size:12px;font-weight:750}
+.seller-apply-form label span{color:#6b7280;font-weight:500}
+.seller-apply-form input,.seller-apply-form textarea{width:100%;padding:12px 13px;border:1px solid #d1d5db;border-radius:9px;background:#fff;color:#111827;font:inherit;font-size:14px;outline-offset:2px}
+.seller-apply-form input:focus,.seller-apply-form textarea:focus{outline:2px solid #ff7a1a;border-color:#ff7a1a}
+.seller-apply-form textarea{resize:vertical}
+.seller-privacy-note{margin:12px 0;color:#6b7280;font-size:11px;line-height:1.6}
+.seller-submit-button{min-height:48px;border:0;border-radius:999px;background:#ff7a1a;color:#111827;font-weight:800;cursor:pointer}
+.seller-submit-button:disabled{opacity:.65;cursor:wait}
+.seller-feedback{margin:0 0 14px;padding:12px 14px;border-radius:10px;font-size:13px}
+.seller-feedback p{margin:5px 0}.seller-feedback small{overflow-wrap:anywhere}
+.seller-feedback.success{background:#ecfdf5;color:#065f46}.seller-feedback.error{background:#fef2f2;color:#991b1b}
+.seller-back-link{display:inline-block;margin-top:20px;color:#374151;font-size:13px;text-decoration:none}
+@media(max-width:800px){.seller-apply-page{grid-template-columns:1fr;gap:28px;padding:38px 18px}.seller-apply-intro h1{font-size:42px}.seller-apply-card{padding:23px;border-radius:16px}}
