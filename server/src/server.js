@@ -13,13 +13,21 @@ const orderRoutes = require("./routes/orderRoutes");
 const app = express();
 
 // 1. CORS middleware
-const allowedOrigins = (
-  process.env.CLIENT_URL ||
-  "http://localhost:5173,http://127.0.0.1:5180"
-)
+const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
+
+// Keep local development working and allow the currently deployed Vercel
+// storefront even when CLIENT_URL has not yet been configured in Render.
+const allowedOrigins = [
+  ...new Set([
+    ...configuredOrigins,
+    "https://karma-store-hosd.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5180",
+  ]),
+];
 
 app.use(
   cors({
