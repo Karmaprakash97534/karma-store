@@ -68,7 +68,7 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
   try {
     const application = await SellerApplication.findByIdAndUpdate(id, { status, reviewedAt: new Date() }, { new: true, runValidators: true }).select("-__v");
     if (!application) return res.status(404).json({ success: false, message: "Seller application not found." });
-    res.json({ success: true, message: \`Seller application \${status}.\`, application });
+    res.json({ success: true, message: "Seller application " + status + ".", application });
   } catch (err) {
     console.error("Seller application review error:", err.message);
     res.status(500).json({ success: false, message: "Could not update seller application." });
