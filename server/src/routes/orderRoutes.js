@@ -219,26 +219,7 @@ router.post("/", async (req, res) => {
   }
 });
 
-function requireAdmin(req, res, next) {
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  const suppliedPassword = req.get("x-admin-password");
-
-  if (!adminPassword) {
-    return res.status(500).json({
-      success: false,
-      message: "Admin password .env mein set nahi hai.",
-    });
-  }
-
-  if (!suppliedPassword || suppliedPassword !== adminPassword) {
-    return res.status(401).json({
-      success: false,
-      message: "Unauthorized: Admin password galat hai.",
-    });
-  }
-
-  next();
-}
+const requireAdmin = require("../middleware/requireAdmin");
 
 
 // Customer order tracking: order ID + checkout mobile number are required.
