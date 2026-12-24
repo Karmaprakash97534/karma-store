@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "seed": "node src/seedProducts.js"
+    "seed": "node src/seedProducts.js",
+    "test": "node --test src/utils/*.test.js"
   },
   "keywords": [],
   "author": "",
