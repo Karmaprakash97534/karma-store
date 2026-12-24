@@ -2,6 +2,7 @@
 import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
+import SellerApply from "./SellerApply";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -345,6 +346,7 @@ function StoreApp() {
           <a href="#categories">Categories</a>
           <a href="#products">Deals</a>
           <a href="/track">Track Order</a>
+          <a href="/sell">Sell on KARVIO</a>
           <a href="/admin">Admin</a>
         </nav>
 
@@ -542,6 +544,7 @@ function StoreApp() {
 
         <small>© {new Date().getFullYear()} KARVIO</small>
         <a className="footer-track-link" href="/track">Track your order</a>
+        <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
 
       {/* Shopping cart modal */}
@@ -850,6 +853,10 @@ function App() {
 
   if (path === "/track") {
     return <TrackOrder />;
+  }
+
+  if (path === "/sell") {
+    return <SellerApply />;
   }
 
   if (path === "/admin/products") {
