@@ -103,3 +103,14 @@ footer p, footer small { margin: 0; color: #c6c7bf; font-size: 12px; }
 .product-bottom button{border-radius:999px;background:#111827;border-color:#111827}
 .product-bottom button:hover:not(:disabled){background:#ff7a1a;border-color:#ff7a1a}
 .store-footer{background:#111827}
+
+
+/* KARVIO customer-friendly shopping tools */
+.shop-tools{display:grid;grid-template-columns:minmax(220px,1fr) minmax(150px,220px) minmax(160px,220px);gap:12px;margin:0 0 28px}
+.shop-tools input,.shop-tools select{width:100%;min-height:46px;padding:0 14px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#111827;font:inherit;font-size:14px;outline-offset:2px}
+.shop-tools input:focus,.shop-tools select:focus{outline:2px solid #ff7a1a;border-color:#ff7a1a}
+.shop-tools input::placeholder{color:#6b7280}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.logo .logo-dot{color:#ff7a1a}
+@media(max-width:700px){.shop-tools{grid-template-columns:1fr 1fr}.search-field{grid-column:1/-1}.shop-tools input,.shop-tools select{min-height:44px;font-size:13px}}
+@media(max-width:420px){.shop-tools{grid-template-columns:1fr}.search-field{grid-column:auto}}
