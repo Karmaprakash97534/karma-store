@@ -20,8 +20,12 @@ jobs:
         run: npm ci
       - name: Build storefront
         run: npm run build
+      - name: Test backend utilities
+        run: npm test --workspace server
       - name: Check backend JavaScript syntax
         run: |
           node --check server/src/server.js
           node --check server/src/routes/productRoutes.js
           node --check server/src/routes/orderRoutes.js
+          node --check server/src/routes/sellerRoutes.js
+          node --check server/src/models/SellerApplication.js
