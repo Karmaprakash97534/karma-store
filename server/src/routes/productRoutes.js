@@ -1,8 +1,30 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const { ProductSearchTrie } = require("../utils/productSearch");
 
 const router = express.Router();
+
+let suggestionIndex = null;
+let suggestionIndexBuiltAt = 0;
+const SUGGESTION_INDEX_TTL_MS = 60_000;
+
+function invalidateSuggestionIndex() {
+  suggestionIndex = null;
+  suggestionIndexBuiltAt = 0;
+}
+
+async function getSuggestionIndex() {
+  if (suggestionIndex && Date.now() - suggestionIndexBuiltAt < SUGGESTION_INDEX_TTL_MS) {
+    return suggestionIndex;
+  }
+  const products = await Product.find({ active: true }).select("name").lean();
+  const index = new ProductSearchTrie();
+  for (const product of products) index.insert(product.name);
+  suggestionIndex = index;
+  suggestionIndexBuiltAt = Date.now();
+  return index;
+}
 
 function requireAdmin(req, res, next) {
   const expected = process.env.ADMIN_PASSWORD;
@@ -49,7 +71,7 @@ function validateProduct(body) {
   return { value: { name, slug, category, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
 }
 
-// Public catalogue: only active products are visible to shoppers.
+// Public catalogue: only active products are visible to shoppers.\n// DSA: Trie-backed autocomplete endpoint, registered before the /:id route.\nrouter.get("/suggestions", async (req, res, next) => {\n  try {\n    const query = String(req.query.q || "").trim();\n    if (query.length < 2) return res.json({ success: true, suggestions: [] });\n    if (query.length > 80) return res.status(400).json({ success: false, message: "Search query is too long." });\n    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 8, 1), 20);\n    const index = await getSuggestionIndex();\n    res.json({ success: true, suggestions: index.suggest(query, limit) });\n  } catch (error) {\n    next(error);\n  }\n});
 router.get("/", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true }).sort({ createdAt: -1 }).lean();
@@ -80,7 +102,7 @@ router.post("/", requireAdmin, async (req, res) => {
     while (await Product.exists({ slug })) {
       slug = `${baseSlug}-${suffix++}`;
     }
-    const product = await Product.create({ ...validation.value, slug });
+    const product = await Product.create({ ...validation.value, slug });\n    invalidateSuggestionIndex();
     res.status(201).json({ success: true, message: "Product created successfully.", product });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ success: false, message: "A product with this name already exists. Try a slightly different name." });
@@ -104,7 +126,7 @@ router.patch("/:id", requireAdmin, async (req, res) => {
       slug = `${baseSlug}-${suffix++}`;
     }
     Object.assign(existing, validation.value, { slug });
-    await existing.save();
+    await existing.save();\n    invalidateSuggestionIndex();
     res.json({ success: true, message: "Product updated successfully.", product: existing });
   } catch (error) {
     console.error("Product update error:", error.message);
