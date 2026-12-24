@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import "./Admin.css";
 
@@ -7,9 +6,11 @@ const API_BASE_URL = (
   (import.meta.env.DEV
     ? "http://localhost:5000"
     : "https://karma-store-api-9z8m.onrender.com")
-).replace(/\/+$/, "");
+).replace(/\\/+$/, "");
 
-const API_URL = `${API_BASE_URL}/api/v1/orders`;
+const API_ROOT = `${API_BASE_URL}/api/v1`;
+const ORDERS_URL = `${API_ROOT}/orders`;
+const LOGIN_URL = `${API_ROOT}/admin/login`;
 
 const statuses = [
   "Pending",
@@ -25,42 +26,82 @@ function money(value) {
 
 function Admin() {
   const [password, setPassword] = useState("");
-  const [authenticated, setAuthenticated] = useState(false);
+  const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function loadOrders(event) {
-    if (event) event.preventDefault();
+  async function apiRequest(url, options = {}, token = adminToken) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+
+    const result = await response.json().catch(() => ({
+      success: false,
+      message: "Backend ne valid JSON response nahi diya.",
+    }));
+
+    if (!response.ok || result.success === false) {
+      if (response.status === 401) {
+        setAdminToken("");
+        setOrders([]);
+      }
+      throw new Error(result.message || `Request failed (HTTP ${response.status}).`);
+    }
+
+    return result;
+  }
+
+  async function loadOrders(token = adminToken) {
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await apiRequest(ORDERS_URL, {}, token);
+      setOrders(Array.isArray(result.orders) ? result.orders : []);
+      setMessage(`${result.count ?? result.orders?.length ?? 0} orders mil gaye.`);
+    } catch (err) {
+      setError(err.message || "Orders load nahi hue.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function signIn(event) {
+    event.preventDefault();
+    if (!password) {
+      setError("Admin password enter karein.");
+      return;
+    }
 
     setLoading(true);
     setError("");
     setMessage("");
 
     try {
-      const response = await fetch(API_URL, {
-        headers: {
-          "x-admin-password": password,
-        },
-      });
+      const result = await apiRequest(LOGIN_URL, {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      }, "");
 
-      const result = await response.json().catch(() => ({
-        success: false,
-        message: "Backend ne valid JSON response nahi diya.",
-      }));
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Orders load nahi hue.");
+      if (!result.accessToken) {
+        throw new Error("Backend ne admin session token nahi diya. Render deployment aur JWT configuration check karein.");
       }
 
-      setOrders(result.orders || []);
-      setAuthenticated(true);
-      setMessage(`${result.count || 0} orders mil gaye.`);
+      const token = result.accessToken;
+      setAdminToken(token);
+      setPassword("");
+      await loadOrders(token);
     } catch (err) {
-      setAuthenticated(false);
-      setError(err.message || "Backend se connection nahi ho raha.");
+      setError(err.message || "Admin login failed.");
     } finally {
       setLoading(false);
     }
@@ -72,28 +113,15 @@ function Admin() {
     setMessage("");
 
     try {
-      const response = await fetch(`${API_URL}/${orderId}/status`, {
+      const result = await apiRequest(`${ORDERS_URL}/${orderId}/status`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-password": password,
-        },
         body: JSON.stringify({ status }),
       });
-
-      const result = await response.json().catch(() => ({
-        success: false,
-        message: "Backend ne valid JSON response nahi diya.",
-      }));
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Status update nahi hua.");
-      }
 
       setOrders((currentOrders) =>
         currentOrders.map((order) =>
           order._id === orderId
-            ? { ...order, status: result.order.status }
+            ? { ...order, status: result.order?.status || status }
             : order
         )
       );
@@ -108,7 +136,7 @@ function Admin() {
 
   function logout() {
     setPassword("");
-    setAuthenticated(false);
+    setAdminToken("");
     setOrders([]);
     setError("");
     setMessage("");
@@ -129,10 +157,10 @@ function Admin() {
         </div>
       </header>
 
-      {!authenticated && (
-        <form className="admin-login" onSubmit={loadOrders}>
+      {!adminToken && (
+        <form className="admin-login" onSubmit={signIn}>
           <h2>Admin Login</h2>
-          <p>Apna ADMIN_PASSWORD enter karein.</p>
+          <p>Apna ADMIN_PASSWORD enter karein. Login ke baad secure, short-lived session token use hoga.</p>
 
           <label htmlFor="admin-password">Admin Password</label>
           <input
@@ -152,7 +180,7 @@ function Admin() {
         </form>
       )}
 
-      {authenticated && (
+      {adminToken && (
         <>
           <section className="admin-toolbar">
             <div>
