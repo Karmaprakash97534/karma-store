@@ -18,6 +18,9 @@ function StoreApp() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedSizes, setSelectedSizes] = useState({});
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [sortBy, setSortBy] = useState("featured");
 
   // Load saved cart during initial state setup
   const [cart, setCart] = useState(() => {
@@ -125,6 +128,21 @@ function StoreApp() {
   );
 
   const shippingFee = cartTotal >= 1999 || cartTotal === 0 ? 0 : 99;
+  const categories = ["All", ...new Set(products.map((product) => product.category).filter(Boolean))];
+  const filteredProducts = products
+    .filter((product) => {
+      const query = searchTerm.trim().toLowerCase();
+      const matchesSearch = !query || [product.name, product.category, product.description]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+      const matchesCategory = selectedCategory === "All" || product.category === selectedCategory;
+      return matchesSearch && matchesCategory;
+    })
+    .sort((a, b) => {
+      if (sortBy === "price-low") return Number(a.price) - Number(b.price);
+      if (sortBy === "price-high") return Number(b.price) - Number(a.price);
+      if (sortBy === "name") return String(a.name).localeCompare(String(b.name));
+      return 0;
+    });
   const grandTotal = cartTotal + shippingFee;
 
   function addToCart(product) {
@@ -300,12 +318,12 @@ function StoreApp() {
   return (
     <div className="store">
       <div className="announcement">
-        KARMA STORE | New Collection Is Here
+        KARVIO | Discover More. Shop Better.
       </div>
 
       <header className="navbar">
         <a className="logo" href="#home">
-          KARMA <span>STORE.</span>
+          KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
         <nav>
@@ -327,13 +345,13 @@ function StoreApp() {
       <main>
         <section className="hero" id="home">
           <div className="hero-content">
-            <p className="eyebrow">THE NEW FASHION ERA</p>
+            <p className="eyebrow">WELCOME TO KARVIO</p>
 
-            <h1>Style That Speaks. Quality That Lasts.</h1>
+            <h1>Discover More. Shop Better.</h1>
 
             <p>
               Discover your style with the latest clothing
-              collections at Karma Store.
+              collections at KARVIO.
             </p>
 
             <a className="shop-button" href="#products">
@@ -350,6 +368,33 @@ function StoreApp() {
             </div>
 
             <span>Fashion • Comfort • Quality</span>
+          </div>
+
+          <div className="shop-tools" role="search" aria-label="Find products">
+            <label className="search-field">
+              <span className="sr-only">Search products</span>
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Search products, styles..."
+              />
+            </label>
+            <label className="filter-field">
+              <span className="sr-only">Filter by category</span>
+              <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
+                {categories.map((category) => <option key={category} value={category}>{category === "All" ? "All categories" : category}</option>)}
+              </select>
+            </label>
+            <label className="filter-field">
+              <span className="sr-only">Sort products</span>
+              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+                <option value="featured">Featured</option>
+                <option value="price-low">Price: Low to High</option>
+                <option value="price-high">Price: High to Low</option>
+                <option value="name">Name: A to Z</option>
+              </select>
+            </label>
           </div>
 
           {loading && (
@@ -370,9 +415,13 @@ function StoreApp() {
             </p>
           )}
 
-          {!loading && !error && products.length > 0 && (
+          {!loading && !error && products.length > 0 && filteredProducts.length === 0 && (
+            <p className="load-message">No products match your search. Try another keyword or category.</p>
+          )}
+
+          {!loading && !error && filteredProducts.length > 0 && (
             <div className="product-grid">
-              {products.map((product) => {
+              {filteredProducts.map((product) => {
                 const sizes =
                   Array.isArray(product.sizes) &&
                   product.sizes.length > 0
@@ -461,12 +510,12 @@ function StoreApp() {
 
       <footer>
         <a className="logo" href="#home">
-          KARMA <span>STORE.</span>
+          KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
-        <p>Wear Your Style. Own Your Karma.</p>
+        <p>Discover More. Shop Better.</p>
 
-        <small>© {new Date().getFullYear()} Karma Store</small>
+        <small>© {new Date().getFullYear()} KARVIO</small>
       </footer>
 
       {/* Shopping cart modal */}
