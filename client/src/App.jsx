@@ -13,7 +13,18 @@ const API_BASE_URL = (
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
-const CART_KEY = "karmaStoreCart";
+const CART_KEY = "karvioCart";
+
+const marketplaceCategories = [
+  { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"] },
+  { name: "Electronics", icon: "🎧", detail: "Mobiles, audio & gadgets", matches: ["electronics", "mobiles", "audio", "computers", "accessories"] },
+  { name: "Home & Kitchen", icon: "🏠", detail: "Home, decor & appliances", matches: ["home & kitchen", "home", "kitchen", "furniture", "appliances", "decor"] },
+  { name: "Beauty", icon: "✨", detail: "Skincare & personal care", matches: ["beauty", "skincare", "makeup", "personal care"] },
+  { name: "Sports", icon: "🏃", detail: "Fitness & outdoor gear", matches: ["sports", "fitness", "outdoor"] },
+  { name: "Toys & Baby", icon: "🧸", detail: "Toys, baby & learning", matches: ["toys & baby", "toys", "baby", "kids"] },
+  { name: "Books", icon: "📚", detail: "Books & stationery", matches: ["books", "stationery"] },
+  { name: "Grocery", icon: "🛒", detail: "Daily essentials", matches: ["grocery", "groceries", "daily essentials"] },
+];
 
 function StoreApp() {
   const [products, setProducts] = useState([]);
@@ -130,13 +141,13 @@ function StoreApp() {
   );
 
   const shippingFee = cartTotal >= 1999 || cartTotal === 0 ? 0 : 99;
-  const categories = ["All", ...new Set(products.map((product) => product.category).filter(Boolean))];
+  const categories = ["All", ...marketplaceCategories.map((category) => category.name), ...new Set(products.map((product) => product.category).filter(Boolean))];
   const filteredProducts = products
     .filter((product) => {
       const query = searchTerm.trim().toLowerCase();
       const matchesSearch = !query || [product.name, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
-      const matchesCategory = selectedCategory === "All" || product.category === selectedCategory;
+      const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);\n      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       return matchesSearch && matchesCategory;
     })
     .sort((a, b) => {
@@ -327,7 +338,7 @@ function StoreApp() {
         <nav>
           <a href="#home">Home</a>
           <a href="#products">Shop</a>
-          <a href="#products">New Arrivals</a>
+          <a href="#categories">Categories</a>\n          <a href="#products">Deals</a>
           <a href="/track">Track Order</a>
           <a href="/admin">Admin</a>
         </nav>
@@ -512,7 +523,7 @@ function StoreApp() {
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
-        <p>Discover More. Shop Better.</p>
+        <p>Discover More. Shop Better. Fashion, tech, home and everyday essentials.</p>
 
         <small>© {new Date().getFullYear()} KARVIO</small>
         <a className="footer-track-link" href="/track">Track your order</a>
