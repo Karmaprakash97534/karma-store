@@ -147,7 +147,8 @@ function StoreApp() {
       const query = searchTerm.trim().toLowerCase();
       const matchesSearch = !query || [product.name, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
-      const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);\n      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
+      const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
+      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       return matchesSearch && matchesCategory;
     })
     .sort((a, b) => {
@@ -300,9 +301,12 @@ function StoreApp() {
       localStorage.removeItem(CART_KEY);
 
       alert(
-        `Order successfully placed!\n` +
-          `Order ID: ${orderId}\n` +
-          `Total: ₹${finalAmount.toLocaleString("en-IN")}\n` +
+        `Order successfully placed!
+` +
+          `Order ID: ${orderId}
+` +
+          `Total: ₹${finalAmount.toLocaleString("en-IN")}
+` +
           "Payment: Cash on Delivery"
       );
 
@@ -338,7 +342,8 @@ function StoreApp() {
         <nav>
           <a href="#home">Home</a>
           <a href="#products">Shop</a>
-          <a href="#categories">Categories</a>\n          <a href="#products">Deals</a>
+          <a href="#categories">Categories</a>
+          <a href="#products">Deals</a>
           <a href="/track">Track Order</a>
           <a href="/admin">Admin</a>
         </nav>
