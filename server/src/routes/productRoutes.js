@@ -26,18 +26,7 @@ async function getSuggestionIndex() {
   return index;
 }
 
-function requireAdmin(req, res, next) {
-  const expected = process.env.ADMIN_PASSWORD;
-  const supplied = req.get("x-admin-password");
-
-  if (!expected) {
-    return res.status(503).json({ success: false, message: "Admin access is not configured on the server." });
-  }
-  if (!supplied || supplied !== expected) {
-    return res.status(401).json({ success: false, message: "Unauthorized: admin password is incorrect." });
-  }
-  next();
-}
+const requireAdmin = require("../middleware/requireAdmin");
 
 function validateProduct(body) {
   const name = String(body.name || "").trim();
