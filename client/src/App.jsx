@@ -141,7 +141,7 @@ function StoreApp() {
   );
 
   const shippingFee = cartTotal >= 1999 || cartTotal === 0 ? 0 : 99;
-  const categories = ["All", ...marketplaceCategories.map((category) => category.name), ...new Set(products.map((product) => product.category).filter(Boolean))];
+  const categories = ["All", ...new Set([...marketplaceCategories.map((category) => category.name), ...products.map((product) => product.category).filter(Boolean)])];
   const filteredProducts = products
     .filter((product) => {
       const query = searchTerm.trim().toLowerCase();
