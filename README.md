@@ -1,51 +1,135 @@
-# Karma Store — Full-stack starter
+# KARVIO — Multi-Vendor E-commerce Platform
 
-A React + Vite storefront with an Express API, MongoDB products/orders, shopping cart, COD checkout, and a password-protected admin orders page. Product catalogue and hero now use editorial fashion photography from Unsplash (internet access is required to load those remote images).
+KARVIO is an e-commerce marketplace project built as a practical, end-to-end full-stack application. The repository is currently named **`karma-store`**. It contains a React customer storefront, an Express + MongoDB API, and a separate Angular admin/seller portal.
 
-## Requirements
-- Node.js 20.19+ (recommended for the included Vite version)
+> **Project status:** Core storefront, catalogue, COD order flow, seller workflows, and admin moderation/order-management foundations are implemented. This is an evolving portfolio project—not a claim that every marketplace capability or production security control is complete.
+
+## Live project
+
+- **Storefront:** [Open the deployed storefront](https://karma-store-rkr5.vercel.app/)
+- **Backend health:** [Check API health](https://karma-store-api-9z8m.onrender.com/api/v1/health)
+- **GitHub repository:** [Karmaprakash97534/karma-store](https://github.com/Karmaprakash97534/karma-store)
+
+The deployed URLs may change as hosting is updated. A successful health response should report `success: true` and `database: connected`.
+
+## Product capabilities
+
+### Customer storefront — React
+- Product catalogue with product search, filtering, and sorting.
+- Product details, size selection, and stock-aware shopping flow.
+- Shopping cart persisted in browser local storage.
+- Cash on Delivery (COD) checkout and order creation.
+- Order tracking/status flow supported by the API.
+
+### Seller workflows — Angular + API
+- Seller application submission and admin review workflow.
+- Seller activation and seller sign-in endpoints.
+- Seller dashboard foundation for viewing, adding, editing, and archiving seller-owned products.
+- Seller product ownership enforced by the backend API.
+
+### Admin workflows — Angular + API
+- Review seller-submitted catalogue items and publish/unpublish products.
+- View customer orders and update order statuses.
+- Admin APIs use short-lived signed Bearer JWT authentication. Configure strong admin credentials and JWT secrets before deployment.
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Customer storefront | React 19, Vite 8, React Router, Axios |
+| Admin and seller portal | Angular 21, TypeScript, RxJS |
+| Backend | Node.js, Express 5 |
+| Database | MongoDB, Mongoose |
+| Quality checks | Node.js built-in test runner, ESLint, Vite production build |
+| Deployment configuration | Vercel (storefront), Render (API) |
+| Architecture planning | AWS deployment design documented separately |
+
+## High-level architecture
+
+```mermaid
+flowchart LR
+  Customer[Customer] --> React[React + Vite Storefront]
+  Staff[Admin / Seller] --> Angular[Angular Portal]
+  React --> API[Express REST API]
+  Angular --> API
+  API --> DB[(MongoDB)]
+  API --> Orders[Products, Sellers and Orders]
+```
+
+The React storefront and Angular portal are separate frontends that communicate with the same backend API. The AWS document describes a possible future deployment architecture; AWS services are **not represented as currently provisioned infrastructure**.
+
+## Repository structure
+
+```text
+karma-store/
+├── client/                 # React customer storefront
+├── server/
+│   └── src/
+│       ├── middleware/     # API middleware
+│       ├── models/         # MongoDB/Mongoose models
+│       ├── routes/         # Product, order and seller APIs
+│       └── utils/          # Shared utilities and tests
+├── admin-angular/          # Angular admin and seller portal
+├── docs/
+│   ├── AWS_ARCHITECTURE.md # Proposed AWS architecture
+│   └── SELLER_AUTH.md      # Seller authentication notes
+├── DEPLOYMENT.md           # Vercel + Render deployment guide
+├── render.yaml             # Render service blueprint
+└── package.json            # npm workspaces and root scripts
+```
+
+## Run locally
+
+### Prerequisites
+- Node.js 20.19 or newer (use a version compatible with the installed Vite release)
 - npm
-- MongoDB database (local or MongoDB Atlas)
+- MongoDB local instance or MongoDB Atlas database
 
-## First-time setup
+### 1. Install and configure
 
-1. Extract the ZIP and open a terminal in the `karma-store` folder.
-2. Install all workspace dependencies:
+From the repository root:
 
-   ```bash
-   npm install
-   ```
+```bash
+npm install
+```
 
-3. Copy `server/.env.example` to `server/.env`, then set `MONGODB_URI`, a strong unique `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET`, and `SELLER_JWT_SECRET`.
-4. Copy `client/.env.example` to `client/.env` if you need to change the API URL.
-5. Start both frontend and backend:
+Copy the environment templates and configure the values locally:
+**Windows PowerShell**
+```powershell
+Copy-Item server/.env.example server/.env
+Copy-Item client/.env.example client/.env
+```
 
-   ```bash
-   npm run dev
-   ```
+Set a valid `MONGODB_URI`, a strong unique `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET`, and `SELLER_JWT_SECRET` in `server/.env`. Keep the JWT secrets separate and at least 32 bytes. Configure the client API URL in `client/.env` only if needed. Never commit real `.env` files or credentials.
 
-6. Open the Vite URL shown in the terminal (usually `http://localhost:5173`).
-   - API health check: `http://localhost:5000/api/v1/health`
-   - Admin page: `http://localhost:5173/admin`
+### 2. Start the React app and API
 
-## Add demo products
+```bash
+npm run dev
+```
 
-With `server/.env` configured and MongoDB accessible:
+- Storefront: usually `http://localhost:5173`
+- API health: `http://localhost:5000/api/v1/health`
+- Admin page in the React app (if enabled in the current client build): `http://localhost:5173/admin`
+
+### 3. Seed demo products
+
+After MongoDB is configured:
 
 ```bash
 npm run seed
 ```
 
-The seed script upserts the four demo products by their slug (it updates matching demo products and inserts missing ones). It does not delete the whole products collection. Review the product image URLs before using the demo catalogue in production.
+The seed script upserts demo products by slug. Review demo product details, stock, pricing, and image rights before using them commercially.
 
-## Useful commands
+### 4. Build and quality checks
 
 ```bash
-npm run dev:client
-npm run dev:server
 npm run build
 npm run lint
+npm test --workspace server
 ```
+
 
 ## Environment and security
 - Never commit `.env` files or credentials. `.env.example` files contain placeholders only.
@@ -57,14 +141,49 @@ npm run lint
 - Configure production CORS to the exact deployed frontend origin.
 - Use a dedicated least-privilege database user and backups.
 - Add a payment provider only through a server-side integration; the current checkout supports COD only.
+Build the Angular portal separately:
 
-For Vercel + Render production deployment, follow [DEPLOYMENT.md](./DEPLOYMENT.md).
 
-## Project layout
-
-```text
-client/   React UI, Vite, storefront and admin page
-server/   Express API, MongoDB models, product/order routes
+```bash
+cd admin-angular
+npm install
+npm run build
 ```
 
-This is a stronger project foundation, not a claim of security certification or a fully audited production deployment. Test the deployment, secrets, order concurrency, and business rules before accepting real customer orders.
+These commands are documented project checks; run them in your environment to confirm the current checkout and dependencies.
+
+## Deployment
+
+- [Vercel + Render deployment guide](./DEPLOYMENT.md)
+- [Seller authentication notes](./docs/SELLER_AUTH.md)
+- [Proposed AWS architecture](./docs/AWS_ARCHITECTURE.md)
+
+The current deployment guide covers the React storefront on Vercel and the Express API on Render. The Angular portal has its own build and would need a hosting target and environment configuration before being treated as a live deployed portal.
+
+## Current limitations and next milestones
+
+- Checkout currently supports **Cash on Delivery only**. Razorpay or another online payment gateway is not implemented.
+- Replace shared admin-password access with proper identity, role-based permissions, secure sessions/tokens, MFA where appropriate, rate limiting, and audit logs.
+- Add production-grade customer accounts, password recovery, and account security.
+- Complete returns/refunds, shipping-provider integration, transactional notifications, seller payouts, and marketplace dispute workflows.
+- Add end-to-end automated tests for critical customer, seller, and admin journeys.
+- Move product media to controlled, licensed assets/object storage for production.
+
+## Security notes
+
+- Keep database credentials and admin secrets in hosting environment variables, never in source control.
+- Use a least-privilege MongoDB database user and restrict network access.
+- Configure CORS to the exact frontend origins.
+- Do not accept real customer payments until payment processing and webhook verification are implemented and tested.
+- Do not treat a green frontend build or API health check as proof that the complete purchase flow is production-ready.
+
+## Author
+
+**Prakash Vishwakarma**
+
+- [GitHub](https://github.com/Karmaprakash97534)
+- [LinkedIn](https://www.linkedin.com/in/prakash-vishwakarma-b01a891a0)
+- [QA Portfolio](https://karmaprakash97534.github.io/prakash-qa-portfolio/)
+
+---
+Built as a hands-on full-stack marketplace and software-testing portfolio project.
