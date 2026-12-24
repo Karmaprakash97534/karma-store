@@ -277,11 +277,7 @@ function StoreApp() {
       }
 
       const order = result.order || {};
-      const orderId = String(
-        order.id || order._id || "CONFIRMED"
-      )
-        .slice(-8)
-        .toUpperCase();
+      const orderId = String(order.id || order._id || "CONFIRMED");
 
       const finalAmount = Number(order.total ?? grandTotal);
 
@@ -518,6 +514,7 @@ function StoreApp() {
         <p>Discover More. Shop Better.</p>
 
         <small>© {new Date().getFullYear()} KARVIO</small>
+        <a className="footer-track-link" href="/track">Track your order</a>
       </footer>
 
       {/* Shopping cart modal */}
