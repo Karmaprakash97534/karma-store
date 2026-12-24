@@ -7,7 +7,7 @@ function normalize(value) {
 class TrieNode {
   constructor() {
     this.children = new Map();
-    this.words = new Set();
+    this.words = new Map();
   }
 }
 
@@ -26,7 +26,7 @@ class ProductSearchTrie {
     for (const character of normalized) {
       if (!node.children.has(character)) node.children.set(character, new TrieNode());
       node = node.children.get(character);
-      node.words.add(display);
+      node.words.set(normalized, display);
     }
   }
 
@@ -41,7 +41,7 @@ class ProductSearchTrie {
       if (!node) return [];
     }
 
-    return [...node.words]
+    return [...node.words.values()]
       .sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }))
       .slice(0, safeLimit);
   }
