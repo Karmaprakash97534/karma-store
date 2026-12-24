@@ -30,7 +30,7 @@ The deployed URLs may change as hosting is updated. A successful health response
 ### Admin workflows — Angular + API
 - Review seller-submitted catalogue items and publish/unpublish products.
 - View customer orders and update order statuses.
-- Existing admin endpoints use a shared password mechanism; this is a development-stage control and must be replaced before a public marketplace launch.
+- Admin APIs use short-lived signed Bearer JWT authentication. Configure strong admin credentials and JWT secrets before deployment.
 
 ## Technology stack
 
@@ -94,14 +94,13 @@ npm install
 ```
 
 Copy the environment templates and configure the values locally:
-
 **Windows PowerShell**
 ```powershell
 Copy-Item server/.env.example server/.env
 Copy-Item client/.env.example client/.env
 ```
 
-Set a valid `MONGODB_URI` and a strong, unique `ADMIN_PASSWORD` in `server/.env`. Configure the client API URL in `client/.env` only if needed. Never commit real `.env` files or credentials.
+Set a valid `MONGODB_URI`, a strong unique `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET`, and `SELLER_JWT_SECRET` in `server/.env`. Keep the JWT secrets separate and at least 32 bytes. Configure the client API URL in `client/.env` only if needed. Never commit real `.env` files or credentials.
 
 ### 2. Start the React app and API
 
@@ -131,7 +130,19 @@ npm run lint
 npm test --workspace server
 ```
 
+
+## Environment and security
+- Never commit `.env` files or credentials. `.env.example` files contain placeholders only.
+- Rotate any database password or admin password that was previously shared in an archive, screenshot, chat, or repository.
+- Admin APIs use a short-lived (2-hour) signed Bearer JWT issued by `POST /api/v1/admin/login`. The Angular admin portal keeps this token in memory and clears it when the API reports an expired session.
+- Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_JWT_SECRET` to a cryptographically random secret of at least 32 bytes. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and store it only in Render environment variables or your local `.env`.
+- Seller access uses `SELLER_JWT_SECRET`; keep it separate from `ADMIN_JWT_SECRET` and make it at least 32 bytes.
+- Login throttling is currently process-local. Use a shared rate-limit store before running multiple backend instances. Add audit logging and MFA before handling high-value production operations.
+- Configure production CORS to the exact deployed frontend origin.
+- Use a dedicated least-privilege database user and backups.
+- Add a payment provider only through a server-side integration; the current checkout supports COD only.
 Build the Angular portal separately:
+
 
 ```bash
 cd admin-angular
