@@ -1,5 +1,7 @@
 const crypto = require("crypto");
 const express = require("express");
+const mongoose = require("mongoose");
+const Product = require("../models/Product");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const requireSeller = require("../middleware/requireSeller");
@@ -217,6 +219,103 @@ router.post("/login", async (req, res) => {
 // Authenticated seller profile.
 router.get("/me", requireSeller, (req, res) => {
   res.json({ success: true, seller: req.seller });
+});
+
+
+function validateSellerProduct(body) {
+  const name = String(body.name || "").trim();
+  const category = String(body.category || "").trim();
+  const description = String(body.description || "").trim();
+  const price = Number(body.price);
+  const stock = Number(body.stock);
+  const image = String(body.image || "").trim();
+  const sizes = Array.isArray(body.sizes)
+    ? body.sizes.map((size) => String(size).trim()).filter(Boolean)
+    : String(body.sizes || "").split(",").map((size) => size.trim()).filter(Boolean);
+  if (!name || name.length > 120) return { error: "Product name is required (maximum 120 characters)." };
+  if (!category || category.length > 60) return { error: "A valid category is required (maximum 60 characters)." };
+  if (description.length > 2000) return { error: "Description is too long (maximum 2,000 characters)." };
+  if (!Number.isFinite(price) || price < 0 || price > 10000000) return { error: "Enter a valid product price." };
+  if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: "Stock must be a whole number from 0 to 1,000,000." };
+  if (image) {
+    try {
+      const parsed = new URL(image);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
+    } catch {
+      return { error: "Product image must be a valid HTTP or HTTPS URL." };
+    }
+  }
+  if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };
+  const slug = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return { value: { name, slug, category, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"] } };
+}
+
+// Seller inventory is always scoped by the authenticated seller ID.
+// New listings stay inactive until an admin reviews and publishes them.
+router.get("/me/products", requireSeller, async (req, res, next) => {
+  try {
+    const products = await Product.find({ sellerId: req.seller._id }).sort({ updatedAt: -1 }).lean();
+    res.json({ success: true, count: products.length, products });
+  } catch (error) { next(error); }
+});
+
+router.post("/me/products", requireSeller, async (req, res) => {
+  const validation = validateSellerProduct(req.body || {});
+  if (validation.error) return res.status(400).json({ success: false, message: validation.error });
+  try {
+    const baseSlug = validation.value.slug || "seller-product";
+    let slug = baseSlug;
+    let suffix = 2;
+    while (await Product.exists({ slug })) slug = baseSlug + "-" + suffix++;
+    const product = await Product.create({
+      ...validation.value,
+      slug,
+      sellerId: req.seller._id,
+      active: false,
+    });
+    res.status(201).json({ success: true, message: "Product submitted for admin review. It is not visible in the store yet.", product });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: "A product with this name already exists. Try another name." });
+    console.error("Seller product create error:", error.message);
+    res.status(500).json({ success: false, message: "Product could not be submitted." });
+  }
+});
+
+router.patch("/me/products/:id", requireSeller, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid product ID." });
+  const validation = validateSellerProduct(req.body || {});
+  if (validation.error) return res.status(400).json({ success: false, message: validation.error });
+  try {
+    const product = await Product.findOne({ _id: req.params.id, sellerId: req.seller._id });
+    if (!product) return res.status(404).json({ success: false, message: "Product not found in your seller account." });
+    const baseSlug = validation.value.slug || "seller-product";
+    let slug = baseSlug;
+    let suffix = 2;
+    while (await Product.exists({ slug, _id: { $ne: product._id } })) slug = baseSlug + "-" + suffix++;
+    Object.assign(product, validation.value, { slug });
+    await product.save();
+    res.json({ success: true, message: "Your product details have been updated. Publication status is controlled by KARVIO admin.", product });
+  } catch (error) {
+    console.error("Seller product update error:", error.message);
+    res.status(500).json({ success: false, message: "Product could not be updated." });
+  }
+});
+
+router.delete("/me/products/:id", requireSeller, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid product ID." });
+  try {
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.id, sellerId: req.seller._id },
+      { active: false },
+      { new: true }
+    );
+    if (!product) return res.status(404).json({ success: false, message: "Product not found in your seller account." });
+    res.json({ success: true, message: "Product hidden from the storefront.", product });
+  } catch (error) {
+    console.error("Seller product archive error:", error.message);
+    res.status(500).json({ success: false, message: "Product could not be archived." });
+  }
 });
 
 module.exports = router;
