@@ -170,7 +170,7 @@ export class AppComponent {
     const headers = this.adminHeaders();
     this.http.get<{ orders: AdminOrder[] }>(this.apiBase + '/orders', { headers }).subscribe({
       next: (r) => { this.adminOrders = r.orders || []; this.ordersLoading = false; },
-      error: (e: { error?: { message?: string } }) => { this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not load orders.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not load orders.'; }
     });
   }
   updateOrderStatus(order: AdminOrder, status: string): void {
@@ -178,7 +178,7 @@ export class AppComponent {
     this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
     this.http.patch(this.apiBase + '/orders/' + order._id + '/status', { status }, { headers }).subscribe({
       next: () => { order.status = status; this.ordersLoading = false; this.ordersNotice = 'Order ' + order._id.slice(-8).toUpperCase() + ' updated to ' + status + '.'; },
-      error: (e: { error?: { message?: string } }) => { this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not update order status.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not update order status.'; }
     });
   }
   loadAdminProducts(): void {
@@ -187,7 +187,7 @@ export class AppComponent {
     const headers = this.adminHeaders();
     this.http.get<{ products: AdminProduct[] }>(this.apiBase + '/products/admin', { headers }).subscribe({
       next: (r) => { this.adminProducts = r.products || []; this.productLoading = false; },
-      error: (e: { error?: { message?: string } }) => { this.productLoading = false; this.catalogError = e.error?.message || 'Could not load catalogue.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.productLoading = false; this.catalogError = e.error?.message || 'Could not load catalogue.'; }
     });
   }
   setProductVisibility(p: AdminProduct, active: boolean): void {
@@ -196,7 +196,7 @@ export class AppComponent {
     const payload = { name: p.name, category: p.category, description: p.description || '', price: p.price, stock: p.stock, image: p.image || '', sizes: p.sizes || ['One Size'], active };
     this.http.patch(this.apiBase + '/products/' + p._id, payload, { headers }).subscribe({
       next: () => { this.productLoading = false; this.catalogNotice = p.name + (active ? ' is now published.' : ' has been hidden.'); this.loadAdminProducts(); },
-      error: (e: { error?: { message?: string } }) => { this.productLoading = false; this.catalogError = e.error?.message || 'Could not update product visibility.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.productLoading = false; this.catalogError = e.error?.message || 'Could not update product visibility.'; }
     });
   }
   loadApplications(): void {
@@ -205,7 +205,7 @@ export class AppComponent {
     const headers = this.adminHeaders();
     this.http.get<{ applications: SellerApplication[] }>(this.apiBase + '/sellers/applications', { headers }).subscribe({
       next: (response) => { this.applications = response.applications || []; this.loading = false; },
-      error: (err: { error?: { message?: string } }) => { this.loading = false; this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.'; }
+      error: (err: { status?: number; error?: { message?: string } }) => { if (err.status === 401) this.adminToken = ''; this.loading = false; this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.'; }
     });
   }
   review(item: SellerApplication, status: 'approved' | 'rejected'): void {
@@ -218,7 +218,7 @@ export class AppComponent {
           : item.businessName + ' was rejected.';
         this.error = '';
       },
-      error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Could not update this application.'; }
+      error: (err: { status?: number; error?: { message?: string } }) => { if (err.status === 401) this.adminToken = ''; this.error = err.error?.message || 'Could not update this application.'; }
     });
   }
   sellerLogin(): void {
