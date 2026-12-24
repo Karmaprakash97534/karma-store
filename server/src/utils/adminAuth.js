@@ -33,17 +33,22 @@ function verifyAdminToken(token) {
     const data = parts[0] + "." + parts[1];
     const expected = crypto.createHmac("sha256", getAdminJwtSecret()).update(data).digest();
     const supplied = Buffer.from(parts[2], "base64url");
-    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(expected, supplied)) return null;
 
     const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
     if (
       header.alg !== "HS256" ||
+      header.typ !== "JWT" ||
       payload.sub !== "karvio-admin" ||
       payload.role !== "admin" ||
-      !Number.isFinite(payload.exp) ||
-      payload.exp <= now
+      !Number.isInteger(payload.iat) ||
+      payload.iat > now ||
+      !Number.isInteger(payload.exp) ||
+      payload.exp <= now ||
+      payload.exp <= payload.iat ||
+      payload.exp - payload.iat > TOKEN_TTL_SECONDS
     ) return null;
     return payload;
   } catch {
