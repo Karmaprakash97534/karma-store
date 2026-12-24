@@ -1,8 +1,30 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const { ProductSearchTrie } = require("../utils/productSearch");
 
 const router = express.Router();
+
+let suggestionIndex = null;
+let suggestionIndexBuiltAt = 0;
+const SUGGESTION_INDEX_TTL_MS = 60_000;
+
+function invalidateSuggestionIndex() {
+  suggestionIndex = null;
+  suggestionIndexBuiltAt = 0;
+}
+
+async function getSuggestionIndex() {
+  if (suggestionIndex && Date.now() - suggestionIndexBuiltAt < SUGGESTION_INDEX_TTL_MS) {
+    return suggestionIndex;
+  }
+  const products = await Product.find({ active: true }).select("name").lean();
+  const index = new ProductSearchTrie();
+  for (const product of products) index.insert(product.name);
+  suggestionIndex = index;
+  suggestionIndexBuiltAt = Date.now();
+  return index;
+}
 
 function requireAdmin(req, res, next) {
   const expected = process.env.ADMIN_PASSWORD;
@@ -50,6 +72,19 @@ function validateProduct(body) {
 }
 
 // Public catalogue: only active products are visible to shoppers.
+// DSA: Trie-backed autocomplete endpoint, registered before the /:id route.
+router.get("/suggestions", async (req, res, next) => {
+  try {
+    const query = String(req.query.q || "").trim();
+    if (query.length < 2) return res.json({ success: true, suggestions: [] });
+    if (query.length > 80) return res.status(400).json({ success: false, message: "Search query is too long." });
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 8, 1), 20);
+    const index = await getSuggestionIndex();
+    res.json({ success: true, suggestions: index.suggest(query, limit) });
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true }).sort({ createdAt: -1 }).lean();
@@ -81,6 +116,7 @@ router.post("/", requireAdmin, async (req, res) => {
       slug = `${baseSlug}-${suffix++}`;
     }
     const product = await Product.create({ ...validation.value, slug });
+    invalidateSuggestionIndex();
     res.status(201).json({ success: true, message: "Product created successfully.", product });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ success: false, message: "A product with this name already exists. Try a slightly different name." });
@@ -105,6 +141,7 @@ router.patch("/:id", requireAdmin, async (req, res) => {
     }
     Object.assign(existing, validation.value, { slug });
     await existing.save();
+    invalidateSuggestionIndex();
     res.json({ success: true, message: "Product updated successfully.", product: existing });
   } catch (error) {
     console.error("Product update error:", error.message);
