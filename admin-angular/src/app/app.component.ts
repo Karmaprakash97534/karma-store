@@ -142,7 +142,11 @@ export class AppComponent {
   sellerError = '';
   sellerNotice = '';
   products: SellerProduct[] = [];
-  adminProducts: AdminProduct[] = [];\n  adminOrders: AdminOrder[] = [];\n  ordersLoading = false;\n  ordersError = '';\n  ordersNotice = '';
+  adminProducts: AdminProduct[] = [];
+  adminOrders: AdminOrder[] = [];
+  ordersLoading = false;
+  ordersError = '';
+  ordersNotice = '';
   productLoading = false;
   catalogError = '';
   catalogNotice = '';
