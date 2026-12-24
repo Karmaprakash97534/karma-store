@@ -24,6 +24,8 @@ const allowedOrigins = [
   ...new Set([
     ...configuredOrigins,
     "https://karma-store-hosd.vercel.app",
+    "https://karma-store-rkr5.vercel.app",
+    "https://karma-store-rkr5-gjphyqorh-prakash-vishwakarmas-projects.vercel.app",
     "http://localhost:5173",
     "http://127.0.0.1:5180",
   ]),
