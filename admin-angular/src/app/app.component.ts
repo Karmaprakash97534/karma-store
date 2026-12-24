@@ -14,6 +14,7 @@ interface SellerApplication {
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
 }
+interface AdminProduct { _id: string; name: string; category: string; description?: string; price: number; stock: number; image?: string; sizes?: string[]; active: boolean; sellerId?: string | null; createdAt?: string; }
 interface SellerProduct {
   _id: string; name: string; category: string; description?: string;
   price: number; stock: number; image?: string; sizes?: string[]; active: boolean;
@@ -36,11 +37,12 @@ const emptyProduct = (): ProductForm => ({
         <div class="brand"><span class="brand-mark">K</span><div><strong>KARVIO</strong><small>CONTROL CENTER</small></div></div>
         <p class="nav-label">WORKSPACE</p>
         <button class="nav" [class.active]="view === 'admin'" (click)="view = 'admin'">▦ &nbsp; Admin review</button>
+        <button class="nav" [class.active]="view === 'catalog'" (click)="view = 'catalog'; loadAdminProducts()">▤ &nbsp; Product moderation</button>
         <button class="nav" [class.active]="view === 'seller'" (click)="view = 'seller'">▣ &nbsp; Seller workspace</button>
         <div class="sidebar-foot">Marketplace administration<br><span>React storefront · Angular admin & seller</span></div>
       </aside>
       <main class="main">
-        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'admin' ? 'ADMIN' : 'SELLER' }}</span><h1>{{ view === 'admin' ? 'Seller applications' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
+        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : 'SELLER' }}</span><h1>{{ view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
 
         <ng-container *ngIf="view === 'admin'">
           <section class="intro"><div><h2>Seller review queue</h2><p>Review marketplace partner applications before granting seller access.</p></div><span class="count">{{ applications.length }} records</span></section>
@@ -55,6 +57,19 @@ const emptyProduct = (): ProductForm => ({
             <div class="table-wrap" *ngIf="applications.length"><table><thead><tr><th>BUSINESS</th><th>OWNER</th><th>CONTACT</th><th>STATUS</th><th>SUBMITTED</th><th>REVIEW</th></tr></thead>
               <tbody><tr *ngFor="let item of applications"><td><strong>{{ item.businessName }}</strong><small>{{ item.businessAddress }}</small></td><td>{{ item.ownerName }}<small>{{ item.gstin || 'GSTIN not supplied' }}</small></td><td>{{ item.email }}<small>{{ item.phone }}</small></td><td><span class="status" [class.pending]="item.status === 'pending'" [class.approved]="item.status === 'approved'" [class.rejected]="item.status === 'rejected'">{{ item.status }}</span></td><td>{{ item.createdAt | date:'mediumDate' }}</td><td><div class="actions" *ngIf="item.status === 'pending'"><button class="approve" (click)="review(item, 'approved')">Approve</button><button class="reject" (click)="review(item, 'rejected')">Reject</button></div><span *ngIf="item.status !== 'pending'">Reviewed</span></td></tr></tbody>
             </table></div>
+          </section>
+        </ng-container>
+
+
+        <ng-container *ngIf="view === 'catalog'">
+          <section class="intro"><div><h2>Marketplace catalogue</h2><p>Review seller-submitted listings and publish only products that meet marketplace standards.</p></div><span class="count">{{ adminProducts.length }} products</span></section>
+          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Use the same admin password configured on the backend.</p></div><div class="auth-controls"><input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadAdminProducts()"><button (click)="loadAdminProducts()" [disabled]="productLoading">{{ productLoading ? 'Loading…' : 'Load catalogue' }}</button></div></section>
+          <p class="message error" *ngIf="catalogError">{{ catalogError }}</p><p class="message success" *ngIf="catalogNotice">{{ catalogNotice }}</p>
+          <section class="table-card"><div class="table-head"><div><h3>All marketplace products</h3><p>Inactive seller listings remain hidden from customers until published.</p></div><span class="pill">ADMIN REVIEW</span></div>
+            <div class="empty" *ngIf="!adminProducts.length">No catalogue loaded. Authorize above to view products.</div>
+            <div class="table-wrap" *ngIf="adminProducts.length"><table><thead><tr><th>PRODUCT</th><th>PRICE</th><th>STOCK</th><th>OWNER</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+              <tr *ngFor="let p of adminProducts"><td><strong>{{ p.name }}</strong><small>{{ p.category }}</small></td><td>₹{{ p.price }}</td><td>{{ p.stock }}</td><td>{{ p.sellerId ? 'Marketplace seller' : 'KARVIO admin' }}</td><td><span class="status" [class.approved]="p.active" [class.pending]="!p.active">{{ p.active ? 'Published' : 'Pending / hidden' }}</span></td><td><button *ngIf="!p.active" class="approve" (click)="setProductVisibility(p, true)" [disabled]="productLoading">Publish</button><button *ngIf="p.active" class="reject" (click)="setProductVisibility(p, false)" [disabled]="productLoading">Unpublish</button></td></tr>
+            </tbody></table></div>
           </section>
         </ng-container>
 
@@ -98,7 +113,7 @@ export class AppComponent {
   private readonly http = inject(HttpClient);
   readonly year = new Date().getFullYear();
   readonly apiBase = (globalThis as typeof globalThis & { KARVIO_API_URL?: string }).KARVIO_API_URL || 'http://localhost:5000/api/v1';
-  view: 'admin' | 'seller' = 'admin';
+  view: 'admin' | 'catalog' | 'seller' = 'admin';
   adminPassword = '';
   applications: SellerApplication[] = [];
   loading = false;
@@ -112,9 +127,32 @@ export class AppComponent {
   sellerError = '';
   sellerNotice = '';
   products: SellerProduct[] = [];
+  adminProducts: AdminProduct[] = [];
+  productLoading = false;
+  catalogError = '';
+  catalogNotice = '';
   productForm: ProductForm = emptyProduct();
   editingId = '';
 
+
+  loadAdminProducts(): void {
+    if (!this.adminPassword.trim()) { this.catalogError = 'Enter the admin password first.'; return; }
+    this.productLoading = true; this.catalogError = ''; this.catalogNotice = '';
+    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    this.http.get<{ products: AdminProduct[] }>(this.apiBase + '/products/admin', { headers }).subscribe({
+      next: (r) => { this.adminProducts = r.products || []; this.productLoading = false; },
+      error: (e: { error?: { message?: string } }) => { this.productLoading = false; this.catalogError = e.error?.message || 'Could not load catalogue.'; }
+    });
+  }
+  setProductVisibility(p: AdminProduct, active: boolean): void {
+    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    this.productLoading = true; this.catalogError = ''; this.catalogNotice = '';
+    const payload = { name: p.name, category: p.category, description: p.description || '', price: p.price, stock: p.stock, image: p.image || '', sizes: p.sizes || ['One Size'], active };
+    this.http.patch(this.apiBase + '/products/' + p._id, payload, { headers }).subscribe({
+      next: () => { this.productLoading = false; this.catalogNotice = p.name + (active ? ' is now published.' : ' has been hidden.'); this.loadAdminProducts(); },
+      error: (e: { error?: { message?: string } }) => { this.productLoading = false; this.catalogError = e.error?.message || 'Could not update product visibility.'; }
+    });
+  }
   loadApplications(): void {
     if (!this.adminPassword.trim()) { this.error = 'Enter the admin password first.'; return; }
     this.loading = true; this.error = ''; this.notice = '';
