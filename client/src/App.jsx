@@ -163,7 +163,7 @@ function StoreApp() {
     const sizes =
       Array.isArray(product.sizes) && product.sizes.length > 0
         ? product.sizes
-        : ["S", "M", "L", "XL"];
+        : ["One Size"];
 
     const size = selectedSizes[product._id] || sizes[0];
     const stock = Number(product.stock || 0);
@@ -451,7 +451,7 @@ function StoreApp() {
                   Array.isArray(product.sizes) &&
                   product.sizes.length > 0
                     ? product.sizes
-                    : ["S", "M", "L", "XL"];
+                    : ["One Size"];
 
                 return (
                   <article
@@ -488,7 +488,7 @@ function StoreApp() {
                       className="size-label"
                       htmlFor={`size-${product._id}`}
                     >
-                      Select Size
+                      Select Option
                     </label>
 
                     <select
