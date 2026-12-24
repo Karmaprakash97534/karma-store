@@ -1,0 +1,54 @@
+const crypto = require("crypto");
+
+const TOKEN_TTL_SECONDS = 2 * 60 * 60;
+
+function getAdminJwtSecret() {
+  const secret = process.env.ADMIN_JWT_SECRET;
+  if (!secret || Buffer.byteLength(secret) < 32) {
+    throw new Error("ADMIN_JWT_SECRET must contain at least 32 bytes.");
+  }
+  return secret;
+}
+
+function signAdminToken() {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({
+    sub: "karvio-admin",
+    role: "admin",
+    iat: now,
+    exp: now + TOKEN_TTL_SECONDS,
+  })).toString("base64url");
+  const data = header + "." + payload;
+  const signature = crypto.createHmac("sha256", getAdminJwtSecret()).update(data).digest("base64url");
+  return data + "." + signature;
+}
+
+function verifyAdminToken(token) {
+  if (typeof token !== "string" || token.length > 2048) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  try {
+    const data = parts[0] + "." + parts[1];
+    const expected = crypto.createHmac("sha256", getAdminJwtSecret()).update(data).digest();
+    const supplied = Buffer.from(parts[2], "base64url");
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
+
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      header.alg !== "HS256" ||
+      payload.sub !== "karvio-admin" ||
+      payload.role !== "admin" ||
+      !Number.isFinite(payload.exp) ||
+      payload.exp <= now
+    ) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { signAdminToken, verifyAdminToken };
