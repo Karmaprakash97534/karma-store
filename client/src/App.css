@@ -114,3 +114,5 @@ footer p, footer small { margin: 0; color: #c6c7bf; font-size: 12px; }
 .logo .logo-dot{color:#ff7a1a}
 @media(max-width:700px){.shop-tools{grid-template-columns:1fr 1fr}.search-field{grid-column:1/-1}.shop-tools input,.shop-tools select{min-height:44px;font-size:13px}}
 @media(max-width:420px){.shop-tools{grid-template-columns:1fr}.search-field{grid-column:auto}}
+
+.footer-track-link{color:#fff;font-size:12px;text-decoration:none}.footer-track-link:hover{color:#ff7a1a}
