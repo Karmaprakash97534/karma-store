@@ -248,7 +248,7 @@ router.get("/track/:id", async (req, res) => {
     const { id } = req.params;
     const phone = String(req.query.phone || "").trim();
 
-    if (!mongoose.isValidObjectId(id) || !/^[6-9]\\d{9}$/.test(phone)) {
+    if (!mongoose.isValidObjectId(id) || !/^[6-9]\d{9}$/.test(phone)) {
       return res.status(400).json({
         success: false,
         message: "Valid order ID aur 10-digit mobile number enter karein.",
