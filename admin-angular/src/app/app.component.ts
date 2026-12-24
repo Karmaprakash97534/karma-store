@@ -50,7 +50,7 @@ const emptyProduct = (): ProductForm => ({
           <section class="intro"><div><h2>Seller review queue</h2><p>Review marketplace partner applications before granting seller access.</p></div><span class="count">{{ applications.length }} records</span></section>
           <section class="auth-panel">
             <div><strong>Admin authorization</strong><p>Enter the admin password to load private seller applications.</p></div>
-            <div class="auth-controls"><input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadApplications()"><button (click)="loadApplications()" [disabled]="loading">{{ loading ? 'Loading…' : 'Load applications' }}</button></div>
+            <div class="auth-controls"><input *ngIf="!adminToken" type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadApplications()"><button (click)="loadApplications()" [disabled]="loading">{{ loading ? 'Loading…' : (adminToken ? 'Refresh applications' : 'Sign in & load') }}</button></div>
           </section>
           <p class="message error" *ngIf="error">{{ error }}</p><p class="message success" *ngIf="notice">{{ notice }}</p>
           <section class="table-card">
@@ -65,7 +65,7 @@ const emptyProduct = (): ProductForm => ({
 
         <ng-container *ngIf="view === 'catalog'">
           <section class="intro"><div><h2>Marketplace catalogue</h2><p>Review seller-submitted listings and publish only products that meet marketplace standards.</p></div><span class="count">{{ adminProducts.length }} products</span></section>
-          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Use the same admin password configured on the backend.</p></div><div class="auth-controls"><input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadAdminProducts()"><button (click)="loadAdminProducts()" [disabled]="productLoading">{{ productLoading ? 'Loading…' : 'Load catalogue' }}</button></div></section>
+          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Use the same admin password configured on the backend.</p></div><div class="auth-controls"><input *ngIf="!adminToken" type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadAdminProducts()"><button (click)="loadAdminProducts()" [disabled]="productLoading">{{ productLoading ? 'Loading…' : (adminToken ? 'Refresh catalogue' : 'Sign in & load') }}</button></div></section>
           <p class="message error" *ngIf="catalogError">{{ catalogError }}</p><p class="message success" *ngIf="catalogNotice">{{ catalogNotice }}</p>
           <section class="table-card"><div class="table-head"><div><h3>All marketplace products</h3><p>Inactive seller listings remain hidden from customers until published.</p></div><span class="pill">ADMIN REVIEW</span></div>
             <div class="empty" *ngIf="!adminProducts.length">No catalogue loaded. Authorize above to view products.</div>
@@ -78,7 +78,7 @@ const emptyProduct = (): ProductForm => ({
 
         <ng-container *ngIf="view === 'orders'">
           <section class="intro"><div><h2>Order management</h2><p>Review customer orders and update fulfilment status.</p></div><span class="count">{{ adminOrders.length }} orders</span></section>
-          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Enter the backend admin password to load customer orders.</p></div><div class="auth-controls"><input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadOrders()"><button (click)="loadOrders()" [disabled]="ordersLoading">{{ ordersLoading ? 'Loading…' : 'Load orders' }}</button></div></section>
+          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Enter the backend admin password to load customer orders.</p></div><div class="auth-controls"><input *ngIf="!adminToken" type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadOrders()"><button (click)="loadOrders()" [disabled]="ordersLoading">{{ ordersLoading ? 'Loading…' : (adminToken ? 'Refresh orders' : 'Sign in & load') }}</button></div></section>
           <p class="message error" *ngIf="ordersError">{{ ordersError }}</p><p class="message success" *ngIf="ordersNotice">{{ ordersNotice }}</p>
           <section class="table-card"><div class="table-head"><div><h3>Recent orders</h3><p>Latest 100 orders from the marketplace.</p></div><span class="pill">COD ORDERS</span></div>
             <div class="empty" *ngIf="!adminOrders.length">No orders loaded. Authorize above to view orders.</div>
@@ -130,6 +130,7 @@ export class AppComponent {
   readonly apiBase = (globalThis as typeof globalThis & { KARVIO_API_URL?: string }).KARVIO_API_URL || 'http://localhost:5000/api/v1';
   view: 'admin' | 'catalog' | 'orders' | 'seller' = 'admin';
   adminPassword = '';
+  adminToken = '';
   applications: SellerApplication[] = [];
   loading = false;
   error = '';
@@ -155,17 +156,25 @@ export class AppComponent {
 
 
 
+  adminHeaders(): HttpHeaders { return new HttpHeaders({ Authorization: 'Bearer ' + this.adminToken }); }
+  loginAdmin(onSuccess: () => void, onError: (message: string) => void): void {
+    if (!this.adminPassword.trim()) { onError('Enter the admin password first.'); return; }
+    this.http.post<{ accessToken: string }>(this.apiBase + '/admin/login', { password: this.adminPassword }).subscribe({
+      next: (response) => { this.adminToken = response.accessToken; this.adminPassword = ''; onSuccess(); },
+      error: (e: { error?: { message?: string } }) => onError(e.error?.message || 'Admin sign in failed.')
+    });
+  }
   loadOrders(): void {
-    if (!this.adminPassword.trim()) { this.ordersError = 'Enter the admin password first.'; return; }
+    if (!this.adminToken) { this.loginAdmin(() => this.loadOrders(), (message) => { this.ordersError = message; }); return; }
     this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
-    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    const headers = this.adminHeaders();
     this.http.get<{ orders: AdminOrder[] }>(this.apiBase + '/orders', { headers }).subscribe({
       next: (r) => { this.adminOrders = r.orders || []; this.ordersLoading = false; },
       error: (e: { error?: { message?: string } }) => { this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not load orders.'; }
     });
   }
   updateOrderStatus(order: AdminOrder, status: string): void {
-    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    const headers = this.adminHeaders();
     this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
     this.http.patch(this.apiBase + '/orders/' + order._id + '/status', { status }, { headers }).subscribe({
       next: () => { order.status = status; this.ordersLoading = false; this.ordersNotice = 'Order ' + order._id.slice(-8).toUpperCase() + ' updated to ' + status + '.'; },
@@ -173,16 +182,16 @@ export class AppComponent {
     });
   }
   loadAdminProducts(): void {
-    if (!this.adminPassword.trim()) { this.catalogError = 'Enter the admin password first.'; return; }
+    if (!this.adminToken) { this.loginAdmin(() => this.loadAdminProducts(), (message) => { this.catalogError = message; }); return; }
     this.productLoading = true; this.catalogError = ''; this.catalogNotice = '';
-    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    const headers = this.adminHeaders();
     this.http.get<{ products: AdminProduct[] }>(this.apiBase + '/products/admin', { headers }).subscribe({
       next: (r) => { this.adminProducts = r.products || []; this.productLoading = false; },
       error: (e: { error?: { message?: string } }) => { this.productLoading = false; this.catalogError = e.error?.message || 'Could not load catalogue.'; }
     });
   }
   setProductVisibility(p: AdminProduct, active: boolean): void {
-    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    const headers = this.adminHeaders();
     this.productLoading = true; this.catalogError = ''; this.catalogNotice = '';
     const payload = { name: p.name, category: p.category, description: p.description || '', price: p.price, stock: p.stock, image: p.image || '', sizes: p.sizes || ['One Size'], active };
     this.http.patch(this.apiBase + '/products/' + p._id, payload, { headers }).subscribe({
@@ -191,16 +200,16 @@ export class AppComponent {
     });
   }
   loadApplications(): void {
-    if (!this.adminPassword.trim()) { this.error = 'Enter the admin password first.'; return; }
+    if (!this.adminToken) { this.loginAdmin(() => this.loadApplications(), (message) => { this.error = message; }); return; }
     this.loading = true; this.error = ''; this.notice = '';
-    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    const headers = this.adminHeaders();
     this.http.get<{ applications: SellerApplication[] }>(this.apiBase + '/sellers/applications', { headers }).subscribe({
       next: (response) => { this.applications = response.applications || []; this.loading = false; },
       error: (err: { error?: { message?: string } }) => { this.loading = false; this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.'; }
     });
   }
   review(item: SellerApplication, status: 'approved' | 'rejected'): void {
-    const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
+    const headers = this.adminHeaders();
     this.http.patch<{ activationToken?: string }>(this.apiBase + '/sellers/applications/' + item._id + '/status', { status }, { headers }).subscribe({
       next: (response) => {
         item.status = status;
