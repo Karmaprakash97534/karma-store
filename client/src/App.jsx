@@ -3,9 +3,11 @@ import Admin from "./Admin";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "")
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? "http://localhost:5000"
+    : "https://karma-store-mansi.onrender.com")
 ).replace(/\/+$/, "");
-const API_CONFIG_ERROR = !API_BASE_URL && !import.meta.env.DEV;
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
@@ -55,19 +57,15 @@ function StoreApp() {
         setLoading(true);
         setError("");
 
-        if (API_CONFIG_ERROR) {
-          throw new Error(
-            "Backend URL configured nahi hai. Vercel Project Settings > Environment Variables mein VITE_API_URL ko Render API URL se set karke redeploy karein."
-          );
-        }
-
         const response = await fetch(API_URL);
 
         if (!response.ok) {
           throw new Error(`Server error: ${response.status}`);
         }
 
-        const result = await response.json();
+        const result = await response.json().catch(() => {
+          throw new Error("Backend ne valid JSON response nahi diya.");
+        });
 
         const productList = Array.isArray(result)
           ? result
@@ -248,7 +246,10 @@ function StoreApp() {
         }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({
+        success: false,
+        message: "Backend ne valid JSON response nahi diya.",
+      }));
 
       if (!response.ok || !result.success) {
         throw new Error(
