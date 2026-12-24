@@ -365,8 +365,8 @@ function StoreApp() {
             <h1>Discover More. Shop Better.</h1>
 
             <p>
-              Discover your style with the latest clothing
-              collections at KARVIO.
+              Shop fashion, electronics, home essentials and more—all in one place.
+              Discover more with KARVIO.
             </p>
 
             <a className="shop-button" href="#products">
@@ -378,11 +378,21 @@ function StoreApp() {
         <section className="products-section" id="products">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">CURATED FOR YOU</p>
-              <h2>Trending Collection</h2>
+              <p className="eyebrow">ONE STORE. MANY DISCOVERIES.</p>
+              <h2>Shop by Category</h2>
             </div>
 
-            <span>Fashion • Comfort • Quality</span>
+            <span>Everything you need, in one place</span>
+          </div>
+
+          <div className="market-category-grid" id="categories">
+            <button className={selectedCategory === "All" ? "market-category active" : "market-category"} onClick={() => setSelectedCategory("All")} type="button"><span>🛍️</span><strong>All Products</strong><small>Explore everything</small></button>
+            {marketplaceCategories.map((category) => <button key={category.name} className={selectedCategory === category.name ? "market-category active" : "market-category"} onClick={() => setSelectedCategory(category.name)} type="button"><span>{category.icon}</span><strong>{category.name}</strong><small>{category.detail}</small></button>)}
+          </div>
+
+          <div className="section-heading marketplace-list-heading">
+            <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
+            <span>{filteredProducts.length} products</span>
           </div>
 
           <div className="shop-tools" role="search" aria-label="Find products">
