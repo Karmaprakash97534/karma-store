@@ -15,7 +15,7 @@ const app = express();
 // 1. CORS middleware
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((origin) => origin.trim().replace(/\\/+$/, ""))
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 // Keep local development working and allow the currently deployed Vercel
