@@ -1,5 +1,6 @@
 
 import Admin from "./Admin";
+import TrackOrder from "./TrackOrder";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -276,11 +277,7 @@ function StoreApp() {
       }
 
       const order = result.order || {};
-      const orderId = String(
-        order.id || order._id || "CONFIRMED"
-      )
-        .slice(-8)
-        .toUpperCase();
+      const orderId = String(order.id || order._id || "CONFIRMED");
 
       const finalAmount = Number(order.total ?? grandTotal);
 
@@ -330,6 +327,7 @@ function StoreApp() {
           <a href="#home">Home</a>
           <a href="#products">Shop</a>
           <a href="#products">New Arrivals</a>
+          <a href="/track">Track Order</a>
           <a href="/admin">Admin</a>
         </nav>
 
@@ -516,6 +514,7 @@ function StoreApp() {
         <p>Discover More. Shop Better.</p>
 
         <small>© {new Date().getFullYear()} KARVIO</small>
+        <a className="footer-track-link" href="/track">Track your order</a>
       </footer>
 
       {/* Shopping cart modal */}
@@ -820,6 +819,10 @@ function App() {
 
   if (path === "/admin") {
     return <Admin />;
+  }
+
+  if (path === "/track") {
+    return <TrackOrder />;
   }
 
   return <StoreApp />;

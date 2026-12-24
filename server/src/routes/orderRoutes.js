@@ -240,6 +240,45 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+
+// Customer order tracking: order ID + checkout mobile number are required.
+// Only shipment details are returned; private delivery address is never exposed.
+router.get("/track/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const phone = String(req.query.phone || "").trim();
+
+    if (!mongoose.isValidObjectId(id) || !/^[6-9]\d{9}$/.test(phone)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid order ID aur 10-digit mobile number enter karein.",
+      });
+    }
+
+    const order = await Order.findOne({
+      _id: id,
+      "customer.phone": phone,
+    })
+      .select("_id createdAt status items subtotal shippingFee total paymentMethod")
+      .lean();
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order nahi mila. Order ID aur mobile number check karein.",
+      });
+    }
+
+    return res.json({ success: true, order });
+  } catch (error) {
+    console.error("Order tracking error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Order status abhi check nahi ho pa raha. Dobara try karein.",
+    });
+  }
+});
+
 // Latest orders dekhne ki protected API
 router.get("/", requireAdmin, async (req, res) => {
   try {
