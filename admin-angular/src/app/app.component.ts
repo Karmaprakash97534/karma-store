@@ -14,6 +14,17 @@ interface SellerApplication {
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
 }
+interface SellerProduct {
+  _id: string; name: string; category: string; description?: string;
+  price: number; stock: number; image?: string; sizes?: string[]; active: boolean;
+}
+interface ProductForm {
+  name: string; category: string; description: string; price: number;
+  stock: number; image: string; sizes: string;
+}
+const emptyProduct = (): ProductForm => ({
+  name: '', category: 'Fashion', description: '', price: 0, stock: 0, image: '', sizes: 'One Size'
+});
 
 @Component({
   selector: 'app-root',
@@ -24,41 +35,61 @@ interface SellerApplication {
       <aside class="sidebar">
         <div class="brand"><span class="brand-mark">K</span><div><strong>KARVIO</strong><small>CONTROL CENTER</small></div></div>
         <p class="nav-label">WORKSPACE</p>
-        <a class="nav active">▦ &nbsp; Overview</a>
-        <a class="nav">▣ &nbsp; Seller applications</a>
-        <a class="nav">▤ &nbsp; Products</a>
-        <a class="nav">▧ &nbsp; Orders</a>
-        <div class="sidebar-foot">Marketplace administration<br><span>React storefront · Angular admin</span></div>
+        <button class="nav" [class.active]="view === 'admin'" (click)="view = 'admin'">▦ &nbsp; Admin review</button>
+        <button class="nav" [class.active]="view === 'seller'" (click)="view = 'seller'">▣ &nbsp; Seller workspace</button>
+        <div class="sidebar-foot">Marketplace administration<br><span>React storefront · Angular admin & seller</span></div>
       </aside>
       <main class="main">
-        <header class="topbar"><div><span class="eyebrow">KARVIO / ADMIN</span><h1>Seller applications</h1></div><span class="secure">● Secure workspace</span></header>
-        <section class="intro"><div><h2>Seller review queue</h2><p>Review marketplace partner applications before granting seller access.</p></div><span class="count">{{ applications.length }} records</span></section>
-        <section class="auth-panel">
-          <div><strong>Admin authorization</strong><p>Enter the admin password to load private seller applications.</p></div>
-          <div class="auth-controls">
-            <input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadApplications()">
-            <button (click)="loadApplications()" [disabled]="loading">{{ loading ? 'Loading…' : 'Load applications' }}</button>
-          </div>
-        </section>
-        <p class="message error" *ngIf="error">{{ error }}</p>
-        <p class="message success" *ngIf="notice">{{ notice }}</p>
-        <section class="table-card">
-          <div class="table-head"><div><h3>Applications</h3><p>Newest submissions appear first.</p></div><span class="pill">LIVE API</span></div>
-          <div class="empty" *ngIf="!applications.length">No applications loaded. Authorize above to view the review queue.</div>
-          <div class="table-wrap" *ngIf="applications.length">
-            <table><thead><tr><th>BUSINESS</th><th>OWNER</th><th>CONTACT</th><th>STATUS</th><th>SUBMITTED</th><th>REVIEW</th></tr></thead>
-              <tbody><tr *ngFor="let item of applications">
-                <td><strong>{{ item.businessName }}</strong><small>{{ item.businessAddress }}</small></td>
-                <td>{{ item.ownerName }}<small>{{ item.gstin || 'GSTIN not supplied' }}</small></td>
-                <td>{{ item.email }}<small>{{ item.phone }}</small></td>
-                <td><span class="status" [class.pending]="item.status === 'pending'" [class.approved]="item.status === 'approved'" [class.rejected]="item.status === 'rejected'">{{ item.status }}</span></td>
-                <td>{{ item.createdAt | date:'mediumDate' }}</td>
-                <td><div class="actions" *ngIf="item.status === 'pending'"><button class="approve" (click)="review(item, 'approved')">Approve</button><button class="reject" (click)="review(item, 'rejected')">Reject</button></div><span *ngIf="item.status !== 'pending'">Reviewed</span></td>
-              </tr></tbody>
-            </table>
-          </div>
-        </section>
-        <footer>© {{ year }} KARVIO · Admin portal foundation</footer>
+        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'admin' ? 'ADMIN' : 'SELLER' }}</span><h1>{{ view === 'admin' ? 'Seller applications' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
+
+        <ng-container *ngIf="view === 'admin'">
+          <section class="intro"><div><h2>Seller review queue</h2><p>Review marketplace partner applications before granting seller access.</p></div><span class="count">{{ applications.length }} records</span></section>
+          <section class="auth-panel">
+            <div><strong>Admin authorization</strong><p>Enter the admin password to load private seller applications.</p></div>
+            <div class="auth-controls"><input type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadApplications()"><button (click)="loadApplications()" [disabled]="loading">{{ loading ? 'Loading…' : 'Load applications' }}</button></div>
+          </section>
+          <p class="message error" *ngIf="error">{{ error }}</p><p class="message success" *ngIf="notice">{{ notice }}</p>
+          <section class="table-card">
+            <div class="table-head"><div><h3>Applications</h3><p>Newest submissions appear first.</p></div><span class="pill">LIVE API</span></div>
+            <div class="empty" *ngIf="!applications.length">No applications loaded. Authorize above to view the review queue.</div>
+            <div class="table-wrap" *ngIf="applications.length"><table><thead><tr><th>BUSINESS</th><th>OWNER</th><th>CONTACT</th><th>STATUS</th><th>SUBMITTED</th><th>REVIEW</th></tr></thead>
+              <tbody><tr *ngFor="let item of applications"><td><strong>{{ item.businessName }}</strong><small>{{ item.businessAddress }}</small></td><td>{{ item.ownerName }}<small>{{ item.gstin || 'GSTIN not supplied' }}</small></td><td>{{ item.email }}<small>{{ item.phone }}</small></td><td><span class="status" [class.pending]="item.status === 'pending'" [class.approved]="item.status === 'approved'" [class.rejected]="item.status === 'rejected'">{{ item.status }}</span></td><td>{{ item.createdAt | date:'mediumDate' }}</td><td><div class="actions" *ngIf="item.status === 'pending'"><button class="approve" (click)="review(item, 'approved')">Approve</button><button class="reject" (click)="review(item, 'rejected')">Reject</button></div><span *ngIf="item.status !== 'pending'">Reviewed</span></td></tr></tbody>
+            </table></div>
+          </section>
+        </ng-container>
+
+        <ng-container *ngIf="view === 'seller'">
+          <section class="intro"><div><h2>Manage your catalogue</h2><p>Sign in with the seller account activated by KARVIO.</p></div><span class="count" *ngIf="seller">{{ seller.businessName }}</span></section>
+          <section class="auth-panel" *ngIf="!seller">
+            <div><strong>Seller sign in</strong><p>Use the email and password you set after account activation.</p></div>
+            <div class="auth-controls"><input type="email" [(ngModel)]="sellerEmail" placeholder="Seller email"><input type="password" [(ngModel)]="sellerPassword" placeholder="Password" (keyup.enter)="sellerLogin()"><button (click)="sellerLogin()" [disabled]="sellerLoading">{{ sellerLoading ? 'Signing in…' : 'Sign in' }}</button></div>
+          </section>
+          <ng-container *ngIf="seller">
+            <section class="auth-panel"><div><strong>Welcome, {{ seller.ownerName }}</strong><p>{{ seller.email }} · Your listings are scoped to your seller account.</p></div><button class="reject" (click)="sellerLogout()">Sign out</button></section>
+            <section class="table-card product-form">
+              <div class="table-head"><div><h3>{{ editingId ? 'Edit product' : 'Add a product' }}</h3><p>New or updated listings require admin review before publication.</p></div><span class="pill">SELLER INVENTORY</span></div>
+              <div class="form-grid">
+                <label>Product name<input [(ngModel)]="productForm.name" placeholder="e.g. Classic cotton shirt"></label>
+                <label>Category<select [(ngModel)]="productForm.category"><option>Fashion</option><option>Electronics</option><option>Home & Kitchen</option><option>Beauty</option><option>Sports</option><option>Toys & Baby</option><option>Books</option><option>Grocery</option></select></label>
+                <label>Price (₹)<input type="number" min="0" [(ngModel)]="productForm.price"></label>
+                <label>Stock quantity<input type="number" min="0" step="1" [(ngModel)]="productForm.stock"></label>
+                <label class="wide">Image URL<input [(ngModel)]="productForm.image" placeholder="https://..."></label>
+                <label class="wide">Description<textarea [(ngModel)]="productForm.description" rows="3" placeholder="Product details"></textarea></label>
+                <label class="wide">Sizes (comma separated)<input [(ngModel)]="productForm.sizes" placeholder="S, M, L, XL"></label>
+              </div>
+              <div class="form-actions"><button (click)="saveProduct()" [disabled]="sellerLoading">{{ editingId ? 'Save changes' : 'Submit for review' }}</button><button class="reject" *ngIf="editingId" (click)="cancelEdit()">Cancel</button></div>
+            </section>
+            <section class="table-card">
+              <div class="table-head"><div><h3>Your products</h3><p>{{ products.length }} listings · publication is controlled by admin</p></div><button (click)="loadProducts()">Refresh</button></div>
+              <div class="empty" *ngIf="!products.length">No products yet. Add your first product above.</div>
+              <div class="table-wrap" *ngIf="products.length"><table><thead><tr><th>PRODUCT</th><th>PRICE</th><th>STOCK</th><th>VISIBILITY</th><th>ACTIONS</th></tr></thead><tbody>
+                <tr *ngFor="let p of products"><td><strong>{{ p.name }}</strong><small>{{ p.category }}</small></td><td>₹{{ p.price }}</td><td>{{ p.stock }}</td><td><span class="status" [class.approved]="p.active" [class.pending]="!p.active">{{ p.active ? 'Published' : 'Hidden / review' }}</span></td><td><div class="actions"><button (click)="editProduct(p)">Edit</button><button class="reject" (click)="archiveProduct(p)" [disabled]="!p.active">Hide</button></div></td></tr>
+              </tbody></table></div>
+            </section>
+          </ng-container>
+        </ng-container>
+        <p class="message error" *ngIf="sellerError">{{ sellerError }}</p><p class="message success" *ngIf="sellerNotice">{{ sellerNotice }}</p>
+        <footer>© {{ year }} KARVIO · Marketplace workspace</footer>
       </main>
     </div>
   `
@@ -67,41 +98,90 @@ export class AppComponent {
   private readonly http = inject(HttpClient);
   readonly year = new Date().getFullYear();
   readonly apiBase = (globalThis as typeof globalThis & { KARVIO_API_URL?: string }).KARVIO_API_URL || 'http://localhost:5000/api/v1';
+  view: 'admin' | 'seller' = 'admin';
   adminPassword = '';
   applications: SellerApplication[] = [];
   loading = false;
   error = '';
   notice = '';
+  sellerEmail = '';
+  sellerPassword = '';
+  sellerToken = '';
+  seller: { businessName: string; ownerName: string; email: string } | null = null;
+  sellerLoading = false;
+  sellerError = '';
+  sellerNotice = '';
+  products: SellerProduct[] = [];
+  productForm: ProductForm = emptyProduct();
+  editingId = '';
 
   loadApplications(): void {
-    if (!this.adminPassword.trim()) {
-      this.error = 'Enter the admin password first.';
-      return;
-    }
-    this.loading = true;
-    this.error = '';
-    this.notice = '';
+    if (!this.adminPassword.trim()) { this.error = 'Enter the admin password first.'; return; }
+    this.loading = true; this.error = ''; this.notice = '';
     const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
     this.http.get<{ applications: SellerApplication[] }>(this.apiBase + '/sellers/applications', { headers }).subscribe({
       next: (response) => { this.applications = response.applications || []; this.loading = false; },
-      error: (err: { error?: { message?: string } }) => {
-        this.loading = false;
-        this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.';
-      }
+      error: (err: { error?: { message?: string } }) => { this.loading = false; this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.'; }
     });
   }
-
   review(item: SellerApplication, status: 'approved' | 'rejected'): void {
     const headers = new HttpHeaders({ 'x-admin-password': this.adminPassword });
-    this.http.patch(this.apiBase + '/sellers/applications/' + item._id + '/status', { status }, { headers }).subscribe({
-      next: () => {
+    this.http.patch<{ activationToken?: string }>(this.apiBase + '/sellers/applications/' + item._id + '/status', { status }, { headers }).subscribe({
+      next: (response) => {
         item.status = status;
-        this.notice = item.businessName + ' was ' + status + '.';
+        this.notice = status === 'approved'
+          ? item.businessName + ' approved. Activation token: ' + (response.activationToken || 'No token returned (account may already be active).') + ' — share privately with the seller.'
+          : item.businessName + ' was rejected.';
         this.error = '';
       },
-      error: (err: { error?: { message?: string } }) => {
-        this.error = err.error?.message || 'Could not update this application.';
-      }
+      error: (err: { error?: { message?: string } }) => { this.error = err.error?.message || 'Could not update this application.'; }
     });
   }
+  sellerLogin(): void {
+    this.sellerError = ''; this.sellerNotice = '';
+    if (!this.sellerEmail.trim() || !this.sellerPassword) { this.sellerError = 'Enter your seller email and password.'; return; }
+    this.sellerLoading = true;
+    this.http.post<{ accessToken: string; seller: { businessName: string; ownerName: string; email: string } }>(this.apiBase + '/sellers/login', { email: this.sellerEmail, password: this.sellerPassword }).subscribe({
+      next: (r) => { this.sellerToken = r.accessToken; this.seller = r.seller; this.sellerPassword = ''; this.sellerLoading = false; this.loadProducts(); },
+      error: (e: { error?: { message?: string } }) => { this.sellerLoading = false; this.sellerError = e.error?.message || 'Seller sign in failed.'; }
+    });
+  }
+  sellerHeaders(): HttpHeaders { return new HttpHeaders({ Authorization: 'Bearer ' + this.sellerToken }); }
+  loadProducts(): void {
+    if (!this.sellerToken) return;
+    this.sellerLoading = true; this.sellerError = '';
+    this.http.get<{ products: SellerProduct[] }>(this.apiBase + '/sellers/me/products', { headers: this.sellerHeaders() }).subscribe({
+      next: (r) => { this.products = r.products || []; this.sellerLoading = false; },
+      error: (e: { error?: { message?: string } }) => { this.sellerLoading = false; this.sellerError = e.error?.message || 'Could not load your products.'; }
+    });
+  }
+  saveProduct(): void {
+    if (!this.productForm.name.trim() || !this.productForm.category.trim() || !Number.isFinite(Number(this.productForm.price)) || Number(this.productForm.price) < 0 || !Number.isInteger(Number(this.productForm.stock)) || Number(this.productForm.stock) < 0) {
+      this.sellerError = 'Enter a product name, category, valid price and whole-number stock.'; return;
+    }
+    this.sellerLoading = true; this.sellerError = ''; this.sellerNotice = '';
+    const payload = { ...this.productForm, sizes: this.productForm.sizes.split(',').map(s => s.trim()).filter(Boolean) };
+    const request = this.editingId
+      ? this.http.patch(this.apiBase + '/sellers/me/products/' + this.editingId, payload, { headers: this.sellerHeaders() })
+      : this.http.post(this.apiBase + '/sellers/me/products', payload, { headers: this.sellerHeaders() });
+    request.subscribe({
+      next: () => { this.sellerLoading = false; this.sellerNotice = this.editingId ? 'Product updated. Admin controls publication.' : 'Product submitted for admin review.'; this.productForm = emptyProduct(); this.editingId = ''; this.loadProducts(); },
+      error: (e: { error?: { message?: string } }) => { this.sellerLoading = false; this.sellerError = e.error?.message || 'Could not save product.'; }
+    });
+  }
+  editProduct(p: SellerProduct): void {
+    this.editingId = p._id;
+    this.productForm = { name: p.name, category: p.category, description: p.description || '', price: p.price, stock: p.stock, image: p.image || '', sizes: (p.sizes || []).join(', ') };
+    this.sellerError = ''; this.sellerNotice = '';
+  }
+  cancelEdit(): void { this.editingId = ''; this.productForm = emptyProduct(); }
+  archiveProduct(p: SellerProduct): void {
+    if (!this.sellerToken || !p._id) return;
+    this.sellerLoading = true; this.sellerError = '';
+    this.http.delete(this.apiBase + '/sellers/me/products/' + p._id, { headers: this.sellerHeaders() }).subscribe({
+      next: () => { this.sellerLoading = false; this.sellerNotice = p.name + ' has been hidden from the storefront.'; this.loadProducts(); },
+      error: (e: { error?: { message?: string } }) => { this.sellerLoading = false; this.sellerError = e.error?.message || 'Could not hide product.'; }
+    });
+  }
+  sellerLogout(): void { this.sellerToken = ''; this.seller = null; this.products = []; this.sellerEmail = ''; this.cancelEdit(); this.sellerNotice = 'You have signed out.'; }
 }
