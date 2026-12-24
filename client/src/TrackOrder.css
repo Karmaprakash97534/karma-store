@@ -1,0 +1,21 @@
+.track-page{min-height:100vh;background:#f5f6f8;color:#111827;padding:0 20px 28px}
+.track-header{max-width:1120px;margin:auto;min-height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e5e7eb}
+.track-logo{font-size:27px;font-weight:900;letter-spacing:-1.8px;color:#111827;text-decoration:none}.track-logo span{color:#ff7a1a}
+.track-back{color:#374151;text-decoration:none;font-size:14px;font-weight:600}
+.track-card{width:min(100%,620px);margin:54px auto 36px;padding:clamp(24px,5vw,42px);background:#fff;border:1px solid #e5e7eb;border-radius:18px;box-shadow:0 12px 40px rgba(17,24,39,.06)}
+.track-eyebrow{margin:0 0 10px;color:#f97316;font-size:11px;font-weight:800;letter-spacing:1.8px}
+.track-card h1{margin:0;font-size:clamp(30px,5vw,40px);letter-spacing:-1.4px}.track-intro{color:#6b7280;line-height:1.6;font-size:14px;margin:12px 0 26px}
+.track-form{display:flex;flex-direction:column;gap:9px}.track-form label{font-size:13px;font-weight:700;margin-top:7px}
+.track-form input{height:48px;padding:0 14px;border:1px solid #d1d5db;border-radius:9px;font:inherit;outline-offset:2px}
+.track-form input:focus{outline:2px solid #ff7a1a;border-color:#ff7a1a}
+.track-form button{height:49px;margin-top:12px;border:0;border-radius:9px;background:#ff7a1a;color:#111827;font-weight:800;cursor:pointer}.track-form button:disabled{opacity:.6;cursor:wait}
+.track-error{color:#b42318;background:#fef3f2;padding:11px;border-radius:8px;font-size:13px}
+.track-result{margin-top:28px;padding-top:24px;border-top:1px solid #e5e7eb}.track-result-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.track-result-heading span:first-child,.track-order-number,.track-date{font-size:12px;color:#6b7280}.track-result-heading h2{margin:4px 0 0;font-size:25px}
+.track-status-pill{padding:8px 12px;border-radius:999px;background:#fff1e6;color:#9a3412;font-size:12px;font-weight:800}
+.track-order-number{overflow-wrap:anywhere;margin:16px 0 5px}.track-date{margin:0 0 18px}
+.track-items{border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;padding:12px 0}
+.track-item{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:13px}.track-item span{color:#4b5563}
+.track-total{display:grid;grid-template-columns:1fr auto;gap:10px;padding:17px 0;font-size:13px}.track-total span{color:#6b7280}
+.track-payment{font-size:12px;color:#6b7280}.track-footer{text-align:center;color:#9ca3af;font-size:12px}
+@media(max-width:520px){.track-page{padding-inline:14px}.track-header{min-height:70px}.track-logo{font-size:22px}.track-back{font-size:12px}.track-card{margin-top:28px;border-radius:13px}.track-item{font-size:12px}}
