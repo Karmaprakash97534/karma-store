@@ -549,7 +549,7 @@ function StoreApp() {
                         src={
                           product.image ||
                           product.imageUrl ||
-                          "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80"
+                          (String(product.category || "").toLowerCase().includes("elect") ? "/images/electronics-product.svg" : String(product.category || "").toLowerCase().includes("home") || String(product.category || "").toLowerCase().includes("kitchen") ? "/images/home-product.svg" : String(product.category || "").toLowerCase().includes("beauty") ? "/images/beauty-product.svg" : String(product.category || "").toLowerCase().includes("sport") ? "/images/sports-product.svg" : "/images/fashion-product.svg")
                         }
                         alt={product.name}
                         loading="lazy"
