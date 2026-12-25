@@ -37,6 +37,7 @@ function StoreApp() {
   const [sortBy, setSortBy] = useState("featured");
 
   // Load saved cart during initial state setup
+  const [showWishlistOnly, setShowWishlistOnly] = useState(false);
   const [wishlist, setWishlist] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("karvioWishlist") || "[]");
@@ -171,7 +172,8 @@ function StoreApp() {
         .some((value) => String(value || "").toLowerCase().includes(query));
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
-      return matchesSearch && matchesCategory;
+      const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
+      return matchesSearch && matchesCategory && matchesWishlist;
     })
     .sort((a, b) => {
       if (sortBy === "price-low") return Number(a.price) - Number(b.price);
@@ -375,11 +377,12 @@ function StoreApp() {
           <a href="/sell">Become a seller</a>
         </nav>
         <div className="nav-actions">
-          <button className="wishlist-button" type="button" onClick={() => {
-            setSearchTerm("");
+          <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
+            setShowWishlistOnly((current) => !current);
             setSelectedCategory("All");
+            setSearchTerm("");
             document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
-          }} aria-label={`Wishlist has ${wishlistCount} saved products`}>
+          }} aria-label={`Wishlist has ${wishlistCount} saved products. Toggle wishlist view.`} aria-pressed={showWishlistOnly}>
             ♡ <span>Wishlist</span> <small>{wishlistCount}</small>
           </button>
           <button className="cart-button" type="button" onClick={() => setCartOpen(true)}>
