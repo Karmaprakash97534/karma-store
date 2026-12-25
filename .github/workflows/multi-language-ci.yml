@@ -73,8 +73,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: packages/contracts/package.json
       - name: Install TypeScript
         run: npm install --no-package-lock --ignore-scripts
       - name: Type check contracts
