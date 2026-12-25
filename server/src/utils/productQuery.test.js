@@ -15,7 +15,7 @@ test("supports search, category, brand, price range and pagination", () => {
   assert.equal(result.skip, 12);
   assert.equal(result.filter.price.$gte, 100);
   assert.equal(result.filter.price.$lte, 900);
-  assert.equal(result.filter.category.test("fashion"), true);
+  assert.equal(result.filter.category.$in.some((pattern) => pattern.test("fashion")), true);
   assert.equal(result.filter.brand.test("karvio"), true);
   assert.equal(result.filter.$or[0].name.test("Cotton Tee"), true);
 });
@@ -29,4 +29,11 @@ test("rejects invalid price ranges, page sizes and sort names", () => {
   assert.throws(() => buildProductQuery({ limit: "101" }), /limit must be an integer/);
   assert.throws(() => buildProductQuery({ page: "0" }), /page must be a positive integer/);
   assert.throws(() => buildProductQuery({ sort: "random" }), /sort must be/);
+});
+
+test("marketplace category groups include their catalogue aliases", () => {
+  const result = buildProductQuery({ category: "Electronics" });
+  assert.equal(result.filter.category.$in.some((pattern) => pattern.test("mobiles")), true);
+  assert.equal(result.filter.category.$in.some((pattern) => pattern.test("electronics")), true);
+  assert.equal(result.filter.category.$in.some((pattern) => pattern.test("fashion")), false);
 });
