@@ -35,6 +35,7 @@ function StoreApp() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
+  const [selectedBrand, setSelectedBrand] = useState("All");
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -144,6 +145,7 @@ function StoreApp() {
   }, [cart]);
 
   const wishlistCount = wishlist.length;
+  const availableBrands = [...new Set(products.map((product) => String(product.brand || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
   function toggleWishlist(product) {
     const id = String(product._id || product.slug);
@@ -168,12 +170,13 @@ function StoreApp() {
   const filteredProducts = products
     .filter((product) => {
       const query = searchTerm.trim().toLowerCase();
-      const matchesSearch = !query || [product.name, product.category, product.description]
+      const matchesSearch = !query || [product.name, product.brand, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
+      const matchesBrand = selectedBrand === "All" || String(product.brand || "").trim() === selectedBrand;
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
-      return matchesSearch && matchesCategory && matchesWishlist;
+      return matchesSearch && matchesCategory && matchesBrand && matchesWishlist;
     })
     .sort((a, b) => {
       if (sortBy === "price-low") return Number(a.price) - Number(b.price);
@@ -427,6 +430,15 @@ function StoreApp() {
           </div>
         </section>
 
+        <section className="promo-showcase" aria-label="KARVIO promotional collections">
+          <div className="promo-heading"><p className="eyebrow">THE KARVIO EDIT</p><h2>Fresh Finds. Better Choices.</h2><p>Explore collections across everyday essentials and standout styles.</p></div>
+          <div className="promo-grid">
+            <button type="button" className="promo-card promo-fashion" onClick={() => { setSelectedCategory("Fashion"); setSelectedBrand("All"); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}><span>STYLE YOUR WAY</span><strong>Fashion Finds</strong><small>Explore the collection →</small></button>
+            <button type="button" className="promo-card promo-tech" onClick={() => { setSelectedCategory("Electronics"); setSelectedBrand("All"); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}><span>SMARTER EVERYDAY</span><strong>Tech & Gadgets</strong><small>Explore the collection →</small></button>
+            <button type="button" className="promo-card promo-home" onClick={() => { setSelectedCategory("Home & Kitchen"); setSelectedBrand("All"); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}><span>MAKE ROOM FOR MORE</span><strong>Home Essentials</strong><small>Explore the collection →</small></button>
+          </div>
+        </section>
+
         <section className="products-section" id="products">
           <div className="section-heading">
             <div>
@@ -442,6 +454,14 @@ function StoreApp() {
             {marketplaceCategories.map((category) => <button key={category.name} className={selectedCategory === category.name ? "market-category active" : "market-category"} onClick={() => setSelectedCategory(category.name)} type="button"><span>{category.icon}</span><strong>{category.name}</strong><small>{category.detail}</small></button>)}
           </div>
 
+          {availableBrands.length > 0 && <section className="brand-discovery" aria-label="Shop by brand">
+            <div className="brand-heading"><div><p className="eyebrow">BRANDS IN OUR CATALOGUE</p><h2>Shop by Brand</h2></div><span>Browse listed brands</span></div>
+            <div className="brand-chip-list">
+              <button type="button" className={selectedBrand === "All" ? "brand-chip active" : "brand-chip"} onClick={() => setSelectedBrand("All")}>All brands</button>
+              {availableBrands.map((brand) => <button type="button" key={brand} className={selectedBrand === brand ? "brand-chip active" : "brand-chip"} onClick={() => setSelectedBrand(brand)}>{brand}</button>)}
+            </div>
+          </section>}
+
           <div className="section-heading marketplace-list-heading">
             <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
             <span>{filteredProducts.length} products</span>
@@ -456,6 +476,13 @@ function StoreApp() {
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder="Search products, styles..."
               />
+            </label>
+            <label className="filter-field">
+              <span className="sr-only">Filter by brand</span>
+              <select value={selectedBrand} onChange={(event) => setSelectedBrand(event.target.value)}>
+                <option value="All">All brands</option>
+                {availableBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+              </select>
             </label>
             <label className="filter-field">
               <span className="sr-only">Filter by category</span>
