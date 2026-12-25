@@ -3,10 +3,11 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const { optionalCustomer } = require("../middleware/requireCustomer");
 
 const router = express.Router();
 
-router.post("/", async (req, res) => {
+router.post("/", optionalCustomer, async (req, res) => {
   const decremented = [];
 
   // Zaroorat padne par stock ko wapas restore karein.
@@ -176,6 +177,7 @@ router.post("/", async (req, res) => {
     }
 
     const order = await Order.create({
+      customerId: req.customer?._id || null,
       customer: {
         name: customerName.trim(),
         phone: String(phone).trim(),
