@@ -10,6 +10,7 @@ const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const customerRoutes = require("./routes/customerRoutes");
+const reviewRoutes = require("./routes/reviewRoutes");
 
 const app = express();
 const configuredOrigins = (process.env.CLIENT_URL || "")
@@ -39,6 +40,7 @@ app.get("/api/v1/health", (req, res) => {
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/customers", customerRoutes);
+app.use("/api/v1/reviews", reviewRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);
 
