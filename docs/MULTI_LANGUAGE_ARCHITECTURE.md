@@ -17,7 +17,7 @@ Introduce the requested languages as independently deployable modules with clear
 | Go | event/notification worker | concurrent background jobs | validation-only foundation added |
 | Ruby | internal merchandising workflow tool | campaign and content operations | planned |
 | Perl | legacy data-import/cleanup scripts | one-off migration compatibility, not a new public API | planned |
-| Kotlin | Android customer app | native mobile shopping client | planned |
+| Kotlin | Android customer app | native mobile shopping client | platform-independent shopping core added; Android UI pending |
 
 ## Platform components
 - Web: React + Vite; admin/seller: Angular + TypeScript.
@@ -40,8 +40,8 @@ Introduce the requested languages as independently deployable modules with clear
 1. Add and test the Python recommendation foundation.
 2. Add Java Spring Boot catalog/order service with API contract tests.
 3. Define TypeScript OpenAPI client contracts and gateway routing.
-4. Add Go background worker foundation (validation-only; queue integration pending) and C# seller-finance module.
-5. Add Kotlin Android client.
+4. Add Go background worker foundation (validation-only; queue integration pending) and C# seller-reporting module.
+5. Add Kotlin Android client UI, secure authentication and API integration (shopping-core foundation added).
 6. Add Ruby merchandising tool and Perl import utilities where justified.
 7. Evaluate C/C++ native modules only with profiling evidence.
 8. Move workloads to AWS only after cost, security, backup and rollback plans are reviewed.
