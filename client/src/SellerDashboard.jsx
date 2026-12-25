@@ -3,7 +3,7 @@ import "./SellerDashboard.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = API_BASE + "/api/v1/sellers";
-const emptyProduct = { name: "", category: "Fashion", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL" };
+const emptyProduct = { name: "", brand: "", category: "Fashion", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL" };
 
 export default function SellerDashboard() {
   const [mode, setMode] = useState("login");
@@ -87,7 +87,7 @@ export default function SellerDashboard() {
   function editProduct(product) {
     setEditingId(product._id);
     setForm({
-      name: product.name || "", category: product.category || "Fashion",
+      name: product.name || "", brand: product.brand || "", category: product.category || "Fashion",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
       sizes: Array.isArray(product.sizes) ? product.sizes.join(", ") : "One Size",
@@ -153,6 +153,7 @@ export default function SellerDashboard() {
         <p>New or edited products remain hidden until KARVIO admin approval.</p>
         <form className="seller-product-form" onSubmit={saveProduct}>
           <label>Product name<input value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
+          <label>Brand<input value={form.brand} maxLength={80} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="e.g. Nike, Samsung, or your own brand" /></label>
           <label>Category<input value={form.category} maxLength={60} onChange={(e) => setForm({ ...form, category: e.target.value })} required /></label>
           <label>Description<textarea rows={3} maxLength={2000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
           <label>Price (₹)<input type="number" min="0" max="10000000" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
