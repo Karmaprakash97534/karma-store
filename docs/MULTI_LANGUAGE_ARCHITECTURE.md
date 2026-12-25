@@ -14,7 +14,7 @@ Introduce the requested languages as independently deployable modules with clear
 | C | optional image/format processing library | only if profiling proves a native hot path | deferred |
 | C++ | optional search/ranking acceleration | only after measured performance need | deferred |
 | C# | seller finance/reporting service (.NET) | seller statements and reconciliation | planned |
-| Go | event/notification worker | concurrent background jobs | planned |
+| Go | event/notification worker | concurrent background jobs | validation-only foundation added |
 | Ruby | internal merchandising workflow tool | campaign and content operations | planned |
 | Perl | legacy data-import/cleanup scripts | one-off migration compatibility, not a new public API | planned |
 | Kotlin | Android customer app | native mobile shopping client | planned |
@@ -40,7 +40,7 @@ Introduce the requested languages as independently deployable modules with clear
 1. Add and test the Python recommendation foundation.
 2. Add Java Spring Boot catalog/order service with API contract tests.
 3. Define TypeScript OpenAPI client contracts and gateway routing.
-4. Add Go background worker and C# seller-finance module.
+4. Add Go background worker foundation (validation-only; queue integration pending) and C# seller-finance module.
 5. Add Kotlin Android client.
 6. Add Ruby merchandising tool and Perl import utilities where justified.
 7. Evaluate C/C++ native modules only with profiling evidence.
