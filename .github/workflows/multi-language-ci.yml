@@ -1,0 +1,61 @@
+name: Multi-language services CI
+
+on:
+  pull_request:
+    paths:
+      - "services/recommendation-python/**"
+      - "services/catalog-java/**"
+      - ".github/workflows/multi-language-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/recommendation-python/**"
+      - "services/catalog-java/**"
+      - ".github/workflows/multi-language-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: multi-language-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-recommendation-tests:
+    name: Python recommendation tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/recommendation-python
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/recommendation-python/requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
+
+  java-catalog-tests:
+    name: Java catalog tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/catalog-java
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/catalog-java/pom.xml
+      - name: Run Maven tests
+        run: mvn --batch-mode --no-transfer-progress test
