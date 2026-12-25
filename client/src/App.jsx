@@ -133,7 +133,16 @@ function StoreApp() {
   }, [accountToken, account]);
 
   useEffect(() => {
-    if (!selectedProduct?._id) return;
+    if (!selectedProduct?._id) {
+      setProductReviews({ reviews: [], summary: { averageRating: 0, reviewCount: 0 } });
+      return;
+    }
+
+    // Clear previous-product data immediately while the new review request loads.
+    setProductReviews({ reviews: [], summary: { averageRating: 0, reviewCount: 0 } });
+    setReviewMessage("");
+    setReviewForm({ rating: "5", title: "", comment: "", orderId: "" });
+
     let cancelled = false;
     fetch(`${API_BASE_URL}/api/v1/reviews/product/${encodeURIComponent(selectedProduct._id)}`)
       .then(async (response) => {
