@@ -27,7 +27,7 @@ module Karvio
 
       path = data.fetch("cta_path").to_s.strip
       uri = URI.parse(path)
-      unless uri.is_a?(URI::HTTP) && uri.host.nil? && path.start_with?("/") && !path.start_with?("//") && !path.include?("\\")
+      unless uri.host.nil? && path.start_with?("/") && !path.start_with?("//") && !path.include?("\\")
         raise ArgumentError, "CTA path must be a safe relative path"
       end
 
