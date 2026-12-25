@@ -281,3 +281,13 @@ footer p,footer small { color:#d1dbea; }
 .brand-chip:hover,.brand-chip.active{border-color:#2874f0;background:#eef5ff;color:#1558c0}
 @media(max-width:760px){.promo-showcase{padding:0 14px}.promo-grid{grid-template-columns:1fr 1fr}.promo-card{min-height:170px;padding:16px}.promo-fashion{grid-column:1/-1;min-height:190px}.brand-discovery{padding:16px}.brand-heading{align-items:flex-start;flex-direction:column}.brand-heading h2{font-size:22px}}
 @media(max-width:420px){.promo-grid{grid-template-columns:1fr}.promo-fashion{grid-column:auto}.promo-card{min-height:155px}}
+
+
+/* Product-name autocomplete */
+.header-search-wrap{position:relative;flex:1 1 320px;min-width:180px;max-width:440px;z-index:35}
+.header-search-wrap .header-search{width:100%;box-sizing:border-box}
+.search-suggestions{position:absolute;top:calc(100% + 7px);left:0;right:0;z-index:60;display:flex;flex-direction:column;padding:6px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 16px 36px rgba(17,24,39,.16)}
+.search-suggestions button{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:9px 12px;border:0;border-radius:8px;background:transparent;color:#172033;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+.search-suggestions button:hover,.search-suggestions button:focus-visible{background:#fff3e8;outline:0}
+.search-suggestions button span{color:#ff7a1a;font-size:19px}
+@media(max-width:620px){.header-search-wrap{flex:1 1 100%;min-width:0;max-width:none;order:3}.navbar{flex-wrap:wrap;padding-block:10px}.header-search-wrap .header-search{height:42px}}

@@ -33,6 +33,8 @@ function StoreApp() {
   const [error, setError] = useState("");
   const [selectedSizes, setSelectedSizes] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
@@ -129,6 +131,37 @@ function StoreApp() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const query = searchTerm.trim();
+    if (query.length < 2) {
+      setSearchSuggestions([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/suggestions?q=${encodeURIComponent(query)}&limit=6`,
+          { signal: controller.signal }
+        );
+        if (!response.ok) return;
+        const result = await response.json();
+        setSearchSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Search suggestions load error:", err);
+          setSearchSuggestions([]);
+        }
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchTerm]);
 
   useEffect(() => {
     try { localStorage.setItem("karvioWishlist", JSON.stringify(wishlist)); }
@@ -367,13 +400,29 @@ function StoreApp() {
         <a className="logo" href="#home" aria-label="KARVIO home">
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
-        <label className="header-search">
-          <span className="sr-only">Search the KARVIO catalogue</span>
-          <input type="search" value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search for products, brands and more" />
-          <span aria-hidden="true">⌕</span>
-        </label>
+        <div className="header-search-wrap">
+          <label className="header-search">
+            <span className="sr-only">Search the KARVIO catalogue</span>
+            <input type="search" value={searchTerm}
+              onFocus={() => setSuggestionsOpen(true)}
+              onBlur={() => setTimeout(() => setSuggestionsOpen(false), 140)}
+              onChange={(event) => { setSearchTerm(event.target.value); setSuggestionsOpen(true); }}
+              placeholder="Search for products, brands and more" />
+            <span aria-hidden="true">⌕</span>
+          </label>
+          {suggestionsOpen && searchSuggestions.length > 0 && (
+            <div className="search-suggestions" role="listbox" aria-label="Product suggestions">
+              {searchSuggestions.map((suggestion) => (
+                <button key={suggestion} type="button" role="option"
+                  aria-selected="false"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { setSearchTerm(suggestion); setSuggestionsOpen(false); }}>
+                  <span aria-hidden="true">⌕</span>{suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <nav>
           <a href="#categories">Categories</a>
           <a href="#products">Deals</a>
