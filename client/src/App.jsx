@@ -1231,6 +1231,10 @@ function App() {
     return <SellerApply />;
   }
 
+  if (path === "/seller") {
+    return <SellerDashboard />;
+  }
+
   if (path === "/admin/products") {
     return <AdminProducts />;
   }
