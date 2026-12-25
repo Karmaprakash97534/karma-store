@@ -92,12 +92,14 @@ router.get("/", async (req, res, next) => {
       return res.json({ success: true, count: products.length, products });
     }
 
-    const [products, total] = await Promise.all([
+    const [products, total, brands] = await Promise.all([
       baseQuery.skip(options.skip).limit(options.limit).lean(),
       Product.countDocuments(options.filter),
+      Product.distinct("brand", { active: true, brand: { $nin: ["", null] } }),
     ]);
     return res.json({
       success: true, count: total, products,
+      brands: brands.map((brand) => String(brand).trim()).filter(Boolean).sort((a, b) => a.localeCompare(b)),
       pagination: {
         page: options.page, limit: options.limit, total,
         totalPages: Math.ceil(total / options.limit),
