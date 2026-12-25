@@ -29,7 +29,10 @@ function Admin() {
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
   const [reviewQueue, setReviewQueue] = useState([]);
-  const [reviewLoading, setReviewLoading] = useState(false);\n  const [sellerApplications, setSellerApplications] = useState([]);\n  const [sellerActivationToken, setSellerActivationToken] = useState("");\n  const [sellerQueueLoading, setSellerQueueLoading] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [sellerApplications, setSellerApplications] = useState([]);
+  const [sellerActivationToken, setSellerActivationToken] = useState("");
+  const [sellerQueueLoading, setSellerQueueLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [message, setMessage] = useState("");
@@ -147,7 +150,8 @@ function Admin() {
       setAdminToken(token);
       setPassword("");
       await loadOrders(token);
-      await loadReviews(token);\n      await loadSellerApplications(token);
+      await loadReviews(token);
+      await loadSellerApplications(token);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
