@@ -19,6 +19,7 @@ on:
       - "services/worker-go/**"
       - "services/seller-reporting-csharp/**"
       - "services/seller-reporting-csharp.Tests/**"
+      - "apps/android-kotlin/**"
       - "packages/contracts/**"
       - ".github/workflows/multi-language-ci.yml"
 
