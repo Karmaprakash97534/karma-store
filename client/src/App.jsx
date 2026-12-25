@@ -36,6 +36,9 @@ function StoreApp() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -74,7 +77,12 @@ function StoreApp() {
     pincode: "",
   });
 
-  // Load products from backend
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Load the requested catalogue page from the backend.
   useEffect(() => {
     let cancelled = false;
 
@@ -83,7 +91,14 @@ function StoreApp() {
         setLoading(true);
         setError("");
 
-        const response = await fetch(API_URL);
+        const params = new URLSearchParams({ page: String(page), limit: "24" });
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (selectedBrand !== "All") params.set("brand", selectedBrand);
+        const sortMap = { featured: "newest", "price-low": "price-asc", "price-high": "price-desc", name: "name-asc" };
+        params.set("sort", sortMap[sortBy] || "newest");
+        const marketCategory = marketplaceCategories.some((item) => item.name === selectedCategory);
+        if (selectedCategory !== "All" && !marketCategory) params.set("category", selectedCategory);
+        const response = await fetch(`${API_URL}?${params.toString()}`);
 
         if (!response.ok) {
           throw new Error(`Server error: ${response.status}`);
@@ -104,9 +119,8 @@ function StoreApp() {
                 : [];
 
         if (!cancelled) {
-          setProducts(
-            productList.filter((product) => product.active !== false)
-          );
+          setProducts(productList.filter((product) => product.active !== false));
+          setPagination(result.pagination || null);
         }
       } catch (err) {
         console.error("Products load error:", err);
@@ -128,7 +142,7 @@ function StoreApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page, debouncedSearch, selectedCategory, selectedBrand, sortBy]);
 
   useEffect(() => {
     try { localStorage.setItem("karvioWishlist", JSON.stringify(wishlist)); }
@@ -169,20 +183,10 @@ function StoreApp() {
   const categories = ["All", ...new Set([...marketplaceCategories.map((category) => category.name), ...products.map((product) => product.category).filter(Boolean)])];
   const filteredProducts = products
     .filter((product) => {
-      const query = searchTerm.trim().toLowerCase();
-      const matchesSearch = !query || [product.name, product.brand, product.category, product.description]
-        .some((value) => String(value || "").toLowerCase().includes(query));
-      const matchesBrand = selectedBrand === "All" || String(product.brand || "").trim() === selectedBrand;
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
-      return matchesSearch && matchesCategory && matchesBrand && matchesWishlist;
-    })
-    .sort((a, b) => {
-      if (sortBy === "price-low") return Number(a.price) - Number(b.price);
-      if (sortBy === "price-high") return Number(b.price) - Number(a.price);
-      if (sortBy === "name") return String(a.name).localeCompare(String(b.name));
-      return 0;
+      return matchesCategory && matchesWishlist;
     });
   const grandTotal = cartTotal + shippingFee;
 
@@ -370,7 +374,7 @@ function StoreApp() {
         <label className="header-search">
           <span className="sr-only">Search the KARVIO catalogue</span>
           <input type="search" value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onChange={(event) => { setPage(1); setSearchTerm(event.target.value); }}
             placeholder="Search for products, brands and more" />
           <span aria-hidden="true">⌕</span>
         </label>
@@ -450,21 +454,21 @@ function StoreApp() {
           </div>
 
           <div className="market-category-grid" id="categories">
-            <button className={selectedCategory === "All" ? "market-category active" : "market-category"} onClick={() => setSelectedCategory("All")} type="button"><span>🛍️</span><strong>All Products</strong><small>Explore everything</small></button>
-            {marketplaceCategories.map((category) => <button key={category.name} className={selectedCategory === category.name ? "market-category active" : "market-category"} onClick={() => setSelectedCategory(category.name)} type="button"><span>{category.icon}</span><strong>{category.name}</strong><small>{category.detail}</small></button>)}
+            <button className={selectedCategory === "All" ? "market-category active" : "market-category"} onClick={() => { setPage(1); setSelectedCategory("All"); }} type="button"><span>🛍️</span><strong>All Products</strong><small>Explore everything</small></button>
+            {marketplaceCategories.map((category) => <button key={category.name} className={selectedCategory === category.name ? "market-category active" : "market-category"} onClick={() => { setPage(1); setSelectedCategory(category.name); }} type="button"><span>{category.icon}</span><strong>{category.name}</strong><small>{category.detail}</small></button>)}
           </div>
 
           {availableBrands.length > 0 && <section className="brand-discovery" aria-label="Shop by brand">
             <div className="brand-heading"><div><p className="eyebrow">BRANDS IN OUR CATALOGUE</p><h2>Shop by Brand</h2></div><span>Browse listed brands</span></div>
             <div className="brand-chip-list">
-              <button type="button" className={selectedBrand === "All" ? "brand-chip active" : "brand-chip"} onClick={() => setSelectedBrand("All")}>All brands</button>
-              {availableBrands.map((brand) => <button type="button" key={brand} className={selectedBrand === brand ? "brand-chip active" : "brand-chip"} onClick={() => setSelectedBrand(brand)}>{brand}</button>)}
+              <button type="button" className={selectedBrand === "All" ? "brand-chip active" : "brand-chip"} onClick={() => { setPage(1); setSelectedBrand("All"); }}>All brands</button>
+              {availableBrands.map((brand) => <button type="button" key={brand} className={selectedBrand === brand ? "brand-chip active" : "brand-chip"} onClick={() => { setPage(1); setSelectedBrand(brand); }}>{brand}</button>)}
             </div>
           </section>}
 
           <div className="section-heading marketplace-list-heading">
             <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
-            <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length} of {products.length} products</span>
+            <span aria-live="polite" aria-atomic="true">Showing {pagination ? pagination.total : filteredProducts.length} products · Page {pagination?.page || page} of {pagination?.totalPages || 1}</span>
           </div>
 
           <div className="shop-tools" role="search" aria-label="Find products">
@@ -473,26 +477,26 @@ function StoreApp() {
               <input
                 type="search"
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => { setPage(1); setSearchTerm(event.target.value); }}
                 placeholder="Search products, styles..."
               />
             </label>
             <label className="filter-field">
               <span className="sr-only">Filter by brand</span>
-              <select value={selectedBrand} onChange={(event) => setSelectedBrand(event.target.value)}>
+              <select value={selectedBrand} onChange={(event) => { setPage(1); setSelectedBrand(event.target.value); }}>
                 <option value="All">All brands</option>
                 {availableBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
               </select>
             </label>
             <label className="filter-field">
               <span className="sr-only">Filter by category</span>
-              <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
+              <select value={selectedCategory} onChange={(event) => { setPage(1); setSelectedCategory(event.target.value); }}>
                 {categories.map((category) => <option key={category} value={category}>{category === "All" ? "All categories" : category}</option>)}
               </select>
             </label>
             <label className="filter-field">
               <span className="sr-only">Sort products</span>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <select value={sortBy} onChange={(event) => { setPage(1); setSortBy(event.target.value); }}>
                 <option value="featured">Featured</option>
                 <option value="price-low">Price: Low to High</option>
                 <option value="price-high">Price: High to Low</option>
@@ -617,6 +621,14 @@ function StoreApp() {
                 );
               })}
             </div>
+          )}
+
+          {!loading && !error && pagination && pagination.totalPages > 1 && (
+            <nav className="catalog-pagination" aria-label="Product pages">
+              <button type="button" disabled={!pagination.hasPreviousPage} onClick={() => { setPage((current) => Math.max(1, current - 1)); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>Previous</button>
+              <span aria-live="polite">Page {pagination.page} of {pagination.totalPages}</span>
+              <button type="button" disabled={!pagination.hasNextPage} onClick={() => { setPage((current) => current + 1); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>Next</button>
+            </nav>
           )}
         </section>
       </main>
