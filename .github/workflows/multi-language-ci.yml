@@ -5,6 +5,7 @@ on:
     paths:
       - "services/recommendation-python/**"
       - "services/catalog-java/**"
+      - "packages/contracts/**"
       - ".github/workflows/multi-language-ci.yml"
   push:
     branches: [main]
