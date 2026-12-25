@@ -18,6 +18,10 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 Copy the generated value directly into Render's secret environment variable field. Do not commit it, paste it into source files, or share it in chat. Restart/redeploy the backend after setting it.
 
+## Validation
+
+The backend CI runs unit tests for password hashing, token signature verification and tamper rejection, and syntax checks for the customer model, routes, middleware and authentication utilities.
+
 ## Security and current limitations
 
 - Passwords use Node.js scrypt with a per-password random salt; plain-text passwords are never stored.
