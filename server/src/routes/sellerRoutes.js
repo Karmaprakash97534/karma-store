@@ -49,6 +49,17 @@ function getAttemptState(key) {
   const now = Date.now();
   let state = loginAttempts.get(key);
   if (!state || now - state.startedAt >= LOGIN_WINDOW_MS) {
+    // Bound this in-memory limiter so rotating source IPs cannot grow the map forever.
+    if (!loginAttempts.has(key) && loginAttempts.size >= 5000) {
+      for (const [oldKey, oldState] of loginAttempts) {
+        if (now - oldState.startedAt >= LOGIN_WINDOW_MS) loginAttempts.delete(oldKey);
+      }
+      while (loginAttempts.size >= 5000) {
+        const oldestKey = loginAttempts.keys().next().value;
+        if (oldestKey === undefined) break;
+        loginAttempts.delete(oldestKey);
+      }
+    }
     state = { count: 0, startedAt: now };
     loginAttempts.set(key, state);
   }
