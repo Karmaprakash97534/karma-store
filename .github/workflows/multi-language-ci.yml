@@ -6,6 +6,8 @@ on:
       - "services/recommendation-python/**"
       - "services/catalog-java/**"
       - "services/worker-go/**"
+      - "services/seller-reporting-csharp/**"
+      - "services/seller-reporting-csharp.Tests/**"
       - "packages/contracts/**"
       - ".github/workflows/multi-language-ci.yml"
   push:
@@ -99,3 +101,16 @@ jobs:
           cache-dependency-path: services/worker-go/go.mod
       - name: Run Go tests
         run: go test ./...
+
+  csharp-seller-reporting-tests:
+    name: C# seller reporting tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run .NET tests
+        run: dotnet test services/seller-reporting-csharp.Tests/SellerReporting.Tests.csproj --configuration Release
