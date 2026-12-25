@@ -171,7 +171,7 @@ const products = [
     "brand": "KARVIO Basics",
     "description": "Breathable cotton polo for everyday casual wear.",
     "price": 699,
-    "image": "https://images.unsplash.com/photo-1586790170083-2f9ce_adc?auto=format&fit=crop&w=900&q=85",
+    "image": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85",
     "sizes": [
       "S",
       "M",
