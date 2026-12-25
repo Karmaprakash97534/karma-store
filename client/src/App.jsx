@@ -81,10 +81,51 @@ function StoreApp() {
     pincode: "",
   });
 
+  const [accountToken, setAccountToken] = useState(() => sessionStorage.getItem("karvioCustomerToken") || "");
+  const [account, setAccount] = useState(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountMode, setAccountMode] = useState("login");
+  const [accountForm, setAccountForm] = useState({ name: "", email: "", password: "" });
+  const [accountMessage, setAccountMessage] = useState("");
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [myOrders, setMyOrders] = useState([]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [searchTerm]);
+
+  useEffect(() => {
+    if (!accountToken) { setAccount(null); return; }
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/api/v1/customers/me`, { headers: { Authorization: `Bearer ${accountToken}` } })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "Session expired");
+        if (!cancelled) setAccount(result.customer);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          sessionStorage.removeItem("karvioCustomerToken");
+          setAccountToken("");
+          setAccount(null);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [accountToken]);
+
+  useEffect(() => {
+    if (!accountOpen || !accountToken || !account) return;
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/api/v1/customers/me/orders`, { headers: { Authorization: `Bearer ${accountToken}` } })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "Could not load orders");
+        if (!cancelled) setMyOrders(Array.isArray(result.orders) ? result.orders : []);
+      })
+      .catch((error) => { if (!cancelled) setAccountMessage(error.message); });
+    return () => { cancelled = true; };
+  }, [accountOpen, accountToken, account]);
 
   // Load the requested catalogue page from the backend.
   useEffect(() => {
@@ -296,6 +337,40 @@ function StoreApp() {
     }));
   }
 
+  async function submitAccount(event) {
+    event.preventDefault();
+    setAccountBusy(true);
+    setAccountMessage("");
+    try {
+      const endpoint = accountMode === "register" ? "register" : "login";
+      const response = await fetch(`${API_BASE_URL}/api/v1/customers/${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(accountForm),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Account request failed");
+      sessionStorage.setItem("karvioCustomerToken", result.accessToken);
+      setAccountToken(result.accessToken);
+      setAccount(result.customer);
+      setAccountForm({ name: "", email: "", password: "" });
+      setAccountMessage(result.notice || "You are signed in.");
+      setMyOrders([]);
+    } catch (error) {
+      setAccountMessage(error.message || "Could not complete account request.");
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  function signOutCustomer() {
+    sessionStorage.removeItem("karvioCustomerToken");
+    setAccountToken("");
+    setAccount(null);
+    setMyOrders([]);
+    setAccountMessage("You have signed out.");
+  }
+
   async function placeOrder(event) {
     event.preventDefault();
 
@@ -312,6 +387,7 @@ function StoreApp() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(accountToken ? { Authorization: `Bearer ${accountToken}` } : {}),
         },
         body: JSON.stringify({
           customerName: customer.name.trim(),
@@ -403,6 +479,7 @@ function StoreApp() {
           <a href="/sell">Become a seller</a>
         </nav>
         <div className="nav-actions">
+          <button className="account-button" type="button" onClick={() => { setAccountMessage(""); setAccountOpen(true); }}>{account ? `Hi, ${account.name.split(" ")[0]}` : "Sign in"}</button>
           <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
             setShowWishlistOnly((current) => !current);
             setPage(1);
@@ -673,6 +750,47 @@ function StoreApp() {
         <a className="footer-track-link" href="/track">Track your order</a>
         <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
+
+      {accountOpen && (
+        <div className="cart-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAccountOpen(false); }}>
+          <section className="checkout-panel account-panel" role="dialog" aria-modal="true" aria-labelledby="account-title">
+            <div className="cart-header"><h2 id="account-title">KARVIO Account</h2><button className="cart-close" type="button" onClick={() => setAccountOpen(false)} aria-label="Close account">✕</button></div>
+            {account ? (
+              <div className="account-content">
+                <p>Welcome, <strong>{account.name}</strong></p>
+                <p>{account.email}</p>
+                {!account.emailVerified && <p className="account-notice">Email verification is not enabled yet. Keep your account email accurate.</p>}
+                <h3>My Orders</h3>
+                {myOrders.length ? myOrders.map((order) => (
+                  <article className="account-order" key={order._id}>
+                    <strong>Order #{String(order._id).slice(-8).toUpperCase()}</strong>
+                    <span>{order.status}</span>
+                    <small>{new Date(order.createdAt).toLocaleDateString("en-IN")} · ₹{Number(order.total).toLocaleString("en-IN")}</small>
+                    <p>{(order.items || []).map((item) => `${item.name} × ${item.quantity}`).join(", ")}</p>
+                  </article>
+                )) : <p>No account-linked orders yet. Orders placed while signed in will appear here.</p>}
+                <button className="continue-button" type="button" onClick={signOutCustomer}>Sign out</button>
+              </div>
+            ) : (
+              <form className="checkout-form" onSubmit={submitAccount}>
+                <div className="account-mode-switch">
+                  <button type="button" className={accountMode === "login" ? "active" : ""} onClick={() => { setAccountMode("login"); setAccountMessage(""); }}>Sign in</button>
+                  <button type="button" className={accountMode === "register" ? "active" : ""} onClick={() => { setAccountMode("register"); setAccountMessage(""); }}>Create account</button>
+                </div>
+                {accountMode === "register" && <><label htmlFor="account-name">Full name</label><input id="account-name" autoComplete="name" maxLength={100} value={accountForm.name} onChange={(event) => setAccountForm((form) => ({ ...form, name: event.target.value }))} required /></>}
+                <label htmlFor="account-email">Email</label>
+                <input id="account-email" type="email" autoComplete="email" maxLength={254} value={accountForm.email} onChange={(event) => setAccountForm((form) => ({ ...form, email: event.target.value }))} required />
+                <label htmlFor="account-password">Password (minimum 12 characters)</label>
+                <input id="account-password" type="password" autoComplete={accountMode === "login" ? "current-password" : "new-password"} minLength={accountMode === "register" ? 12 : 1} maxLength={128} value={accountForm.password} onChange={(event) => setAccountForm((form) => ({ ...form, password: event.target.value }))} required />
+                {accountMessage && <p className="order-error" role="status">{accountMessage}</p>}
+                <button className="place-order-button" type="submit" disabled={accountBusy}>{accountBusy ? "Please wait..." : accountMode === "register" ? "Create account" : "Sign in"}</button>
+                <p className="account-notice">Account orders are linked only when you are signed in during checkout. Email verification and password reset are not available yet.</p>
+              </form>
+            )}
+            {account && accountMessage && <p className="account-notice" role="status">{accountMessage}</p>}
+          </section>
+        </div>
+      )}
 
       {/* Product details modal */}
       {selectedProduct && (
