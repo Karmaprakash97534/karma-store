@@ -6,7 +6,7 @@ process.env.CUSTOMER_JWT_SECRET = "test-customer-secret-that-is-at-least-32-byte
 
 test("customer password hashes verify only the correct password", async () => {
   const hash = await hashPassword("a-strong-password-123");
-  assert.match(hash, /^scrypt\\$/);
+  assert.match(hash, /^scrypt\$/);
   assert.equal(await verifyPassword("a-strong-password-123", hash), true);
   assert.equal(await verifyPassword("wrong-password", hash), false);
 });
