@@ -283,59 +283,97 @@ router.get("/", requireAdmin, async (req, res) => {
   }
 });
 
-// Order status update karne ki protected API
+// Order status update: enforce forward-only transitions and restore stock on cancellation.
+const { canTransitionOrderStatus } = require("../utils/orderStatus");
+
 router.patch("/:id/status", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body || {};
+  const allowedStatuses = ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"];
+
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({ success: false, message: "Invalid order status." });
+  }
+
+  let session;
   try {
-    const { id } = req.params;
-    const { status } = req.body;
+    session = await mongoose.startSession();
+    let outcome;
 
-    const allowedStatuses = [
-      "Pending",
-      "Confirmed",
-      "Shipped",
-      "Delivered",
-      "Cancelled",
-    ];
+    // The order transition and inventory restock must commit together.
+    // MongoDB transactions require a replica set or sharded cluster (e.g. Atlas).
+    await session.withTransaction(async () => {
+      const order = await Order.findById(id).session(session);
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid order ID.",
-      });
-    }
+      if (!order) {
+        outcome = { httpStatus: 404, body: { success: false, message: "Order nahi mila." } };
+        return;
+      }
 
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid order status.",
-      });
-    }
+      if (!canTransitionOrderStatus(order.status, status)) {
+        outcome = {
+          httpStatus: 409,
+          body: {
+            success: false,
+            message: `Order status ${order.status} se ${status} nahi kiya ja sakta.`,
+            currentStatus: order.status,
+          },
+        };
+        return;
+      }
 
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
+      if (order.status === status) {
+        outcome = {
+          httpStatus: 200,
+          body: { success: true, message: "Order status pehle se yahi hai.", order },
+        };
+        return;
+      }
 
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: "Order nahi mila.",
-      });
-    }
+      if (status === "Cancelled") {
+        for (const item of order.items) {
+          const result = await Product.updateOne(
+            { _id: item.productId },
+            { $inc: { stock: item.quantity } },
+            { session }
+          );
 
-    res.json({
-      success: true,
-      message: "Order status update ho gaya.",
-      order,
+          if (result.matchedCount !== 1) {
+            throw new Error(`Inventory product missing for order item ${item.productId}`);
+          }
+        }
+      }
+
+      order.status = status;
+      await order.save({ session });
+      outcome = {
+        httpStatus: 200,
+        body: {
+          success: true,
+          message: status === "Cancelled"
+            ? "Order cancel ho gaya aur stock inventory mein restore ho gaya."
+            : "Order status update ho gaya.",
+          order,
+        },
+      };
     });
+
+    if (!outcome) {
+      return res.status(500).json({ success: false, message: "Order status update nahi hua." });
+    }
+    return res.status(outcome.httpStatus).json(outcome.body);
   } catch (error) {
     console.error("Order status update error:", error.message);
-
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Order status update nahi hua.",
+      message: "Order status update nahi hua. Database transaction support check karein.",
     });
+  } finally {
+    if (session) await session.endSession();
   }
 });
 
