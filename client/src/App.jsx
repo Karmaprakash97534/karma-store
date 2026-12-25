@@ -188,8 +188,19 @@ function StoreApp() {
     .filter((product) => {
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
+      const query = searchTerm.trim().toLowerCase();
+      const matchesSearch = Boolean(pagination) || !query || [product.name, product.brand, product.category, product.description]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+      const matchesBrand = Boolean(pagination) || selectedBrand === "All" || String(product.brand || "").trim() === selectedBrand;
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
-      return matchesCategory && matchesWishlist;
+      return matchesCategory && matchesSearch && matchesBrand && matchesWishlist;
+    })
+    .sort((a, b) => {
+      if (pagination || sortBy === "featured") return 0;
+      if (sortBy === "price-low") return Number(a.price) - Number(b.price);
+      if (sortBy === "price-high") return Number(b.price) - Number(a.price);
+      if (sortBy === "name") return String(a.name).localeCompare(String(b.name));
+      return 0;
     });
   const grandTotal = cartTotal + shippingFee;
 
@@ -389,6 +400,7 @@ function StoreApp() {
         <div className="nav-actions">
           <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
             setShowWishlistOnly((current) => !current);
+            setPage(1);
             setSelectedCategory("All");
             setSearchTerm("");
             document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
