@@ -13,6 +13,17 @@ function attemptState(key) {
   const now = Date.now();
   let state = attempts.get(key);
   if (!state || now - state.startedAt >= WINDOW_MS) {
+    // Bound the in-memory limiter so rotating source IPs cannot grow it forever.
+    if (!attempts.has(key) && attempts.size >= 5000) {
+      for (const [oldKey, oldState] of attempts) {
+        if (now - oldState.startedAt >= WINDOW_MS) attempts.delete(oldKey);
+      }
+      while (attempts.size >= 5000) {
+        const oldestKey = attempts.keys().next().value;
+        if (oldestKey === undefined) break;
+        attempts.delete(oldestKey);
+      }
+    }
     state = { count: 0, startedAt: now };
     attempts.set(key, state);
   }
