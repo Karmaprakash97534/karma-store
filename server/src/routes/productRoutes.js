@@ -102,7 +102,7 @@ router.get("/", async (req, res, next) => {
       brands: brands.map((brand) => String(brand).trim()).filter(Boolean).sort((a, b) => a.localeCompare(b)),
       pagination: {
         page: options.page, limit: options.limit, total,
-        totalPages: Math.ceil(total / options.limit),
+        totalPages: Math.max(1, Math.ceil(total / options.limit)),
         hasNextPage: options.page * options.limit < total,
         hasPreviousPage: options.page > 1,
       },
