@@ -36,6 +36,7 @@ function StoreApp() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
+  const [brandOptions, setBrandOptions] = useState([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -119,6 +120,7 @@ function StoreApp() {
 
         if (!cancelled) {
           setProducts(productList.filter((product) => product.active !== false));
+          setBrandOptions(Array.isArray(result.brands) ? result.brands : []);
           setPagination(result.pagination || null);
         }
       } catch (err) {
@@ -158,7 +160,9 @@ function StoreApp() {
   }, [cart]);
 
   const wishlistCount = wishlist.length;
-  const availableBrands = [...new Set(products.map((product) => String(product.brand || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const availableBrands = brandOptions.length
+    ? brandOptions
+    : [...new Set(products.map((product) => String(product.brand || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
   function toggleWishlist(product) {
     const id = String(product._id || product.slug);
