@@ -16,10 +16,20 @@ export interface Product {
   updatedAt?: string;
 }
 
+export interface ProductPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
 export interface ProductListResponse {
   success: true;
   count: number;
   products: Product[];
+  pagination?: ProductPagination;
 }
 
 export interface ProductDetailResponse {
@@ -40,5 +50,11 @@ export interface ProductSuggestionResponse {
 /** Public search inputs; server-side validation remains authoritative. */
 export interface ProductSearchQuery {
   q?: string;
+  category?: string;
+  brand?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  sort?: "newest" | "price-asc" | "price-desc" | "name-asc";
+  page?: number;
   limit?: number;
 }
