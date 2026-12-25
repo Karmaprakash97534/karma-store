@@ -45,7 +45,7 @@ function verifyCustomerToken(token) {
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
     if (header.alg !== "HS256" || header.typ !== "JWT" || payload.role !== "customer" ||
-      typeof payload.sub !== "string" || !/^[a-f\\d]{24}$/i.test(payload.sub) ||
+      typeof payload.sub !== "string" || !/^[a-f\d]{24}$/i.test(payload.sub) ||
       !Number.isInteger(payload.iat) || payload.iat > now ||
       !Number.isInteger(payload.exp) || payload.exp <= now || payload.exp - payload.iat > TOKEN_TTL_SECONDS) return null;
     return payload;
