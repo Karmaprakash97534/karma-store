@@ -240,3 +240,11 @@
     padding: 16px;
   }
 }
+
+
+.admin-review-section { margin: 28px 0; }
+.admin-review-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin: 12px 0; }
+.admin-review-card p { line-height: 1.5; }
+.admin-review-card small { color: #64748b; overflow-wrap: anywhere; }
+.admin-review-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.admin-review-actions button { border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; font: inherit; font-weight: 600; }
