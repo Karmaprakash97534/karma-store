@@ -32,6 +32,7 @@ function StoreApp() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedSizes, setSelectedSizes] = useState({});
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
@@ -595,7 +596,8 @@ function StoreApp() {
                       {product.category}
                     </p>
 
-                    <h3>{product.name}</h3>
+                    <h3><button type="button" className="product-title-button" onClick={() => setSelectedProduct(product)}>{product.name}</button></h3>
+                    <button type="button" className="product-details-link" onClick={() => setSelectedProduct(product)}>View product details →</button>
 
                     <p className="product-description">{product.description}</p>
                     <p className="product-availability">
@@ -671,6 +673,30 @@ function StoreApp() {
         <a className="footer-track-link" href="/track">Track your order</a>
         <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
+
+      {/* Product details modal */}
+      {selectedProduct && (
+        <div className="cart-backdrop product-details-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedProduct(null); }}>
+          <section className="product-details-panel" role="dialog" aria-modal="true" aria-labelledby="product-details-title">
+            <div className="cart-header"><h2 id="product-details-title">Product details</h2><button className="cart-close" type="button" onClick={() => setSelectedProduct(null)} aria-label="Close product details">✕</button></div>
+            <div className="product-details-content">
+              <img src={selectedProduct.image || selectedProduct.imageUrl || "/images/fashion-product.svg"} alt={selectedProduct.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/images/fashion-product.svg"; }} />
+              <div className="product-details-copy">
+                <p className="product-category">{selectedProduct.category}</p><h3>{selectedProduct.name}</h3>
+                {selectedProduct.brand && <p><strong>Brand:</strong> {selectedProduct.brand}</p>}
+                <p>{selectedProduct.description || "Product details will be updated by the seller."}</p>
+                <strong className="product-details-price">₹{Number(selectedProduct.price).toLocaleString("en-IN")}</strong>
+                <p className={Number(selectedProduct.stock) > 0 ? "product-details-stock" : "product-details-stock unavailable"}>{Number(selectedProduct.stock) > 0 ? `${selectedProduct.stock} available in stock` : "Currently out of stock"}</p>
+                <label className="size-label" htmlFor={"detail-size-" + selectedProduct._id}>Select option</label>
+                <select id={"detail-size-" + selectedProduct._id} className="size-select" value={selectedSizes[selectedProduct._id] || (Array.isArray(selectedProduct.sizes) && selectedProduct.sizes.length ? selectedProduct.sizes[0] : "One Size")} onChange={(event) => setSelectedSizes((current) => ({ ...current, [selectedProduct._id]: event.target.value }))}>
+                  {(Array.isArray(selectedProduct.sizes) && selectedProduct.sizes.length ? selectedProduct.sizes : ["One Size"]).map((size) => <option value={size} key={size}>{size}</option>)}
+                </select>
+                <button className="product-details-add" type="button" disabled={Number(selectedProduct.stock) <= 0} onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}>{Number(selectedProduct.stock) > 0 ? "Add to Cart" : "Out of Stock"}</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Shopping cart modal */}
       {cartOpen && (
