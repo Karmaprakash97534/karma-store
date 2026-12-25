@@ -29,7 +29,7 @@ function Admin() {
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
   const [reviewQueue, setReviewQueue] = useState([]);
-  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);\n  const [sellerApplications, setSellerApplications] = useState([]);\n  const [sellerActivationToken, setSellerActivationToken] = useState("");\n  const [sellerQueueLoading, setSellerQueueLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [message, setMessage] = useState("");
@@ -101,6 +101,27 @@ function Admin() {
     }
   }
 
+  async function loadSellerApplications(token = adminToken) {
+    setSellerQueueLoading(true);
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/applications`, {}, token);
+      setSellerApplications(Array.isArray(result.applications) ? result.applications : []);
+    } catch (err) { setError(err.message || "Seller applications could not be loaded."); }
+    finally { setSellerQueueLoading(false); }
+  }
+
+  async function reviewSellerApplication(id, status) {
+    setError(""); setMessage(""); setSellerActivationToken("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/applications/${id}/status`, {
+        method: "PATCH", body: JSON.stringify({ status }),
+      });
+      if (result.activationToken) setSellerActivationToken(result.activationToken);
+      setSellerApplications((current) => current.map((item) => item._id === id ? { ...item, status } : item));
+      setMessage(result.message || "Seller application updated.");
+    } catch (err) { setError(err.message || "Seller application could not be updated."); }
+  }
+
   async function signIn(event) {
     event.preventDefault();
     if (!password) {
@@ -126,7 +147,7 @@ function Admin() {
       setAdminToken(token);
       setPassword("");
       await loadOrders(token);
-      await loadReviews(token);
+      await loadReviews(token);\n      await loadSellerApplications(token);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
