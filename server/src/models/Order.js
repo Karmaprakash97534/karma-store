@@ -1,13 +1,8 @@
-
 const mongoose = require("mongoose");
 
 const orderItemSchema = new mongoose.Schema(
   {
-    productId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Product",
-      required: true,
-    },
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
     name: { type: String, required: true },
     image: { type: String, default: "" },
     price: { type: Number, required: true, min: 0 },
@@ -19,6 +14,7 @@ const orderItemSchema = new mongoose.Schema(
 
 const orderSchema = new mongoose.Schema(
   {
+    customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", default: null, index: true },
     customer: {
       name: { type: String, required: true, trim: true },
       phone: { type: String, required: true, trim: true },
@@ -30,24 +26,13 @@ const orderSchema = new mongoose.Schema(
     items: {
       type: [orderItemSchema],
       required: true,
-      validate: {
-        validator: (items) => items.length > 0,
-        message: "Order mein kam se kam ek product hona chahiye.",
-      },
+      validate: { validator: (items) => items.length > 0, message: "Order mein kam se kam ek product hona chahiye." },
     },
     subtotal: { type: Number, required: true, min: 0 },
     shippingFee: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
-    paymentMethod: {
-      type: String,
-      enum: ["COD"],
-      default: "COD",
-    },
-    status: {
-      type: String,
-      enum: ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"],
-      default: "Pending",
-    },
+    paymentMethod: { type: String, enum: ["COD"], default: "COD" },
+    status: { type: String, enum: ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"], default: "Pending" },
   },
   { timestamps: true }
 );

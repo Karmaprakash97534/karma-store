@@ -78,8 +78,35 @@ router.get("/suggestions", async (req, res, next) => {
 });
 router.get("/", async (req, res, next) => {
   try {
-    const products = await Product.find({ active: true }).sort({ createdAt: -1 }).lean();
-    res.json({ success: true, count: products.length, products });
+    const { buildProductQuery } = require("../utils/productQuery");
+    let options;
+    try {
+      options = buildProductQuery(req.query);
+    } catch (validationError) {
+      return res.status(400).json({ success: false, message: validationError.message });
+    }
+
+    const baseQuery = Product.find(options.filter).sort(options.sort);
+    if (!options.hasOptions) {
+      const products = await baseQuery.lean();
+      return res.json({ success: true, count: products.length, products });
+    }
+
+    const [products, total, brands] = await Promise.all([
+      baseQuery.skip(options.skip).limit(options.limit).lean(),
+      Product.countDocuments(options.filter),
+      Product.distinct("brand", { active: true, brand: { $nin: ["", null] } }),
+    ]);
+    return res.json({
+      success: true, count: total, products,
+      brands: brands.map((brand) => String(brand).trim()).filter(Boolean).sort((a, b) => a.localeCompare(b)),
+      pagination: {
+        page: options.page, limit: options.limit, total,
+        totalPages: Math.max(1, Math.ceil(total / options.limit)),
+        hasNextPage: options.page * options.limit < total,
+        hasPreviousPage: options.page > 1,
+      },
+    });
   } catch (error) {
     next(error);
   }

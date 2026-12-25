@@ -28,6 +28,11 @@ function Admin() {
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
+  const [reviewQueue, setReviewQueue] = useState([]);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [sellerApplications, setSellerApplications] = useState([]);
+  const [sellerActivationToken, setSellerActivationToken] = useState("");
+  const [sellerQueueLoading, setSellerQueueLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [message, setMessage] = useState("");
@@ -75,6 +80,51 @@ function Admin() {
     }
   }
 
+  async function loadReviews(token = adminToken) {
+    setReviewLoading(true);
+    try {
+      const result = await apiRequest(`${API_ROOT}/reviews/admin?status=pending`, {}, token);
+      setReviewQueue(Array.isArray(result.reviews) ? result.reviews : []);
+    } catch (err) {
+      setError(err.message || "Review moderation queue could not be loaded.");
+    } finally {
+      setReviewLoading(false);
+    }
+  }
+
+  async function moderateReview(reviewId, status) {
+    try {
+      await apiRequest(`${API_ROOT}/reviews/${reviewId}/moderation`, {
+        method: "PATCH", body: JSON.stringify({ status }),
+      });
+      setReviewQueue((current) => current.filter((review) => review._id !== reviewId));
+      setMessage(`Review ${status}.`);
+    } catch (err) {
+      setError(err.message || "Review moderation failed.");
+    }
+  }
+
+  async function loadSellerApplications(token = adminToken) {
+    setSellerQueueLoading(true);
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/applications`, {}, token);
+      setSellerApplications(Array.isArray(result.applications) ? result.applications : []);
+    } catch (err) { setError(err.message || "Seller applications could not be loaded."); }
+    finally { setSellerQueueLoading(false); }
+  }
+
+  async function reviewSellerApplication(id, status) {
+    setError(""); setMessage(""); setSellerActivationToken("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/applications/${id}/status`, {
+        method: "PATCH", body: JSON.stringify({ status }),
+      });
+      if (result.activationToken) setSellerActivationToken(result.activationToken);
+      setSellerApplications((current) => current.map((item) => item._id === id ? { ...item, status } : item));
+      setMessage(result.message || "Seller application updated.");
+    } catch (err) { setError(err.message || "Seller application could not be updated."); }
+  }
+
   async function signIn(event) {
     event.preventDefault();
     if (!password) {
@@ -100,6 +150,8 @@ function Admin() {
       setAdminToken(token);
       setPassword("");
       await loadOrders(token);
+      await loadReviews(token);
+      await loadSellerApplications(token);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -138,6 +190,7 @@ function Admin() {
     setPassword("");
     setAdminToken("");
     setOrders([]);
+    setReviewQueue([]);
     setError("");
     setMessage("");
   }
@@ -293,6 +346,29 @@ function Admin() {
             </section>
           )}
         </>
+      )}
+
+      {adminToken && (
+        <section className="admin-review-section">
+          <div className="admin-toolbar">
+            <div><h2>Verified-buyer review moderation</h2><p>{reviewQueue.length} pending review(s)</p></div>
+            <button type="button" onClick={() => loadReviews()} disabled={reviewLoading}>{reviewLoading ? "Refreshing..." : "Refresh reviews"}</button>
+          </div>
+          {reviewQueue.length === 0 ? (
+            <p className="admin-empty">No pending reviews. New customer reviews will appear here after submission.</p>
+          ) : reviewQueue.map((review) => (
+            <article className="admin-review-card" key={review._id}>
+              <div><strong>{review.productId?.name || "Product"}</strong> · {review.customerId?.name || "Customer"} ({review.customerId?.email || "—"})</div>
+              <p><strong>{review.rating}/5 · {review.title}</strong></p>
+              <p>{review.comment}</p>
+              <small>Order: {review.orderId}</small>
+              <div className="admin-review-actions">
+                <button type="button" onClick={() => moderateReview(review._id, "approved")}>Approve</button>
+                <button type="button" className="admin-logout" onClick={() => moderateReview(review._id, "rejected")}>Reject</button>
+              </div>
+            </article>
+          ))}
+        </section>
       )}
 
       <footer className="admin-footer">

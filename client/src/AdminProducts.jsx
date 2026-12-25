@@ -133,7 +133,7 @@ export default function AdminProducts() {
         </form>
       ) : (
         <>
-          <div className="catalog-toolbar"><div><strong>{products.length} products</strong><span>{products.filter((p) => p.active).length} active in store</span></div><button className="catalog-logout" onClick={logout}>Logout</button></div>
+          <div className="catalog-toolbar"><div><strong>{products.length} products</strong><span>{products.filter((p) => p.active).length} active in store</span><span>{products.filter((p) => p.sellerId && !p.active).length} seller submissions awaiting approval</span></div><button className="catalog-logout" onClick={logout}>Logout</button></div>
           <section className="catalog-editor">
             <div className="catalog-section-title"><div><p>{editingId ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editingId ? "Update product" : "Add a product"}</h2></div>{editingId && <button className="catalog-cancel" type="button" onClick={resetForm}>Cancel edit</button>}</div>
             <form onSubmit={saveProduct}>
@@ -158,8 +158,8 @@ export default function AdminProducts() {
             {products.length === 0 ? <p className="catalog-empty">No products found. Add your first product above.</p> : products.map((product) => (
               <article className={`catalog-product ${product.active ? "" : "is-archived"}`} key={product._id}>
                 <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
-                <div className="catalog-product-info"><strong>{product.name}</strong><span>{[product.brand, product.category].filter(Boolean).join(" · ")} · {money(product.price)} · Stock: {product.stock}</span><small>{product.active ? "Visible in store" : "Hidden from store"}</small></div>
-                <div className="catalog-product-actions"><button onClick={() => editProduct(product)}>Edit</button>{product.active ? <button className="catalog-hide" onClick={() => archiveProduct(product)}>Hide</button> : <button className="catalog-restore" onClick={() => restoreProduct(product)}>Restore</button>}</div>
+                <div className="catalog-product-info"><strong>{product.name}</strong><span>{[product.brand, product.category].filter(Boolean).join(" · ")} · {money(product.price)} · Stock: {product.stock}</span><small>{product.sellerId ? "Seller-submitted listing" : "Admin catalogue listing"} · {product.active ? "Visible in store" : "Hidden from store"}</small></div>
+                <div className="catalog-product-actions"><button onClick={() => editProduct(product)}>Edit</button>{product.active ? <button className="catalog-hide" onClick={() => archiveProduct(product)}>Hide</button> : <button className="catalog-restore" onClick={() => restoreProduct(product)}>{product.sellerId ? "Approve & publish" : "Restore"}</button>}</div>
               </article>
             ))}
           </section>

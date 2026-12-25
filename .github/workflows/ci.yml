@@ -18,6 +18,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Lint React storefront
+        run: npm run lint
       - name: Build React storefront
         run: npm run build
       - name: Install Angular admin dependencies
@@ -31,8 +33,14 @@ jobs:
           node --check server/src/server.js
           node --check server/src/routes/productRoutes.js
           node --check server/src/routes/orderRoutes.js
+          node --check server/src/utils/orderStatus.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
+          node --check server/src/routes/customerRoutes.js
           node --check server/src/middleware/requireAdmin.js
+          node --check server/src/middleware/requireCustomer.js
           node --check server/src/utils/adminAuth.js
+          node --check server/src/utils/customerAuth.js
           node --check server/src/models/SellerApplication.js
+          node --check server/src/models/Customer.js
+          node --check server/src/models/Order.js
