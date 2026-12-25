@@ -1,0 +1,55 @@
+const crypto = require("crypto");
+const { promisify } = require("util");
+const scrypt = promisify(crypto.scrypt);
+const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const derived = await scrypt(password, salt, 64);
+  return "scrypt$" + salt.toString("hex") + "$" + derived.toString("hex");
+}
+
+async function verifyPassword(password, stored) {
+  if (typeof stored !== "string") return false;
+  const [scheme, saltHex, hashHex] = stored.split("$");
+  if (scheme !== "scrypt" || !/^[a-f0-9]{32}$/i.test(saltHex || "") || !/^[a-f0-9]{128}$/i.test(hashHex || "")) return false;
+  const derived = await scrypt(password, Buffer.from(saltHex, "hex"), 64);
+  return crypto.timingSafeEqual(derived, Buffer.from(hashHex, "hex"));
+}
+
+function getSecret() {
+  const secret = process.env.CUSTOMER_JWT_SECRET;
+  if (!secret || Buffer.byteLength(secret) < 32) throw new Error("CUSTOMER_JWT_SECRET must contain at least 32 bytes.");
+  return secret;
+}
+
+function signCustomerToken(customerId) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ sub: String(customerId), role: "customer", iat: now, exp: now + TOKEN_TTL_SECONDS })).toString("base64url");
+  const data = header + "." + payload;
+  const signature = crypto.createHmac("sha256", getSecret()).update(data).digest("base64url");
+  return data + "." + signature;
+}
+
+function verifyCustomerToken(token) {
+  if (typeof token !== "string" || token.length > 2048) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const data = parts[0] + "." + parts[1];
+    const expected = crypto.createHmac("sha256", getSecret()).update(data).digest();
+    const supplied = Buffer.from(parts[2], "base64url");
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(expected, supplied)) return null;
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    if (header.alg !== "HS256" || header.typ !== "JWT" || payload.role !== "customer" ||
+      typeof payload.sub !== "string" || !/^[a-f\\d]{24}$/i.test(payload.sub) ||
+      !Number.isInteger(payload.iat) || payload.iat > now ||
+      !Number.isInteger(payload.exp) || payload.exp <= now || payload.exp - payload.iat > TOKEN_TTL_SECONDS) return null;
+    return payload;
+  } catch { return null; }
+}
+
+module.exports = { hashPassword, verifyPassword, signCustomerToken, verifyCustomerToken };
