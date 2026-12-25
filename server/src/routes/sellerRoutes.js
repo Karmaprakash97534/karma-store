@@ -287,9 +287,9 @@ router.patch("/me/products/:id", requireSeller, async (req, res) => {
     let slug = baseSlug;
     let suffix = 2;
     while (await Product.exists({ slug, _id: { $ne: product._id } })) slug = baseSlug + "-" + suffix++;
-    Object.assign(product, validation.value, { slug });
+    Object.assign(product, validation.value, { slug, active: false });
     await product.save();
-    res.json({ success: true, message: "Your product details have been updated. Publication status is controlled by KARVIO admin.", product });
+    res.json({ success: true, message: "Product details updated and sent for admin review. The listing stays hidden until KARVIO approves it again.", product });
   } catch (error) {
     console.error("Seller product update error:", error.message);
     res.status(500).json({ success: false, message: "Product could not be updated." });
