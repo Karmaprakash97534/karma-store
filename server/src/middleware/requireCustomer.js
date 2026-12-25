@@ -3,7 +3,7 @@ const { verifyCustomerToken } = require("../utils/customerAuth");
 
 function readToken(req) {
   const authorization = req.get("authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   return match ? match[1] : null;
 }
 
