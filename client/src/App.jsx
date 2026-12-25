@@ -464,7 +464,7 @@ function StoreApp() {
 
           <div className="section-heading marketplace-list-heading">
             <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
-            <span>{filteredProducts.length} products</span>
+            <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length} of {products.length} products</span>
           </div>
 
           <div className="shop-tools" role="search" aria-label="Find products">
