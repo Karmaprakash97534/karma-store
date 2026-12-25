@@ -694,6 +694,20 @@ function StoreApp() {
                 <button className="product-details-add" type="button" disabled={Number(selectedProduct.stock) <= 0} onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}>{Number(selectedProduct.stock) > 0 ? "Add to Cart" : "Out of Stock"}</button>
               </div>
             </div>
+            {products.filter((item) => String(item._id) !== String(selectedProduct._id) && String(item.category || "").toLowerCase() === String(selectedProduct.category || "").toLowerCase()).length > 0 && (
+              <section className="related-products" aria-label="Recommended products">
+                <h3>You may also like</h3>
+                <div className="related-products-grid">
+                  {products.filter((item) => String(item._id) !== String(selectedProduct._id) && String(item.category || "").toLowerCase() === String(selectedProduct.category || "").toLowerCase()).slice(0, 4).map((item) => (
+                    <button type="button" className="related-product-card" key={item._id || item.slug} onClick={() => setSelectedProduct(item)}>
+                      <img src={item.image || item.imageUrl || "/images/fashion-product.svg"} alt="" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = "/images/fashion-product.svg"; }} />
+                      <span>{item.name}</span><strong>₹{Number(item.price).toLocaleString("en-IN")}</strong>
+                    </button>
+                  ))}
+                </div>
+                <p className="related-products-note">Suggestions are based on products in this catalogue page and the same category.</p>
+              </section>
+            )}
           </section>
         </div>
       )}
