@@ -59,3 +59,23 @@ jobs:
           cache-dependency-path: services/catalog-java/pom.xml
       - name: Run Maven tests
         run: mvn --batch-mode --no-transfer-progress test
+
+  typescript-contracts:
+    name: TypeScript shared contract typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/contracts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: packages/contracts/package.json
+      - name: Install TypeScript
+        run: npm install --no-package-lock --ignore-scripts
+      - name: Type check contracts
+        run: npm run typecheck
