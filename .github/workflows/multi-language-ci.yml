@@ -16,6 +16,8 @@ on:
       - "services/recommendation-python/**"
       - "services/catalog-java/**"
       - "services/worker-go/**"
+      - "services/seller-reporting-csharp/**"
+      - "services/seller-reporting-csharp.Tests/**"
       - "packages/contracts/**"
       - ".github/workflows/multi-language-ci.yml"
 
