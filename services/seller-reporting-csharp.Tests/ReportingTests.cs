@@ -1,4 +1,5 @@
 using Karvio.SellerReporting;
+using Xunit;
 
 namespace Karvio.SellerReporting.Tests;
 
