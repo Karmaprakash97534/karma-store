@@ -32,6 +32,7 @@ function validateProduct(body) {
   const name = String(body.name || "").trim();
   const category = String(body.category || "").trim();
   const description = String(body.description || "").trim();
+  const brand = String(body.brand || "").trim();
   const price = Number(body.price);
   const stock = Number(body.stock);
   const image = String(body.image || "").trim();
@@ -41,6 +42,7 @@ function validateProduct(body) {
 
   if (!name || name.length > 120) return { error: "Product name is required (maximum 120 characters)." };
   if (!category || category.length > 60) return { error: "A valid category is required (maximum 60 characters)." };
+  if (brand.length > 80) return { error: "Brand name must be 80 characters or fewer." };
   if (!Number.isFinite(price) || price < 0 || price > 10000000) return { error: "Enter a valid product price." };
   if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: "Stock must be a whole number from 0 to 1,000,000." };
   if (image) {
@@ -57,7 +59,7 @@ function validateProduct(body) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-  return { value: { name, slug, category, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
+  return { value: { name, slug, category, brand, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
 }
 
 // Public catalogue: only active products are visible to shoppers.

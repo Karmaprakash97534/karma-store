@@ -255,3 +255,29 @@ footer p,footer small { color:#d1dbea; }
  .search-field { grid-column:auto; }
  .announcement a { font-size:8px; }
 }
+
+
+/* KARVIO promotional posters and brand discovery */
+.promo-showcase{max-width:1380px;margin:24px auto 0;padding:0 clamp(18px,5vw,70px)}
+.promo-heading{text-align:center;margin:0 auto 20px;max-width:650px}
+.promo-heading h2,.brand-heading h2{margin:5px 0;color:#1b2c43;font-size:clamp(24px,3vw,34px);letter-spacing:-.8px}
+.promo-heading>p:last-child{margin:7px 0;color:#718096;font-size:13px}
+.promo-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px}
+.promo-card{position:relative;display:flex;min-height:220px;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:7px;overflow:hidden;padding:24px;border:0;border-radius:13px;background-size:cover;background-position:center;text-align:left;color:#fff;cursor:pointer;isolation:isolate;transition:transform .2s,box-shadow .2s}
+.promo-card::before{position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,rgba(9,20,38,.88),rgba(9,20,38,.05) 82%);content:""}
+.promo-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(20,35,60,.16)}
+.promo-card span{font-size:9px;font-weight:800;letter-spacing:1.5px;color:#ffdb83}
+.promo-card strong{font-size:clamp(21px,2.3vw,30px);letter-spacing:-.7px}
+.promo-card small{font-size:11px;font-weight:700}
+.promo-fashion{background-image:url("https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=85")}
+.promo-tech{background-image:url("https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=900&q=85")}
+.promo-home{background-image:url("https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=900&q=85")}
+.brand-discovery{margin:0 0 34px;padding:22px;border:1px solid #e6eaf0;border-radius:12px;background:#fff}
+.brand-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.brand-heading h2{font-size:24px}
+.brand-heading>span{color:#718096;font-size:11px}
+.brand-chip-list{display:flex;flex-wrap:wrap;gap:9px}
+.brand-chip{min-height:38px;padding:8px 16px;border:1px solid #dce3ed;border-radius:999px;background:#fff;color:#35465e;font-size:12px;font-weight:700;cursor:pointer}
+.brand-chip:hover,.brand-chip.active{border-color:#2874f0;background:#eef5ff;color:#1558c0}
+@media(max-width:760px){.promo-showcase{padding:0 14px}.promo-grid{grid-template-columns:1fr 1fr}.promo-card{min-height:170px;padding:16px}.promo-fashion{grid-column:1/-1;min-height:190px}.brand-discovery{padding:16px}.brand-heading{align-items:flex-start;flex-direction:column}.brand-heading h2{font-size:22px}}
+@media(max-width:420px){.promo-grid{grid-template-columns:1fr}.promo-fashion{grid-column:auto}.promo-card{min-height:155px}}

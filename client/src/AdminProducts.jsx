@@ -3,7 +3,7 @@ import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = `${API_BASE}/api/v1/products`;
-const emptyForm = { name: "", category: "Clothing", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL", active: true };
+const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
 export default function AdminProducts() {
@@ -70,7 +70,7 @@ export default function AdminProducts() {
   function editProduct(product) {
     setEditingId(product._id);
     setForm({
-      name: product.name || "", category: product.category || "Clothing",
+      name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
@@ -139,6 +139,7 @@ export default function AdminProducts() {
             <form onSubmit={saveProduct}>
               <div className="catalog-form-grid">
                 <label>Product name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} required /></label>
+                <label>Brand<input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} maxLength={80} placeholder="e.g. Samsung, Nike, or your own brand" /></label>
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
@@ -157,7 +158,7 @@ export default function AdminProducts() {
             {products.length === 0 ? <p className="catalog-empty">No products found. Add your first product above.</p> : products.map((product) => (
               <article className={`catalog-product ${product.active ? "" : "is-archived"}`} key={product._id}>
                 <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
-                <div className="catalog-product-info"><strong>{product.name}</strong><span>{product.category} · {money(product.price)} · Stock: {product.stock}</span><small>{product.active ? "Visible in store" : "Hidden from store"}</small></div>
+                <div className="catalog-product-info"><strong>{product.name}</strong><span>{[product.brand, product.category].filter(Boolean).join(" · ")} · {money(product.price)} · Stock: {product.stock}</span><small>{product.active ? "Visible in store" : "Hidden from store"}</small></div>
                 <div className="catalog-product-actions"><button onClick={() => editProduct(product)}>Edit</button>{product.active ? <button className="catalog-hide" onClick={() => archiveProduct(product)}>Hide</button> : <button className="catalog-restore" onClick={() => restoreProduct(product)}>Restore</button>}</div>
               </article>
             ))}
