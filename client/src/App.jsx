@@ -89,6 +89,10 @@ function StoreApp() {
   const [accountMessage, setAccountMessage] = useState("");
   const [accountBusy, setAccountBusy] = useState(false);
   const [myOrders, setMyOrders] = useState([]);
+  const [productReviews, setProductReviews] = useState({ reviews: [], summary: { averageRating: 0, reviewCount: 0 } });
+  const [reviewForm, setReviewForm] = useState({ rating: "5", title: "", comment: "", orderId: "" });
+  const [reviewMessage, setReviewMessage] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
@@ -126,6 +130,24 @@ function StoreApp() {
       .catch((error) => { if (!cancelled) setAccountMessage(error.message); });
     return () => { cancelled = true; };
   }, [accountOpen, accountToken, account]);
+
+  useEffect(() => {
+    if (!selectedProduct?._id) return;
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/api/v1/reviews/product/${encodeURIComponent(selectedProduct._id)}`)
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "Could not load reviews");
+        if (!cancelled) setProductReviews({
+          reviews: Array.isArray(result.reviews) ? result.reviews : [],
+          summary: result.summary || { averageRating: 0, reviewCount: 0 },
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) setReviewMessage(error.message || "Reviews could not be loaded.");
+      });
+    return () => { cancelled = true; };
+  }, [selectedProduct?._id]);
 
   // Load the requested catalogue page from the backend.
   useEffect(() => {
@@ -360,6 +382,37 @@ function StoreApp() {
       setAccountMessage(error.message || "Could not complete account request.");
     } finally {
       setAccountBusy(false);
+    }
+  }
+
+  async function submitProductReview(event) {
+    event.preventDefault();
+    if (!accountToken || !selectedProduct?._id) {
+      setReviewMessage("Sign in before submitting a review.");
+      return;
+    }
+    setReviewBusy(true);
+    setReviewMessage("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/reviews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accountToken}` },
+        body: JSON.stringify({
+          orderId: reviewForm.orderId,
+          productId: selectedProduct._id,
+          rating: Number(reviewForm.rating),
+          title: reviewForm.title,
+          comment: reviewForm.comment,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Review could not be submitted.");
+      setReviewMessage(result.message || "Review submitted for moderation.");
+      setReviewForm({ rating: "5", title: "", comment: "", orderId: "" });
+    } catch (error) {
+      setReviewMessage(error.message || "Review could not be submitted.");
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -812,6 +865,41 @@ function StoreApp() {
                 <button className="product-details-add" type="button" disabled={Number(selectedProduct.stock) <= 0} onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}>{Number(selectedProduct.stock) > 0 ? "Add to Cart" : "Out of Stock"}</button>
               </div>
             </div>
+            <section className="product-reviews" aria-label="Customer reviews">
+              <h3>Customer reviews</h3>
+              <p className="review-summary">
+                {Number(productReviews.summary.averageRating || 0).toFixed(1)} / 5 · {productReviews.summary.reviewCount || 0} approved reviews
+              </p>
+              {productReviews.reviews.length ? productReviews.reviews.map((review) => (
+                <article className="product-review" key={review.id}>
+                  <strong>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)} · {review.title}</strong>
+                  <p>{review.comment}</p>
+                  <small>{review.reviewer} · Verified purchase</small>
+                </article>
+              )) : <p className="account-notice">No approved reviews yet. Be the first eligible buyer to share feedback.</p>}
+              {account && (
+                <form className="review-form" onSubmit={submitProductReview}>
+                  <h4>Write a review</h4>
+                  <label htmlFor="review-order">Delivered order</label>
+                  <select id="review-order" value={reviewForm.orderId} onChange={(event) => setReviewForm((form) => ({ ...form, orderId: event.target.value }))} required>
+                    <option value="">Choose a delivered order</option>
+                    {myOrders.filter((order) => order.status === "Delivered" && (order.items || []).some((item) => String(item.productId) === String(selectedProduct._id))).map((order) => (
+                      <option key={order._id} value={order._id}>Order #{String(order._id).slice(-8).toUpperCase()}</option>
+                    ))}
+                  </select>
+                  <label htmlFor="review-rating">Rating</label>
+                  <select id="review-rating" value={reviewForm.rating} onChange={(event) => setReviewForm((form) => ({ ...form, rating: event.target.value }))}>
+                    <option value="5">5 - Excellent</option><option value="4">4 - Good</option><option value="3">3 - Average</option><option value="2">2 - Poor</option><option value="1">1 - Very poor</option>
+                  </select>
+                  <label htmlFor="review-title">Review title</label>
+                  <input id="review-title" maxLength={100} value={reviewForm.title} onChange={(event) => setReviewForm((form) => ({ ...form, title: event.target.value }))} required />
+                  <label htmlFor="review-comment">Your review</label>
+                  <textarea id="review-comment" maxLength={2000} rows={4} value={reviewForm.comment} onChange={(event) => setReviewForm((form) => ({ ...form, comment: event.target.value }))} required />
+                  <button className="place-order-button" type="submit" disabled={reviewBusy || !reviewForm.orderId}>{reviewBusy ? "Submitting..." : "Submit review"}</button>
+                </form>
+              )}
+              {reviewMessage && <p className="account-notice" role="status">{reviewMessage}</p>}
+            </section>
             {products.filter((item) => String(item._id) !== String(selectedProduct._id) && String(item.category || "").toLowerCase() === String(selectedProduct.category || "").toLowerCase()).length > 0 && (
               <section className="related-products" aria-label="Recommended products">
                 <h3>You may also like</h3>
