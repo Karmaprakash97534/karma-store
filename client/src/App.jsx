@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
+import SellerDashboard from "./SellerDashboard";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
