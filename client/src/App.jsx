@@ -530,7 +530,7 @@ function StoreApp() {
         <nav>
           <a href="#categories">Categories</a>
           <a href="#products">Deals</a>
-          <a href="/sell">Become a seller</a>
+          <a href="/sell">Become a seller</a>\n          <a href="/seller">Seller login</a>
         </nav>
         <div className="nav-actions">
           <button className="account-button" type="button" onClick={() => { setAccountMessage(""); setAccountOpen(true); }}>{account ? `Hi, ${account.name.split(" ")[0]}` : "Sign in"}</button>
@@ -802,7 +802,7 @@ function StoreApp() {
 
         <small>© {new Date().getFullYear()} KARVIO</small>
         <a className="footer-track-link" href="/track">Track your order</a>
-        <a className="footer-track-link" href="/sell">Become a seller</a>
+        <a className="footer-track-link" href="/sell">Become a seller</a>\n        <a className="footer-track-link" href="/seller">Seller portal</a>
       </footer>
 
       {accountOpen && (
