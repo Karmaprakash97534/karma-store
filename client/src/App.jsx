@@ -96,8 +96,7 @@ function StoreApp() {
         if (selectedBrand !== "All") params.set("brand", selectedBrand);
         const sortMap = { featured: "newest", "price-low": "price-asc", "price-high": "price-desc", name: "name-asc" };
         params.set("sort", sortMap[sortBy] || "newest");
-        const marketCategory = marketplaceCategories.some((item) => item.name === selectedCategory);
-        if (selectedCategory !== "All" && !marketCategory) params.set("category", selectedCategory);
+        if (selectedCategory !== "All") params.set("category", selectedCategory);
         const response = await fetch(`${API_URL}?${params.toString()}`);
 
         if (!response.ok) {
