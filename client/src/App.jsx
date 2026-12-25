@@ -119,7 +119,7 @@ function StoreApp() {
   }, [accountToken]);
 
   useEffect(() => {
-    if (!accountOpen || !accountToken || !account) return;
+    if (!accountToken || !account) return;
     let cancelled = false;
     fetch(`${API_BASE_URL}/api/v1/customers/me/orders`, { headers: { Authorization: `Bearer ${accountToken}` } })
       .then(async (response) => {
@@ -129,7 +129,7 @@ function StoreApp() {
       })
       .catch((error) => { if (!cancelled) setAccountMessage(error.message); });
     return () => { cancelled = true; };
-  }, [accountOpen, accountToken, account]);
+  }, [accountToken, account]);
 
   useEffect(() => {
     if (!selectedProduct?._id) return;
