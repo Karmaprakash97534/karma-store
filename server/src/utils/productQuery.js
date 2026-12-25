@@ -1,6 +1,16 @@
 "use strict";
 
 const ALLOWED_SORTS = new Set(["newest", "price-asc", "price-desc", "name-asc"]);
+const CATEGORY_GROUPS = {
+  fashion: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"],
+  electronics: ["electronics", "mobiles", "audio", "computers", "accessories"],
+  "home & kitchen": ["home & kitchen", "home", "kitchen", "furniture", "appliances", "decor"],
+  beauty: ["beauty", "skincare", "makeup", "personal care"],
+  sports: ["sports", "fitness", "outdoor"],
+  "toys & baby": ["toys & baby", "toys", "baby", "kids"],
+  books: ["books", "stationery"],
+  grocery: ["grocery", "groceries", "daily essentials"],
+};
 function escapeRegex(value) {
   return value.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/[{}]/g, "\\$&");
 }
@@ -20,7 +30,11 @@ function buildProductQuery(query = {}) {
     const pattern = new RegExp(escapeRegex(search), "i");
     filter.$or = [{ name: pattern }, { brand: pattern }, { category: pattern }, { description: pattern }];
   }
-  if (category) filter.category = new RegExp("^" + escapeRegex(category) + "$", "i");
+  if (category) {
+    const aliases = CATEGORY_GROUPS[category.toLowerCase()];
+    const values = aliases || [category];
+    filter.category = { $in: values.map((value) => new RegExp("^" + escapeRegex(value) + "$", "i")) };
+  }
   if (brand) filter.brand = new RegExp("^" + escapeRegex(brand) + "$", "i");
 
   const minPrice = query.minPrice === undefined || query.minPrice === "" ? undefined : Number(query.minPrice);
