@@ -41,7 +41,7 @@ export default function SellerApply() {
           businessName: form.businessName.trim(),
           ownerName: form.ownerName.trim(),
           email: form.email.trim().toLowerCase(),
-          phone: form.phone.replace(/[\\s-]/g, ""),
+          phone: form.phone.replace(/\D/g, ""),
           gstin: form.gstin.trim().toUpperCase(),
           businessAddress: form.businessAddress.trim(),
         }),
@@ -107,7 +107,7 @@ export default function SellerApply() {
           <input id="seller-email" name="email" type="email" value={form.email} onChange={updateField} maxLength={254} autoComplete="email" required placeholder="you@example.com" />
 
           <label htmlFor="seller-phone">Mobile number *</label>
-          <input id="seller-phone" name="phone" type="tel" inputMode="numeric" value={form.phone} onChange={updateField} pattern="[6-9][0-9\\s-]{9,13}" maxLength={16} autoComplete="tel" required placeholder="10-digit Indian mobile number" />
+          <input id="seller-phone" name="phone" type="tel" inputMode="numeric" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value.replace(/\D/g, "").slice(0, 10) }))} pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel" required placeholder="10-digit Indian mobile number" />
 
           <label htmlFor="seller-gstin">GSTIN <span>(optional)</span></label>
           <input id="seller-gstin" name="gstin" value={form.gstin} onChange={updateField} maxLength={15} autoCapitalize="characters" placeholder="15-character GSTIN" />
