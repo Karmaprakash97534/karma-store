@@ -37,6 +37,13 @@ function StoreApp() {
   const [sortBy, setSortBy] = useState("featured");
 
   // Load saved cart during initial state setup
+  const [wishlist, setWishlist] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("karvioWishlist") || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch { return []; }
+  });
+
   const [cart, setCart] = useState(() => {
     try {
       const savedCart = localStorage.getItem(CART_KEY);
@@ -121,6 +128,11 @@ function StoreApp() {
     };
   }, []);
 
+  useEffect(() => {
+    try { localStorage.setItem("karvioWishlist", JSON.stringify(wishlist)); }
+    catch (err) { console.error("Wishlist save nahi hui:", err); }
+  }, [wishlist]);
+
   // Save cart to browser storage
   useEffect(() => {
     try {
@@ -129,6 +141,15 @@ function StoreApp() {
       console.error("Cart save nahi hua:", err);
     }
   }, [cart]);
+
+  const wishlistCount = wishlist.length;
+
+  function toggleWishlist(product) {
+    const id = String(product._id || product.slug);
+    setWishlist((current) => current.includes(id)
+      ? current.filter((item) => item !== id)
+      : [...current, id]);
+  }
 
   const cartCount = cart.reduce(
     (total, item) => total + Number(item.quantity || 0),
@@ -332,34 +353,60 @@ function StoreApp() {
   return (
     <div className="store">
       <div className="announcement">
-        KARVIO | Discover More. Shop Better.
+        <span>BIG SAVINGS, BETTER FINDS</span>
+        <span>Free delivery on orders above ₹1,999</span>
+        <a href="/track">Track your order ↗</a>
       </div>
 
       <header className="navbar">
-        <a className="logo" href="#home">
+        <a className="logo" href="#home" aria-label="KARVIO home">
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
-
+        <label className="header-search">
+          <span className="sr-only">Search the KARVIO catalogue</span>
+          <input type="search" value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search for products, brands and more" />
+          <span aria-hidden="true">⌕</span>
+        </label>
         <nav>
-          <a href="#home">Home</a>
-          <a href="#products">Shop</a>
           <a href="#categories">Categories</a>
           <a href="#products">Deals</a>
-          <a href="/track">Track Order</a>
-          <a href="/sell">Sell on KARVIO</a>
-          <a href="/admin">Admin</a>
+          <a href="/sell">Become a seller</a>
         </nav>
-
-        <button
-          className="cart-button"
-          type="button"
-          onClick={() => setCartOpen(true)}
-        >
-          🛍 Cart ({cartCount})
-        </button>
+        <div className="nav-actions">
+          <button className="wishlist-button" type="button" onClick={() => {
+            setSearchTerm("");
+            setSelectedCategory("All");
+            document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+          }} aria-label={`Wishlist has ${wishlistCount} saved products`}>
+            ♡ <span>Wishlist</span> <small>{wishlistCount}</small>
+          </button>
+          <button className="cart-button" type="button" onClick={() => setCartOpen(true)}>
+            🛍 <span>Cart</span> ({cartCount})
+          </button>
+        </div>
       </header>
 
+      <div className="category-ribbon" aria-label="Shop categories">
+        <a href="#categories">All categories</a>
+        {marketplaceCategories.slice(0, 6).map((category) => (
+          <button key={category.name} type="button" onClick={() => {
+            setSelectedCategory(category.name);
+            document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+          }}>{category.name}</button>
+        ))}
+        <a href="/sell">Sell on KARVIO</a>
+      </div>
+
       <main>
+        <section className="shopping-benefits" aria-label="Shopping benefits">
+          <div><span>✓</span><strong>Easy shopping</strong><small>Simple checkout experience</small></div>
+          <div><span>↗</span><strong>Great value</strong><small>Explore products across categories</small></div>
+          <div><span>⌂</span><strong>Delivery updates</strong><small>Track your order online</small></div>
+          <div><span>♡</span><strong>Seller marketplace</strong><small>Discover independent sellers</small></div>
+        </section>
+
         <section className="hero" id="home">
           <div className="hero-content">
             <p className="eyebrow">WELCOME TO KARVIO</p>
@@ -461,6 +508,13 @@ function StoreApp() {
                     key={product._id || product.slug}
                   >
                     <div className="product-image">
+                      <span className="product-stock-label">{Number(product.stock) <= 0 ? "Out of stock" : Number(product.stock) <= 5 ? `Only ${product.stock} left` : "Available now"}</span>
+                      <button className={wishlist.includes(String(product._id || product.slug)) ? "product-wishlist saved" : "product-wishlist"}
+                        type="button" onClick={() => toggleWishlist(product)}
+                        aria-label={wishlist.includes(String(product._id || product.slug)) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+                        aria-pressed={wishlist.includes(String(product._id || product.slug))}>
+                        {wishlist.includes(String(product._id || product.slug)) ? "♥" : "♡"}
+                      </button>
                       <img
                         src={
                           product.image ||
@@ -482,8 +536,10 @@ function StoreApp() {
 
                     <h3>{product.name}</h3>
 
-                    <p className="product-description">
-                      {product.description}
+                    <p className="product-description">{product.description}</p>
+                    <p className="product-availability">
+                      <span className="availability-dot" />
+                      {Number(product.stock) > 0 ? "In stock and ready to order" : "Currently unavailable"}
                     </p>
 
                     <label
@@ -540,7 +596,7 @@ function StoreApp() {
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
-        <p>Discover More. Shop Better. Fashion, tech, home and everyday essentials.</p>
+        <p>Discover More. Shop Better. Your everyday marketplace for fashion, tech, home and more.</p>
 
         <small>© {new Date().getFullYear()} KARVIO</small>
         <a className="footer-track-link" href="/track">Track your order</a>
