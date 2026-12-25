@@ -15,8 +15,8 @@ Introduce the requested languages as independently deployable modules with clear
 | C++ | optional search/ranking acceleration | only after measured performance need | deferred |
 | C# | seller finance/reporting service (.NET) | seller statements and reconciliation | planned |
 | Go | event/notification worker | concurrent background jobs | validation-only foundation added |
-| Ruby | internal merchandising workflow tool | campaign and content operations | planned |
-| Perl | legacy data-import/cleanup scripts | one-off migration compatibility, not a new public API | planned |
+| Ruby | internal merchandising workflow tool | campaign and content operations | validation library added |
+| Perl | legacy data-import/cleanup scripts | one-off migration compatibility, not a new public API | JSONL normalizer added; no DB writes |
 | Kotlin | Android customer app | native mobile shopping client | platform-independent shopping core added; Android UI pending |
 
 ## Platform components
@@ -42,6 +42,6 @@ Introduce the requested languages as independently deployable modules with clear
 3. Define TypeScript OpenAPI client contracts and gateway routing.
 4. Add Go background worker foundation (validation-only; queue integration pending) and C# seller-reporting module.
 5. Add Kotlin Android client UI, secure authentication and API integration (shopping-core foundation added).
-6. Add Ruby merchandising tool and Perl import utilities where justified.
+6. Add further Ruby merchandising and Perl import capabilities only where justified (initial validation/normalization utilities added).
 7. Evaluate C/C++ native modules only with profiling evidence.
 8. Move workloads to AWS only after cost, security, backup and rollback plans are reviewed.
