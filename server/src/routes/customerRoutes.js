@@ -28,7 +28,7 @@ router.post("/register", async (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   if (!name || name.length > 100) return res.status(400).json({ success: false, message: "Name is required (maximum 100 characters)." });
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ success: false, message: "Enter a valid email address." });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ success: false, message: "Enter a valid email address." });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ success: false, message: "Password must be 12 to 128 characters." });
   try {
     const customer = await Customer.create({ name, email, passwordHash: await hashPassword(password), emailVerified: false });
@@ -54,7 +54,7 @@ router.post("/login", async (req, res) => {
   state.count += 1;
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !password || password.length > 128) return res.status(400).json({ success: false, message: "Enter a valid email and password." });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password || password.length > 128) return res.status(400).json({ success: false, message: "Enter a valid email and password." });
   try {
     const customer = await Customer.findOne({ email }).select("+passwordHash");
     if (!customer || !(await verifyPassword(password, customer.passwordHash))) return res.status(401).json({ success: false, message: "Email or password is incorrect." });
