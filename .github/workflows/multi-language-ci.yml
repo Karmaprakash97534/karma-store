@@ -8,6 +8,8 @@ on:
       - "services/worker-go/**"
       - "services/seller-reporting-csharp/**"
       - "services/seller-reporting-csharp.Tests/**"
+      - "services/merchandising-ruby/**"
+      - "services/legacy-import-perl/**"
       - "apps/android-kotlin/**"
       - "packages/contracts/**"
       - ".github/workflows/multi-language-ci.yml"
@@ -137,3 +139,29 @@ jobs:
       - name: Run Kotlin tests
         working-directory: apps/android-kotlin
         run: gradle test
+
+  ruby-merchandising-tests:
+    name: Ruby merchandising tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: services/merchandising-ruby
+      - name: Run Ruby tests
+        working-directory: services/merchandising-ruby
+        run: bundle exec ruby -Itest test/campaign_test.rb
+
+  perl-import-tests:
+    name: Perl legacy import tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run Perl tests
+        working-directory: services/legacy-import-perl
+        run: prove -v t
