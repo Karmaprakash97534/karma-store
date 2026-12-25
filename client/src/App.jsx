@@ -40,6 +40,8 @@ function StoreApp() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -95,6 +97,8 @@ function StoreApp() {
         const params = new URLSearchParams({ page: String(page), limit: "24" });
         if (debouncedSearch) params.set("q", debouncedSearch);
         if (selectedBrand !== "All") params.set("brand", selectedBrand);
+        if (minPrice !== "") params.set("minPrice", minPrice);
+        if (maxPrice !== "") params.set("maxPrice", maxPrice);
         const sortMap = { featured: "newest", "price-low": "price-asc", "price-high": "price-desc", name: "name-asc" };
         params.set("sort", sortMap[sortBy] || "newest");
         if (selectedCategory !== "All") params.set("category", selectedCategory);
@@ -143,7 +147,7 @@ function StoreApp() {
     return () => {
       cancelled = true;
     };
-  }, [page, debouncedSearch, selectedCategory, selectedBrand, sortBy]);
+  }, [page, debouncedSearch, selectedCategory, selectedBrand, sortBy, minPrice, maxPrice]);
 
   useEffect(() => {
     try { localStorage.setItem("karvioWishlist", JSON.stringify(wishlist)); }
@@ -502,6 +506,14 @@ function StoreApp() {
                 <option value="All">All brands</option>
                 {availableBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
               </select>
+            </label>
+            <label className="filter-field">
+              <span className="sr-only">Minimum price in rupees</span>
+              <input type="number" min="0" step="1" inputMode="numeric" value={minPrice} onChange={(event) => { setPage(1); setMinPrice(event.target.value); }} placeholder="Min price ₹" />
+            </label>
+            <label className="filter-field">
+              <span className="sr-only">Maximum price in rupees</span>
+              <input type="number" min="0" step="1" inputMode="numeric" value={maxPrice} onChange={(event) => { setPage(1); setMaxPrice(event.target.value); }} placeholder="Max price ₹" />
             </label>
             <label className="filter-field">
               <span className="sr-only">Filter by category</span>
