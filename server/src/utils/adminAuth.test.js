@@ -27,7 +27,10 @@ test("admin JWT is signed and verifies with the configured secret", () => {
 test("admin JWT rejects a tampered signature", () => {
   process.env.ADMIN_JWT_SECRET = SECRET;
   const token = signAdminToken();
-  const tampered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+  const parts = token.split(".");
+  const replacement = parts[2][0] === "a" ? "b" : "a";
+  parts[2] = replacement + parts[2].slice(1);
+  const tampered = parts.join(".");
   assert.equal(verifyAdminToken(tampered), null);
 });
 
