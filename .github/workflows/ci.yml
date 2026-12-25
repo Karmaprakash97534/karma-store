@@ -31,6 +31,7 @@ jobs:
           node --check server/src/server.js
           node --check server/src/routes/productRoutes.js
           node --check server/src/routes/orderRoutes.js
+          node --check server/src/utils/orderStatus.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
           node --check server/src/middleware/requireAdmin.js
