@@ -14,7 +14,7 @@ const customerRoutes = require("./routes/customerRoutes");
 const app = express();
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((origin) => origin.trim().replace(/\\/+$/, ""))
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 const allowedOrigins = [...new Set([
   ...configuredOrigins,
