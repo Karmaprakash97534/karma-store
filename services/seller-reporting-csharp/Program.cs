@@ -23,4 +23,4 @@ app.MapPost("/api/v1/seller-reports/csv", (List<SellerTransaction>? transactions
 
 app.Run();
 
-public partial class Program;
+public partial class Program { }
