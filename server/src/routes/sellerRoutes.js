@@ -230,6 +230,7 @@ router.get("/me", requireSeller, (req, res) => {
 function validateSellerProduct(body) {
   const name = String(body.name || "").trim();
   const category = String(body.category || "").trim();
+  const brand = String(body.brand || "").trim();
   const description = String(body.description || "").trim();
   const price = Number(body.price);
   const stock = Number(body.stock);
@@ -239,6 +240,7 @@ function validateSellerProduct(body) {
     : String(body.sizes || "").split(",").map((size) => size.trim()).filter(Boolean);
   if (!name || name.length > 120) return { error: "Product name is required (maximum 120 characters)." };
   if (!category || category.length > 60) return { error: "A valid category is required (maximum 60 characters)." };
+  if (brand.length > 80) return { error: "Brand name must be 80 characters or fewer." };
   if (description.length > 2000) return { error: "Description is too long (maximum 2,000 characters)." };
   if (!Number.isFinite(price) || price < 0 || price > 10000000) return { error: "Enter a valid product price." };
   if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: "Stock must be a whole number from 0 to 1,000,000." };
@@ -253,7 +255,7 @@ function validateSellerProduct(body) {
   if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };
   const slug = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return { value: { name, slug, category, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"] } };
+  return { value: { name, slug, category, brand, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"] } };
 }
 
 // Seller inventory is always scoped by the authenticated seller ID.
