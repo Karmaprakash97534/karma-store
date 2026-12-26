@@ -439,6 +439,37 @@ function StoreApp() {
           </div>
         </section>
 
+        <section className="mobile-deals" aria-label="KARVIO value picks">
+          <div className="mobile-section-title"><div><p className="eyebrow">SMART FINDS FOR EVERY DAY</p><h2>Value picks</h2><p>Explore products at prices worth discovering.</p></div><a href="#products">See all →</a></div>
+          <div className="deal-product-grid">
+            {products.filter((product) => Number(product.price) > 0).slice().sort((x, y) => Number(x.price) - Number(y.price)).slice(0, 4).map((product) => (
+              <button className="deal-product-card" type="button" key={product._id || product.slug} onClick={() => { setSearchTerm(product.name || ""); setSelectedCategory("All"); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>
+                <span className="deal-image"><img src={product.image || product.imageUrl || getProductFallbackImage(product.category)} alt={product.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(product.category); }} /></span>
+                <span className="deal-product-name">{product.name}</span>
+                <strong>₹{Number(product.price).toLocaleString("en-IN")}</strong>
+                <small>{product.brand || product.category || "KARVIO pick"}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="category-bestsellers" aria-label="Popular category collections">
+          <div className="mobile-section-title"><div><p className="eyebrow">EXPLORE THE MARKETPLACE</p><h2>Popular collections</h2></div><a href="#categories">Browse →</a></div>
+          {marketplaceCategories.slice(0, 4).map((category) => {
+            const categoryProducts = products.filter((product) => category.matches.includes(String(product.category || "").toLowerCase()) || String(product.category || "").toLowerCase() === category.name.toLowerCase()).slice(0, 8);
+            if (!categoryProducts.length) return null;
+            return <section className="popular-category-row" key={category.name}>
+              <button className="popular-category-heading" type="button" onClick={() => { setSelectedCategory(category.name); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>{category.name}<span>View all →</span></button>
+              <div className="popular-product-strip">
+                {categoryProducts.map((product) => <button type="button" className="popular-product" key={product._id || product.slug} onClick={() => { setSearchTerm(product.name || ""); setSelectedCategory("All"); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>
+                  <img src={product.image || product.imageUrl || getProductFallbackImage(product.category)} alt={product.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(product.category); }} />
+                  <span>{product.name}</span><strong>₹{Number(product.price).toLocaleString("en-IN")}</strong>
+                </button>)}
+              </div>
+            </section>;
+          })}
+        </section>
+
         <section className="promo-showcase" aria-label="KARVIO promotional collections">
           <div className="promo-heading"><p className="eyebrow">THE KARVIO EDIT</p><h2>Fresh Finds. Better Choices.</h2><p>Explore collections across everyday essentials and standout styles.</p></div>
           <div className="promo-grid">
