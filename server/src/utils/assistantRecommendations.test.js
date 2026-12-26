@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseBudget, buildProductSuggestions } = require("./assistantRecommendations");
+const { parseBudget, buildProductSuggestions, buildProductComparison } = require("./assistantRecommendations");
 
 const catalogue = [
   { _id: "1", slug: "black-shirt", name: "Black Cotton Shirt", category: "Fashion", price: 799, stock: 10 },
@@ -47,4 +47,16 @@ test("caps recommendations at four and does not expose model-only fields", () =>
 
 test("returns no out-of-stock products for a matching query", () => {
   assert.deepEqual(buildProductSuggestions(catalogue, "white shirt"), []);
+});
+
+test("compares two explicitly named in-stock products using catalogue facts", () => {
+  const result = buildProductComparison(catalogue, "Compare Black Cotton Shirt and Blue Denim Jeans");
+  assert.deepEqual(result.map((item) => item.name), ["Black Cotton Shirt", "Blue Denim Jeans"]);
+  assert.deepEqual(result.map((item) => item.priceINR), [799, 1499]);
+  assert.equal(Object.hasOwn(result[0], "internalSecret"), false);
+});
+
+test("does not fabricate a comparison when a product is missing or unavailable", () => {
+  assert.deepEqual(buildProductComparison(catalogue, "Black Cotton Shirt vs White Shirt"), []);
+  assert.deepEqual(buildProductComparison(catalogue, "Black Cotton Shirt vs unknown gadget"), []);
 });
