@@ -51,4 +51,34 @@ function buildProductSuggestions(products, question, limit = 4) {
     }));
 }
 
-module.exports = { parseBudget, buildProductSuggestions };
+function buildProductComparison(products, question) {
+  const parts = String(question || "").split(/\s+(?:and|&|vs\.?|versus|aur)\s+/i).map((part) => part.trim()).filter(Boolean);
+  if (parts.length !== 2) return [];
+  const ignored = new Set(["compare", "between", "which", "better", "product", "products", "please", "kya", "hai", "dono", "mein"]);
+  const selected = parts.map((part) => {
+    const terms = part.toLocaleLowerCase("en-IN").replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .split(/\s+/).filter((term) => term.length > 1 && !ignored.has(term));
+    if (!terms.length) return null;
+    const ranked = products.map((product) => {
+      const name = String(product.name || "").toLocaleLowerCase("en-IN");
+      const searchable = [product.name, product.brand, product.category, product.description]
+        .join(" ").toLocaleLowerCase("en-IN");
+      const score = terms.reduce((sum, term) => sum + (name.includes(term) ? 4 : searchable.includes(term) ? 1 : 0), 0);
+      return { product, score, exact: name.includes(terms.join(" ")) };
+    }).filter((item) => item.score > 0 && Number(item.product.stock) > 0)
+      .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score);
+    return ranked[0] || null;
+  });
+  if (selected.some((item) => !item) || String(selected[0].product._id) === String(selected[1].product._id)) return [];
+  return selected.map(({ product }) => ({
+    id: String(product._id),
+    name: product.name,
+    brand: product.brand || "",
+    category: product.category || "",
+    priceINR: Number(product.price),
+    inStock: Number(product.stock) > 0,
+    stock: Number(product.stock),
+  }));
+}
+
+module.exports = { parseBudget, buildProductSuggestions, buildProductComparison };
