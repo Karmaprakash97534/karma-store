@@ -594,6 +594,9 @@ function StoreApp() {
                       <span className="availability-dot" />
                       {Number(product.stock) > 0 ? "In stock and ready to order" : "Currently unavailable"}
                     </p>
+                    <p className="product-delivery">
+                      Delivery: Free on orders above ₹1,999
+                    </p>
 
                     <label
                       className="size-label"
@@ -633,7 +636,7 @@ function StoreApp() {
                       >
                         {Number(product.stock) <= 0
                           ? "Out of Stock"
-                          : "Add +"}
+                          : "Add to Cart"}
                       </button>
                     </div>
                   </article>
