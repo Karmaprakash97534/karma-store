@@ -25,6 +25,22 @@ function getProductFallbackImage(category = "") {
   return "/images/fashion-product.svg";
 }
 
+// Ignore known placeholder-image hosts: they can return a generic image successfully
+// and therefore never trigger <img onError>. Prefer KARVIO's local category artwork.
+function getProductImage(product = {}) {
+  const candidate = String(product.image || product.imageUrl || "").trim();
+  if (!candidate) return getProductFallbackImage(product.category);
+  try {
+    const hostname = new URL(candidate, window.location.origin).hostname.toLowerCase();
+    if (hostname === "placehold.co" || hostname.endsWith(".placehold.co")) {
+      return getProductFallbackImage(product.category);
+    }
+  } catch {
+    return getProductFallbackImage(product.category);
+  }
+  return candidate;
+}
+
 const marketplaceCategories = [
   { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"] },
   { name: "Electronics", icon: "🎧", detail: "Mobiles, audio & gadgets", matches: ["electronics", "mobiles", "audio", "computers", "accessories"] },
@@ -234,7 +250,7 @@ function StoreApp() {
           productId: product._id,
           name: product.name,
           price: Number(product.price),
-          image: product.image || "",
+          image: getProductImage(product),
           size,
           stock,
           quantity: 1,
@@ -555,7 +571,7 @@ function StoreApp() {
                         {wishlist.includes(String(product._id || product.slug)) ? "♥" : "♡"}
                       </button>
                       <img
-                        src={product.image || product.imageUrl || getProductFallbackImage(product.category)}
+                        src={getProductImage(product)}
                         alt={product.name}
                         loading="lazy"
                         decoding="async"
@@ -682,11 +698,14 @@ function StoreApp() {
                       key={item.key}
                     >
                       <img
-                        src={
-                          item.image ||
-                          "https://placehold.co/100x120?text=Product"
-                        }
+                        src={item.image || "/images/fashion-product.svg"}
                         alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                        onError={(event) => {
+                          event.currentTarget.onerror = null;
+                          event.currentTarget.src = "/images/fashion-product.svg";
+                        }}
                       />
 
                       <div className="cart-item-info">
