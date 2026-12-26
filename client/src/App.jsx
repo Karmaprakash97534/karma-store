@@ -37,6 +37,24 @@ const marketplaceCategories = [
   { name: "Grocery", icon: "🛒", detail: "Daily essentials", matches: ["grocery", "groceries", "daily essentials"] },
 ];
 
+function getProductRating(product) {
+  const rawRating = product.averageRating ?? product.rating?.average ?? product.rating;
+  const rating = Number(typeof rawRating === "object" ? rawRating?.value : rawRating);
+  const count = Number(product.numReviews ?? product.reviewCount ?? product.rating?.count ?? 0);
+  return Number.isFinite(rating) && rating > 0 && count > 0 ? { value: Math.min(5, rating), count } : null;
+}
+
+function ProductRating({ product }) {
+  const rating = getProductRating(product);
+  if (!rating) return <p className="product-rating-empty">☆ No ratings yet</p>;
+  const rounded = Math.round(rating.value);
+  return <div className="product-rating" aria-label={"Rated " + rating.value.toFixed(1) + " out of 5 from " + rating.count + " reviews"}>
+    <span className="product-rating-stars" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => index < rounded ? "★" : "☆").join("")}</span>
+    <strong>{rating.value.toFixed(1)}</strong>
+    <span>({rating.count.toLocaleString("en-IN")} reviews)</span>
+  </div>;
+}
+
 function StoreApp() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -571,6 +589,7 @@ function StoreApp() {
                     <p className="product-category">
                       {product.category}
                     </p>
+                    <ProductRating product={product} />
 
                     <h3><a className="product-title-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>{product.name}</a></h3>
                     <a className="product-details-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>View product details →</a>
