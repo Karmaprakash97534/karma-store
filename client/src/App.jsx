@@ -491,6 +491,28 @@ function StoreApp() {
           </div>
         </section>
 
+        <section className="budget-picks" aria-label="Budget friendly products">
+          <div className="budget-picks-heading">
+            <div><p className="eyebrow">SMART FINDS FOR EVERY BUDGET</p><h2>Shop products under ₹299</h2><p>Everyday picks from the products currently available in KARVIO.</p></div>
+            <button type="button" onClick={() => { setSelectedCategory("All"); setMaxPrice(299); setSearchTerm(""); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>View all →</button>
+          </div>
+          {products.filter((product) => Number(product.stock) > 0 && Number(product.price) > 0 && Number(product.price) <= 299).length > 0 ? (
+            <div className="budget-picks-grid">
+              {products.filter((product) => Number(product.stock) > 0 && Number(product.price) > 0 && Number(product.price) <= 299).sort((a,b) => Number(a.price)-Number(b.price)).slice(0,4).map((product) => (
+                <a className="budget-pick-card" key={product._id || product.slug} href={`/product/${encodeURIComponent(product.slug || product._id)}`}>
+                  <img src={product.image || product.imageUrl || getProductFallbackImage(product.category)} alt={product.name} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(product.category); }}/>
+                  <span className="budget-pick-category">{product.category || "KARVIO find"}</span>
+                  <strong>{product.name}</strong>
+                  <span className="budget-pick-price">₹{Number(product.price).toLocaleString("en-IN")}</span>
+                  <span className="budget-pick-cta">View product →</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="budget-picks-empty">Under ₹299 products are not available right now. Explore the full catalogue for more choices.</p>
+          )}
+        </section>
+
         <section className="products-section" id="products">
           <div className="section-heading">
             <div>
