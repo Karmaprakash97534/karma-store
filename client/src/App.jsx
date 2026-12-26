@@ -641,7 +641,7 @@ function StoreApp() {
         <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
 
-      <ShoppingAssistant apiBaseUrl={API_BASE_URL} />
+      <ShoppingAssistant apiBaseUrl={API_BASE_URL} onFindProduct={(name) => { setSearchTerm(name); setSelectedCategory("All"); setSelectedBrand("All"); setShowWishlistOnly(false); setTimeout(() => document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }} />
 
       {/* Shopping cart modal */}
       {cartOpen && (
