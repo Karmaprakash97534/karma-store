@@ -46,6 +46,7 @@ function ProductDetail() {
   const [selectedSize, setSelectedSize] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState("");
+  const [activeImage, setActiveImage] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +60,8 @@ function ProductDetail() {
         if (!found) throw new Error("This product is not available or may have been removed.");
         if (!cancelled) {
           setProduct(found);
+          const gallery = Array.isArray(found.images) ? found.images.filter((url) => typeof url === "string" && url.trim()) : [];
+          setActiveImage(gallery[0] || found.image || found.imageUrl || fallbackImage(found.category));
           setSelectedSize(Array.isArray(found.sizes) && found.sizes.length ? found.sizes[0] : "One Size");
           setRelated(list.filter((item) => item._id !== found._id && item.category === found.category).slice(0, 4));
         }
@@ -105,7 +108,14 @@ function ProductDetail() {
   }
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
-  const image = product?.image || product?.imageUrl || fallbackImage(product?.category);
+  const galleryImages = product
+    ? [...new Set([
+        ...(Array.isArray(product.images) ? product.images.filter((url) => typeof url === "string" && url.trim()) : []),
+        product.image,
+        product.imageUrl,
+      ].filter((url) => typeof url === "string" && url.trim()))]
+    : [];
+  const image = activeImage || galleryImages[0] || fallbackImage(product?.category);
 
   return (
     <div className="product-detail-page">
@@ -127,6 +137,19 @@ function ProductDetail() {
                   <img src={image} alt={product.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
                   {Number(product.stock) <= 0 && <span className="product-detail-out">Out of stock</span>}
                 </div>
+                {galleryImages.length > 1 && (
+                  <div className="product-detail-thumbnails" aria-label="Product image gallery">
+                    {galleryImages.map((url, index) => (
+                      <button type="button" key={url}
+                        className={image === url ? "product-detail-thumbnail active" : "product-detail-thumbnail"}
+                        onClick={() => setActiveImage(url)}
+                        aria-label={`View product image ${index + 1}`}
+                        aria-pressed={image === url}>
+                        <img src={url} alt="" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <section className="product-detail-info">
                 <p className="product-detail-category">{product.category || "KARVIO COLLECTION"}</p>
