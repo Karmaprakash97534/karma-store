@@ -84,8 +84,7 @@ export default function AdminProducts() {
 
   async function saveProduct(event) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\r?
-/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
         method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -119,10 +118,8 @@ export default function AdminProducts() {
     setPassword(""); setAdminToken(""); setProducts([]); resetForm(); setMessage(""); setError("");
   }
 
-  const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?
-/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);
-  const galleryOverflow = Math.max(0, form.images.split(/\r?
-/).map((url) => url.trim()).filter(Boolean).length - 7);
+  const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?\n/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);
+  const galleryOverflow = Math.max(0, form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).length - 7);
 
   return (
     <main className="catalog-admin">
