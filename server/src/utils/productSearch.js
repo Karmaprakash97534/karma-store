@@ -1,7 +1,7 @@
 "use strict";
 
 function normalize(value) {
-  return String(value || "").normalize("NFKD").replace(/\\p{M}/gu, "").trim().toLocaleLowerCase("en-IN");
+  return String(value || "").normalize("NFKD").replace(/\p{M}/gu, "").trim().toLocaleLowerCase("en-IN");
 }
 
 class TrieNode {
