@@ -5,6 +5,12 @@ const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http:/
 const API = `${API_BASE}/api/v1/products`;
 const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", images: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+const isPlaceholderImage = (url) => {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "placehold.co" || host === "via.placeholder.com" || host === "placeholder.com" || host === "dummyimage.com";
+  } catch { return false; }
+};
 
 export default function AdminProducts() {
   const [password, setPassword] = useState("");
@@ -119,6 +125,7 @@ export default function AdminProducts() {
 
   const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?\n/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);
   const galleryOverflow = Math.max(0, form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).length - 7);
+  const galleryPlaceholderCount = galleryPreview.filter(isPlaceholderImage).length;
 
   return (
     <main className="catalog-admin">
@@ -155,7 +162,8 @@ export default function AdminProducts() {
               <section className="catalog-gallery-preview" aria-label="Product image gallery preview">
                 <div className="catalog-gallery-preview-heading"><strong>Gallery preview</strong><span>{galleryPreview.length}/8 images</span></div>
                 {galleryOverflow > 0 && <p className="catalog-gallery-warning">Remove {galleryOverflow} extra URL(s). Maximum is 8 images including the main photo.</p>}
-                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url}><img src={url} alt={(form.name || "Product") + " gallery image " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; event.currentTarget.parentElement.classList.add("image-load-failed"); }} /><figcaption>{index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}
+                {galleryPlaceholderCount > 0 && <p className="catalog-gallery-warning">{galleryPlaceholderCount} placeholder image(s) detected. Replace these with real, authorized product photos before publishing.</p>}
+                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url} className={isPlaceholderImage(url) ? "image-placeholder" : ""}><img src={url} alt={(form.name || "Product") + " gallery image " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; event.currentTarget.parentElement.classList.add("image-load-failed"); }} /><figcaption>{isPlaceholderImage(url) ? "PLACEHOLDER" : index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}
               </section>
               <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
             </form>
