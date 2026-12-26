@@ -155,7 +155,7 @@ export default function AdminProducts() {
               <section className="catalog-gallery-preview" aria-label="Product image gallery preview">
                 <div className="catalog-gallery-preview-heading"><strong>Gallery preview</strong><span>{galleryPreview.length}/8 images</span></div>
                 {galleryOverflow > 0 && <p className="catalog-gallery-warning">Remove {galleryOverflow} extra URL(s). Maximum is 8 images including the main photo.</p>}
-                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url}><img src={url} alt={"Product gallery preview " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} /><figcaption>{index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}
+                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url}><img src={url} alt={(form.name || "Product") + " gallery image " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; event.currentTarget.parentElement.classList.add("image-load-failed"); }} /><figcaption>{index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}
               </section>
               <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
             </form>
