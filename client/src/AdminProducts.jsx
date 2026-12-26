@@ -3,7 +3,7 @@ import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = `${API_BASE}/api/v1/products`;
-const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL", active: true };
+const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", images: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
 export default function AdminProducts() {
@@ -73,6 +73,7 @@ export default function AdminProducts() {
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
+      images: (product.images || []).join("\\n"),
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -82,7 +83,7 @@ export default function AdminProducts() {
 
   async function saveProduct(event) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\\r?\\n/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
         method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -143,7 +144,7 @@ export default function AdminProducts() {
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
-                <label className="catalog-wide">Product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://… (primary listing photo)" /></label>\n                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 8)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)\\nhttps://… (back view)\\nhttps://… (detail view)"} /></label>
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>
@@ -158,7 +159,7 @@ export default function AdminProducts() {
             {products.length === 0 ? <p className="catalog-empty">No products found. Add your first product above.</p> : products.map((product) => (
               <article className={`catalog-product ${product.active ? "" : "is-archived"}`} key={product._id}>
                 <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
-                <div className="catalog-product-info"><strong>{product.name}</strong><span>{[product.brand, product.category].filter(Boolean).join(" · ")} · {money(product.price)} · Stock: {product.stock}</span><small>{product.active ? "Visible in store" : "Hidden from store"}</small></div>
+                <div className="catalog-product-info"><strong>{product.name}</strong><span>{[product.brand, product.category].filter(Boolean).join(" · ")} · {money(product.price)} · Stock: {product.stock} · {(product.images || []).length + (product.image ? 1 : 0)} image(s)</span><small>{product.active ? "Visible in store" : "Hidden from store"}</small></div>
                 <div className="catalog-product-actions"><button onClick={() => editProduct(product)}>Edit</button>{product.active ? <button className="catalog-hide" onClick={() => archiveProduct(product)}>Hide</button> : <button className="catalog-restore" onClick={() => restoreProduct(product)}>Restore</button>}</div>
               </article>
             ))}
