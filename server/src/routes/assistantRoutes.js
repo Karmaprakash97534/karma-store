@@ -59,11 +59,14 @@ router.post("/chat", async (req, res) => {
 
   try {
     const products = await Product.find({ active: true })
-      .select("name brand category description price stock sizes")
+      .select("name slug brand category description price image stock sizes")
       .limit(80)
       .lean();
 
     const catalogue = products.map((product) => ({
+      id: String(product._id),
+      slug: product.slug,
+      image: product.image || "",
       name: product.name,
       brand: product.brand || "",
       category: product.category,
@@ -73,6 +76,24 @@ router.post("/chat", async (req, res) => {
       stock: Number(product.stock),
       options: Array.isArray(product.sizes) ? product.sizes : [],
     }));
+
+    const latestQuestion = messages[messages.length - 1].content;
+    const normalizedQuestion = latestQuestion.toLocaleLowerCase("en-IN");
+    const budgetMatch = normalizedQuestion.match(/(?:₹|rs\\.?|inr)\\s*([\\d,]+)|(?:under|below|within|budget(?: of)?)\\s*(?:₹|rs\\.?|inr)?\\s*([\\d,]+)/i);
+    const budget = budgetMatch ? Number((budgetMatch[1] || budgetMatch[2]).replace(/,/g, "")) : null;
+    const stopWords = new Set(["the", "and", "for", "with", "under", "below", "within", "show", "suggest", "find", "want", "need", "please", "what", "best", "good", "product", "products", "kya", "hai", "ke", "ka", "ki", "mein", "mujhe", "dikhao", "batao", "karo", "chahiye", "rupees", "rs", "inr"]);
+    const terms = normalizedQuestion.replace(/[^\\p{L}\\p{N}\\s]/gu, " ").split(/\\s+/).filter((term) => term.length > 1 && !stopWords.has(term));
+    const suggestions = products
+      .filter((product) => Number(product.stock) > 0 && (budget === null || Number(product.price) <= budget))
+      .map((product) => {
+        const searchable = [product.name, product.brand, product.category, product.description].join(" ").toLocaleLowerCase("en-IN");
+        const score = terms.reduce((total, term) => total + (searchable.includes(term) ? (String(product.name).toLocaleLowerCase("en-IN").includes(term) ? 4 : 1) : 0), 0);
+        return { product, score };
+      })
+      .filter((item) => terms.length === 0 || item.score > 0)
+      .sort((a, b) => b.score - a.score || Number(a.product.price) - Number(b.product.price))
+      .slice(0, 4)
+      .map(({ product }) => ({ id: String(product._id), slug: product.slug, name: product.name, brand: product.brand || "", category: product.category, price: Number(product.price), image: product.image || "", stock: Number(product.stock) }));
 
     const system = [
       "You are KARVIO's shopping assistant. Help customers discover and compare items in the supplied live catalogue.",
@@ -110,7 +131,7 @@ router.post("/chat", async (req, res) => {
     if (typeof answer !== "string" || !answer.trim()) {
       throw new Error("AI Gateway returned an empty answer.");
     }
-    res.json({ success: true, answer: answer.trim() });
+    res.json({ success: true, answer: answer.trim(), suggestions });
   } catch (error) {
     console.error("KARVIO AI assistant error:", error.message);
     res.status(502).json({
