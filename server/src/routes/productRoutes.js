@@ -48,7 +48,8 @@ function validateProduct(body) {
     }
   }
   const productImages = [...new Set([image, ...images].filter(Boolean))];
-  if (productImages.length > 8) return { error: "A product can have at most 8 images including the main image." };\n  const primaryImage = productImages[0] || "";
+  if (productImages.length > 8) return { error: "A product can have at most 8 images including the main image." };
+  const primaryImage = productImages[0] || "";
   const sizes = Array.isArray(body.sizes)
     ? body.sizes.map((size) => String(size).trim()).filter(Boolean)
     : String(body.sizes || "").split(",").map((size) => size.trim()).filter(Boolean);
