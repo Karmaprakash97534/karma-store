@@ -65,7 +65,7 @@ async function updateProductImages() {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
     const operations = Object.entries(imageBySlug).map(([slug, image]) => ({
-      updateOne: { filter: { slug, image: /^https?:\\/\\/placehold\\.co\\//i }, update: { $set: { image } } }
+      updateOne: { filter: { slug, image: { $regex: "^https?://placehold\\.co/", $options: "i" } }, update: { $set: { image } } }
     }));
     const result = await Product.bulkWrite(operations, { ordered: false });
     console.log(`Placeholder product photos replaced: ${result.modifiedCount}; matching placeholder records: ${result.matchedCount}; mappings: ${Object.keys(imageBySlug).length}. Existing non-placeholder product photos were preserved. Prices, stock, orders, and customer records were not changed.`);
