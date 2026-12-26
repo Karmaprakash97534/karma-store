@@ -281,3 +281,45 @@ footer p,footer small { color:#d1dbea; }
 .brand-chip:hover,.brand-chip.active{border-color:#2874f0;background:#eef5ff;color:#1558c0}
 @media(max-width:760px){.promo-showcase{padding:0 14px}.promo-grid{grid-template-columns:1fr 1fr}.promo-card{min-height:170px;padding:16px}.promo-fashion{grid-column:1/-1;min-height:190px}.brand-discovery{padding:16px}.brand-heading{align-items:flex-start;flex-direction:column}.brand-heading h2{font-size:22px}}
 @media(max-width:420px){.promo-grid{grid-template-columns:1fr}.promo-fashion{grid-column:auto}.promo-card{min-height:155px}}
+
+
+/* KARVIO premium brand experience */
+.brand-discovery {
+  margin: 34px 0 54px;
+  padding: clamp(22px, 3vw, 38px);
+  border: 1px solid #e8dfce;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 92% 8%, rgba(196, 160, 94, .13), transparent 28%),
+    linear-gradient(135deg, #fffdf8 0%, #f7f2e8 100%);
+  box-shadow: 0 18px 45px rgba(43, 34, 20, .06);
+}
+.brand-heading { display:flex; align-items:end; justify-content:space-between; gap:18px; margin-bottom:22px; }
+.brand-heading .eyebrow { color:#987747; letter-spacing:2.1px; }
+.brand-heading h2 { margin:0; color:#201b14; font-family:var(--serif); font-size:clamp(25px,3vw,36px); letter-spacing:-1.1px; }
+.brand-heading > span { color:#887d6b; font-size:12px; }
+.brand-chip-list { display:flex; flex-wrap:wrap; gap:11px; }
+.brand-chip {
+  position:relative; min-height:43px; padding:0 19px; border:1px solid #d8cbb4;
+  border-radius:999px; background:rgba(255,255,255,.72); color:#51432f;
+  font-size:11px; font-weight:800; letter-spacing:1.05px; text-transform:uppercase;
+  box-shadow:0 3px 10px rgba(46,35,18,.035); cursor:pointer;
+  transition:transform .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.brand-chip::before { content:"✦"; margin-right:8px; color:#b38b4d; font-size:10px; }
+.brand-chip:hover { transform:translateY(-2px); border-color:#b18b50; box-shadow:0 8px 18px rgba(79,57,24,.10); }
+.brand-chip.active { border-color:#9a7745; background:#211d17; color:#fff9ed; box-shadow:0 7px 18px rgba(33,29,23,.16); }
+.brand-chip.active::before { color:#e8c987; }
+.product-brand {
+  display:inline-flex; align-items:center; gap:7px; width:fit-content; max-width:100%;
+  margin:15px 0 7px; color:#927344; font-size:10px; font-weight:850;
+  letter-spacing:1.35px; line-height:1.4; text-transform:uppercase;
+}
+.product-brand::before { content:"✦"; color:#b38b4d; font-size:10px; }
+.product-category { margin-top:0; }
+@media (max-width:620px) {
+  .brand-discovery { margin:26px 0 38px; padding:20px 16px; border-radius:17px; }
+  .brand-heading { align-items:flex-start; flex-direction:column; gap:8px; }
+  .brand-chip-list { gap:8px; }
+  .brand-chip { min-height:39px; padding:0 14px; font-size:10px; }
+}
