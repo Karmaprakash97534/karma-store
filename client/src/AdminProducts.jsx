@@ -83,7 +83,7 @@ export default function AdminProducts() {
 
   async function saveProduct(event) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\\r?\\n/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
         method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -144,7 +144,8 @@ export default function AdminProducts() {
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
-                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://… (primary listing photo)" /></label>\n                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 8)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)\\nhttps://… (back view)\\nhttps://… (detail view)"} /></label>
+                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://… (primary listing photo)" /></label>
+                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 8)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)\\nhttps://… (back view)\\nhttps://… (detail view)"} /></label>
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>
