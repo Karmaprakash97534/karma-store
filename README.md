@@ -122,6 +122,18 @@ npm run seed
 
 The seed script upserts demo products by slug. Review demo product details, stock, pricing, and image rights before using them commercially.
 
+### Replace placeholder photos in the current catalogue
+
+The image migration is separate from product seeding. It matches products by slug and updates **only** records whose current image URL is a `placehold.co` placeholder; customer-uploaded or otherwise non-placeholder images are preserved. It does not change prices, stock, orders, or customer records.
+
+After configuring the existing `server/.env` with your MongoDB connection, run from the repository root:
+
+```bash
+npm run update:product-images --workspace server
+```
+
+Check the terminal summary before considering the migration complete. The storefront will show the new photos only after the API returns the updated product records.
+
 ### 4. Build and quality checks
 
 ```bash
