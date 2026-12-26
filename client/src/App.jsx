@@ -474,6 +474,23 @@ function StoreApp() {
           </div>
         </section>
 
+        <section className="home-kitchen-discovery" aria-label="Home and kitchen collections">
+          <div className="home-kitchen-heading">
+            <div><p className="eyebrow">MAKE YOUR SPACE YOURS</p><h2>Home & Kitchen</h2><p>Explore useful finds for every corner of your home.</p></div>
+            <button type="button" onClick={() => { setSelectedCategory("Home & Kitchen"); setSearchTerm(""); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>Shop Home & Kitchen →</button>
+          </div>
+          <div className="home-kitchen-tiles">
+            {[
+              { title: "Kitchen & Dining", subtitle: "Cookware, bottles & tableware", icon: "🍳", term: "kitchen" },
+              { title: "Home Decor", subtitle: "Make every room feel special", icon: "🪴", term: "decor" },
+              { title: "Storage & Organisation", subtitle: "Smart everyday organisation", icon: "🧺", term: "storage" },
+              { title: "Furniture & Lighting", subtitle: "Comfort and finishing touches", icon: "💡", term: "furniture" },
+            ].map((tile) => <button type="button" className="home-kitchen-tile" key={tile.title} onClick={() => { setSelectedCategory("Home & Kitchen"); setSearchTerm(tile.term); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>
+              <span className="home-kitchen-icon" aria-hidden="true">{tile.icon}</span><strong>{tile.title}</strong><small>{tile.subtitle}</small><span className="home-kitchen-link">Explore →</span>
+            </button>)}
+          </div>
+        </section>
+
         <section className="products-section" id="products">
           <div className="section-heading">
             <div>
