@@ -73,7 +73,8 @@ export default function AdminProducts() {
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
-      images: (product.images || []).join("\n"),
+      images: (product.images || []).join("
+"),
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -83,7 +84,8 @@ export default function AdminProducts() {
 
   async function saveProduct(event) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), images: form.images.split(/\r?
+/).map((url) => url.trim()).filter(Boolean), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
         method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -117,7 +119,12 @@ export default function AdminProducts() {
     setPassword(""); setAdminToken(""); setProducts([]); resetForm(); setMessage(""); setError("");
   }
 
-  const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?\n/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);\n  const galleryOverflow = Math.max(0, form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).length - 7);\n\n  return (
+  const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?
+/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);
+  const galleryOverflow = Math.max(0, form.images.split(/\r?
+/).map((url) => url.trim()).filter(Boolean).length - 7);
+
+  return (
     <main className="catalog-admin">
       <header className="catalog-admin-header">
         <div><a href="/" className="catalog-brand">KARVIO<span>.</span></a><p>STORE MANAGEMENT</p><h1>Product catalogue</h1><small>Add products, update pricing and manage stock.</small></div>
@@ -145,11 +152,18 @@ export default function AdminProducts() {
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
                 <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://… (primary listing photo)" /></label>
-                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 7)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)\nhttps://… (back view)\nhttps://… (detail view)"} /></label>
+                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 7)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)
+https://… (back view)
+https://… (detail view)"} /></label>
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>
-              <section className="catalog-gallery-preview" aria-label="Product image gallery preview">\n                <div className="catalog-gallery-preview-heading"><strong>Gallery preview</strong><span>{galleryPreview.length}/8 images</span></div>\n                {galleryOverflow > 0 && <p className="catalog-gallery-warning">Remove {galleryOverflow} extra URL(s). Maximum is 8 images including the main photo.</p>}\n                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url}><img src={url} alt={"Product gallery preview " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} /><figcaption>{index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}\n              </section>\n              <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
+              <section className="catalog-gallery-preview" aria-label="Product image gallery preview">
+                <div className="catalog-gallery-preview-heading"><strong>Gallery preview</strong><span>{galleryPreview.length}/8 images</span></div>
+                {galleryOverflow > 0 && <p className="catalog-gallery-warning">Remove {galleryOverflow} extra URL(s). Maximum is 8 images including the main photo.</p>}
+                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url}><img src={url} alt={"Product gallery preview " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} /><figcaption>{index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}
+              </section>
+              <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
             </form>
           </section>
 
