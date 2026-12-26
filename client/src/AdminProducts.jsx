@@ -117,7 +117,7 @@ export default function AdminProducts() {
     setPassword(""); setAdminToken(""); setProducts([]); resetForm(); setMessage(""); setError("");
   }
 
-  return (
+  const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?\n/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);\n  const galleryOverflow = Math.max(0, form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).length - 7);\n\n  return (
     <main className="catalog-admin">
       <header className="catalog-admin-header">
         <div><a href="/" className="catalog-brand">KARVIO<span>.</span></a><p>STORE MANAGEMENT</p><h1>Product catalogue</h1><small>Add products, update pricing and manage stock.</small></div>
@@ -149,7 +149,7 @@ export default function AdminProducts() {
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>
-              <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
+              <section className="catalog-gallery-preview" aria-label="Product image gallery preview">\n                <div className="catalog-gallery-preview-heading"><strong>Gallery preview</strong><span>{galleryPreview.length}/8 images</span></div>\n                {galleryOverflow > 0 && <p className="catalog-gallery-warning">Remove {galleryOverflow} extra URL(s). Maximum is 8 images including the main photo.</p>}\n                {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url}><img src={url} alt={"Product gallery preview " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} /><figcaption>{index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}\n              </section>\n              <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
             </form>
           </section>
 
