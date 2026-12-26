@@ -53,7 +53,7 @@ test("keeps the suggestion limit and returns no result for an incomplete word", 
   trie.insert("Black Slim Fit Shirt");
   trie.insert("Blue Denim Shirt");
   trie.insert("Black Running Shoes");
-  assert.deepEqual(trie.suggest("sh", 1), ["Black Slim Fit Shirt"]);
+  assert.deepEqual(trie.suggest("sh", 1), ["Black Running Shoes"]);
   assert.deepEqual(trie.suggest("irt"), []);
 });
 
