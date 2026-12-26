@@ -36,12 +36,37 @@ const imageBySlug = {
 };
 
 async function updateProductImages() {
+  const entries = Object.entries(imageBySlug);
+  const duplicateImages = entries
+    .map(([slug, image]) => ({ slug, image }))
+    .reduce((groups, item) => {
+      (groups[item.image] ||= []).push(item.slug);
+      return groups;
+    }, {});
+  const repeated = Object.entries(duplicateImages).filter(([, slugs]) => slugs.length > 1);
+
+  if (repeated.length) {
+    console.error("Image migration stopped: duplicate image URLs must be reviewed first.");
+    for (const [image, slugs] of repeated) {
+      console.error(`- ${slugs.join(", ")} share ${image}`);
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  const operations = entries.map(([slug, image]) => ({
+    updateOne: { filter: { slug }, update: { $set: { image } } }
+  }));
+
+  if (!process.argv.includes("--apply")) {
+    console.log(`DRY RUN: ${operations.length} product image updates are configured. No database was changed.`);
+    console.log("Review every image URL, then pass --apply only when explicitly authorized.");
+    return;
+  }
+
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI missing. Configure server/.env first.");
   try {
     await mongoose.connect(process.env.MONGODB_URI);
-    const operations = Object.entries(imageBySlug).map(([slug, image]) => ({
-      updateOne: { filter: { slug }, update: { $set: { image } } }
-    }));
     const result = await Product.bulkWrite(operations, { ordered: false });
     console.log(`Product photos updated: ${result.modifiedCount}; matched: ${result.matchedCount}; configured: ${operations.length}. No prices, stock, orders, reviews, or customer records changed.`);
   } catch (error) {
