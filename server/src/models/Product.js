@@ -10,7 +10,7 @@ const productSchema = new mongoose.Schema(
     price: { type: Number, required: true, min: 0 },
     image: { type: String, default: "" },
     // Additional product-specific gallery images; first image remains the listing hero.
-    images: { type: [String], default: [], validate: [(items) => items.length <= 8, "A product can have at most 8 gallery images."] },
+    images: { type: [String], default: [], validate: [(items) => items.length <= 7, "A product can have at most 8 gallery images."] },
     sizes: { type: [String], default: ["S", "M", "L", "XL"] },
     stock: { type: Number, default: 0, min: 0 },
     active: { type: Boolean, default: true },
