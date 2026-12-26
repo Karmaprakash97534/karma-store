@@ -9,6 +9,11 @@ const MAX_REQUESTS = 8;
 function allowRequest(key) {
   const now = Date.now();
   const entry = requestWindows.get(key);
+  if (requestWindows.size > 10_000) {
+    for (const [storedKey, value] of requestWindows) {
+      if (now - value.startedAt >= WINDOW_MS) requestWindows.delete(storedKey);
+    }
+  }
   if (!entry || now - entry.startedAt >= WINDOW_MS) {
     requestWindows.set(key, { startedAt: now, count: 1 });
     return true;
@@ -64,9 +69,6 @@ router.post("/chat", async (req, res) => {
       .lean();
 
     const catalogue = products.map((product) => ({
-      id: String(product._id),
-      slug: product.slug,
-      image: product.image || "",
       name: product.name,
       brand: product.brand || "",
       category: product.category,
@@ -81,8 +83,8 @@ router.post("/chat", async (req, res) => {
     const normalizedQuestion = latestQuestion.toLocaleLowerCase("en-IN");
     const budgetMatch = normalizedQuestion.match(/(?:₹|rs\.?|inr)\s*([\d,]+)|(?:under|below|within|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*([\d,]+)/i);
     const budget = budgetMatch ? Number((budgetMatch[1] || budgetMatch[2]).replace(/,/g, "")) : null;
-    const stopWords = new Set(["the", "and", "for", "with", "under", "below", "within", "show", "suggest", "find", "want", "need", "please", "what", "best", "good", "product", "products", "kya", "hai", "ke", "ka", "ki", "mein", "mujhe", "dikhao", "batao", "karo", "chahiye", "rupees", "rs", "inr"]);
-    const terms = normalizedQuestion.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((term) => term.length > 1 && !stopWords.has(term));
+    const stopWords = new Set(["the", "and", "for", "with", "under", "below", "within", "show", "suggest", "find", "want", "need", "please", "what", "best", "good", "product", "products", "kya", "hai", "ke", "ka", "ki", "mein", "mujhe", "dikhao", "batao", "karo", "chahiye", "rupees", "rs", "inr", "andar", "options", "option", "under", "below"]);
+    const terms = normalizedQuestion.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((term) => term.length > 1 && !/^\\d+$/.test(term) && !stopWords.has(term));
     const suggestions = products
       .filter((product) => Number(product.stock) > 0 && (budget === null || Number(product.price) <= budget))
       .map((product) => {
