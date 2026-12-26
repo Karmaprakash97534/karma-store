@@ -377,3 +377,77 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .product-brand { margin-top:9px; font-size:8px; }
   .product-card:hover { transform:none; }
 }
+
+
+/* KARVIO: refined product photography motion */
+@keyframes karvio-card-enter {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes karvio-image-reveal {
+  from { opacity: .72; transform: scale(1.035); }
+  to { opacity: 1; transform: scale(1); }
+}
+.product-card {
+  transition: transform .28s cubic-bezier(.2,.7,.2,1);
+  animation: karvio-card-enter .55s cubic-bezier(.2,.7,.2,1) both;
+}
+.product-card:nth-child(4n + 1) { animation-delay: 40ms; }
+.product-card:nth-child(4n + 2) { animation-delay: 100ms; }
+.product-card:nth-child(4n + 3) { animation-delay: 160ms; }
+.product-card:nth-child(4n) { animation-delay: 220ms; }
+.product-image {
+  isolation: isolate;
+  transform: translateZ(0);
+}
+.product-image img {
+  animation: karvio-image-reveal .7s ease-out both;
+  will-change: transform;
+}
+.product-image::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(115deg, transparent 25%, rgba(255,255,255,.2) 48%, transparent 70%);
+  transform: translateX(-120%);
+  transition: opacity .25s ease;
+}
+.product-card:hover .product-image::before {
+  opacity: 1;
+  animation: karvio-image-sheen .85s ease-out;
+}
+@keyframes karvio-image-sheen {
+  to { transform: translateX(120%); }
+}
+.product-card:hover {
+  transform: translateY(-4px);
+}
+.product-image img {
+  transition: transform .65s cubic-bezier(.2,.7,.2,1), filter .35s ease;
+}
+.product-card:hover .product-image img {
+  transform: scale(1.075);
+  filter: saturate(1.06);
+}
+.product-detail-main-image img {
+  transition: transform .55s cubic-bezier(.2,.7,.2,1), opacity .25s ease;
+}
+.product-detail-main-image:hover img {
+  transform: scale(1.025);
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-card, .product-image img {
+    animation: none !important;
+  }
+  .product-card, .product-image img, .product-detail-main-image img {
+    transition: none !important;
+  }
+  .product-card:hover, .product-card:hover .product-image img,
+  .product-detail-main-image:hover img {
+    transform: none !important;
+  }
+  .product-card:hover .product-image::before { animation: none !important; }
+}
