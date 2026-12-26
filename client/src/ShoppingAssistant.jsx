@@ -14,13 +14,14 @@ const QUICK_PROMPTS = [
   "Do products compare karo",
 ];
 
-export default function ShoppingAssistant({ apiBaseUrl }) {
+export default function ShoppingAssistant({ apiBaseUrl, onFindProduct }) {
   const [open, setOpen] = useState(false);
   const [configured, setConfigured] = useState(null);
   const [messages, setMessages] = useState(STARTER_MESSAGES);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [suggestions, setSuggestions] = useState([]);
   const endRef = useRef(null);
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export default function ShoppingAssistant({ apiBaseUrl }) {
         throw new Error(data.message || "Assistant response unavailable.");
       }
       setMessages((current) => [...current, { role: "assistant", content: data.answer }]);
+      setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
     } catch (requestError) {
       setError(requestError.message || "Connection error. Please try again.");
     } finally {
@@ -94,6 +96,24 @@ export default function ShoppingAssistant({ apiBaseUrl }) {
                   <p className={`karvio-ai-message ${message.role}`} key={`${message.role}-${index}`}>{message.content}</p>
                 ))}
                 {loading && <p className="karvio-ai-message assistant">Catalogue check kar raha hoon…</p>}
+                {suggestions.length > 0 && (
+                  <div className="karvio-ai-suggestions" aria-label="Matching products from KARVIO catalogue">
+                    <strong>Matching products</strong>
+                    {suggestions.map((product) => (
+                      <article className="karvio-ai-product" key={product.id}>
+                        <div className="karvio-ai-product-image">
+                          {product.image ? <img src={product.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : <span aria-hidden="true">🛍️</span>}
+                        </div>
+                        <div className="karvio-ai-product-info">
+                          <strong>{product.name}</strong>
+                          <small>{product.brand || product.category}</small>
+                          <b>₹{Number(product.price).toLocaleString("en-IN")}</b>
+                          <button type="button" onClick={() => { onFindProduct?.(product.name); setOpen(false); }}>View in store</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
                 <div ref={endRef} />
               </div>
               {messages.length === 1 && (
