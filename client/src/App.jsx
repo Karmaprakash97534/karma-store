@@ -64,6 +64,9 @@ function StoreApp() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
+  const [maxPrice, setMaxPrice] = useState(50000);
+  const [minRating, setMinRating] = useState(0);
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -201,10 +204,14 @@ function StoreApp() {
       const matchesSearch = !query || [product.name, product.brand, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
       const matchesBrand = selectedBrand === "All" || String(product.brand || "").trim() === selectedBrand;
+      const matchesPrice = Number(product.price || 0) <= maxPrice;
+      const ratingData = getProductRating(product);
+      const matchesRating = minRating === 0 || (ratingData && ratingData.value >= minRating);
+      const matchesStock = !inStockOnly || Number(product.stock) > 0;
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
-      return matchesSearch && matchesCategory && matchesBrand && matchesWishlist;
+      return matchesSearch && matchesCategory && matchesBrand && matchesWishlist && matchesPrice && matchesRating && matchesStock;
     })
     .sort((a, b) => {
       if (sortBy === "price-low") return Number(a.price) - Number(b.price);
@@ -495,62 +502,28 @@ function StoreApp() {
             <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length} of {products.length} products</span>
           </div>
 
-          <div className="shop-tools" role="search" aria-label="Find products">
-            <label className="search-field">
-              <span className="sr-only">Search products</span>
-              <input
-                type="search"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Search products, styles..."
-              />
-            </label>
-            <label className="filter-field">
-              <span className="sr-only">Filter by brand</span>
-              <select value={selectedBrand} onChange={(event) => setSelectedBrand(event.target.value)}>
-                <option value="All">All brands</option>
-                {availableBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
-              </select>
-            </label>
-            <label className="filter-field">
-              <span className="sr-only">Filter by category</span>
-              <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
-                {categories.map((category) => <option key={category} value={category}>{category === "All" ? "All categories" : category}</option>)}
-              </select>
-            </label>
-            <label className="filter-field">
-              <span className="sr-only">Sort products</span>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                <option value="featured">Featured</option>
-                <option value="price-low">Price: Low to High</option>
-                <option value="price-high">Price: High to Low</option>
-                <option value="name">Name: A to Z</option>
-              </select>
-            </label>
-          </div>
-
-          {loading && (
-            <p className="load-message">
-              Products load ho rahe hain...
-            </p>
-          )}
-
-          {!loading && error && (
-            <p className="load-message" role="alert">
-              {error}
-            </p>
-          )}
-
-          {!loading && !error && products.length === 0 && (
-            <p className="load-message">
-              Abhi koi product available nahi hai.
-            </p>
-          )}
-
-          {!loading && !error && products.length > 0 && filteredProducts.length === 0 && (
-            <p className="load-message">No products match your search. Try another keyword or category.</p>
-          )}
-
+          <div className="marketplace-layout">
+            <aside className="marketplace-sidebar" aria-label="Filter products">
+              <div className="sidebar-heading"><strong>Filter by</strong><button type="button" onClick={() => { setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setSearchTerm(""); }}>Clear all</button></div>
+              <section className="sidebar-filter"><h3>Category</h3>
+                <button className={selectedCategory === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory("All")}>All products <span>{products.length}</span></button>
+                {marketplaceCategories.map((category) => { const count = products.filter((product) => category.matches.includes(String(product.category || "").toLowerCase()) || category.name.toLowerCase() === String(product.category || "").toLowerCase()).length; return <button key={category.name} className={selectedCategory === category.name ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory(category.name)}>{category.name}<span>{count}</span></button>; })}
+              </section>
+              <section className="sidebar-filter"><h3>Brand</h3>
+                <button className={selectedBrand === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand("All")}>All brands</button>
+                {availableBrands.map((brand) => <button key={brand} className={selectedBrand === brand ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand(brand)}>{brand}</button>)}
+              </section>
+              <section className="sidebar-filter"><h3>Price</h3><label className="price-filter-label">Up to ₹{maxPrice.toLocaleString("en-IN")}</label><input aria-label="Maximum price" type="range" min="100" max="50000" step="100" value={maxPrice} onChange={(event) => setMaxPrice(Number(event.target.value))}/><div className="price-range-labels"><span>₹100</span><span>₹50,000+</span></div></section>
+              <section className="sidebar-filter"><h3>Customer Reviews</h3>{[4,3,2,1].map((rating) => <button key={rating} type="button" className={minRating === rating ? "sidebar-choice active" : "sidebar-choice"} onClick={() => setMinRating(minRating === rating ? 0 : rating)}><span className="sidebar-stars">{"★".repeat(rating)}{"☆".repeat(5-rating)}</span><span>& up</span></button>)}</section>
+              <section className="sidebar-filter"><h3>Availability</h3><label className="sidebar-check"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)}/> In stock only</label></section>
+            </aside>
+            <div className="marketplace-results">
+              <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>Showing {filteredProducts.length} of {products.length} products</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
+              <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
+              {loading && <p className="load-message">Products load ho rahe hain...</p>}
+              {!loading && error && <p className="load-message" role="alert">{error}</p>}
+              {!loading && !error && products.length === 0 && <p className="load-message">Abhi koi product available nahi hai.</p>}
+              {!loading && !error && products.length > 0 && filteredProducts.length === 0 && <p className="load-message">No products match your filters. Try changing the filters or clear all.</p>}
           {!loading && !error && filteredProducts.length > 0 && (
             <div className="product-grid">
               {filteredProducts.map((product) => {
@@ -646,6 +619,8 @@ function StoreApp() {
               })}
             </div>
           )}
+            </div>
+          </div>
         </section>
       </main>
 
