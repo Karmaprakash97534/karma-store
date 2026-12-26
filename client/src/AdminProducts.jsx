@@ -123,9 +123,18 @@ export default function AdminProducts() {
     setPassword(""); setAdminToken(""); setProducts([]); resetForm(); setMessage(""); setError("");
   }
 
-  const galleryPreview = [...new Set([form.image.trim(), ...form.images.split(/\r?\n/).map((url) => url.trim())].filter(Boolean))].slice(0, 8);
-  const galleryOverflow = Math.max(0, form.images.split(/\r?\n/).map((url) => url.trim()).filter(Boolean).length - 7);
+  const galleryInputUrls = [form.image.trim(), ...form.images.split(/\r?\n/).map((url) => url.trim())].filter(Boolean);
+  const galleryUniqueUrls = [...new Set(galleryInputUrls)];
+  const galleryPreview = galleryUniqueUrls.slice(0, 8);
+  const galleryOverflow = Math.max(0, galleryUniqueUrls.length - 8);
+  const galleryInvalidCount = galleryUniqueUrls.filter((url) => {
+    try {
+      const parsed = new URL(url);
+      return !["http:", "https:"].includes(parsed.protocol);
+    } catch { return true; }
+  }).length;
   const galleryPlaceholderCount = galleryPreview.filter(isPlaceholderImage).length;
+  const galleryCanSave = galleryOverflow === 0 && galleryInvalidCount === 0;
 
   return (
     <main className="catalog-admin">
@@ -161,11 +170,12 @@ export default function AdminProducts() {
               </div>
               <section className="catalog-gallery-preview" aria-label="Product image gallery preview">
                 <div className="catalog-gallery-preview-heading"><strong>Gallery preview</strong><span>{galleryPreview.length}/8 images</span></div>
-                {galleryOverflow > 0 && <p className="catalog-gallery-warning">Remove {galleryOverflow} extra URL(s). Maximum is 8 images including the main photo.</p>}
+                {galleryOverflow > 0 && <p className="catalog-gallery-warning" role="alert">Remove {galleryOverflow} extra unique URL(s). Maximum is 8 images including the main photo.</p>}
+                {galleryInvalidCount > 0 && <p className="catalog-gallery-warning" role="alert">{galleryInvalidCount} image URL(s) are invalid. Use complete HTTP or HTTPS image links.</p>}
                 {galleryPlaceholderCount > 0 && <p className="catalog-gallery-warning">{galleryPlaceholderCount} placeholder image(s) detected. Replace these with real, authorized product photos before publishing.</p>}
                 {galleryPreview.length ? <div className="catalog-gallery-preview-grid">{galleryPreview.map((url, index) => <figure key={url} className={isPlaceholderImage(url) ? "image-placeholder" : ""}><img src={url} alt={(form.name || "Product") + " gallery image " + (index + 1)} loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; event.currentTarget.parentElement.classList.add("image-load-failed"); }} /><figcaption>{isPlaceholderImage(url) ? "PLACEHOLDER" : index === 0 ? "MAIN" : "IMAGE " + (index + 1)}</figcaption></figure>)}</div> : <p className="catalog-gallery-empty">Add image URLs to preview this product gallery.</p>}
               </section>
-              <button className="catalog-save" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
+              <button className="catalog-save" disabled={saving || !galleryCanSave}>{saving ? "Saving…" : editingId ? "Save changes" : "Publish product"}</button>
             </form>
           </section>
 
