@@ -36,6 +36,20 @@ function validateProduct(body) {
   const price = Number(body.price);
   const stock = Number(body.stock);
   const image = String(body.image || "").trim();
+  const rawImages = Array.isArray(body.images) ? body.images : [];
+  const images = [...new Set(rawImages.map((entry) => String(entry || "").trim()).filter(Boolean))];
+  if (images.length > 7) return { error: "A product can have at most 7 additional gallery images." };
+  for (const galleryImage of images) {
+    try {
+      const parsed = new URL(galleryImage);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
+    } catch {
+      return { error: "Every gallery image must be a valid HTTP or HTTPS URL." };
+    }
+  }
+  const productImages = [...new Set([image, ...images].filter(Boolean))];
+  if (productImages.length > 8) return { error: "A product can have at most 8 images including the main image." };
+  const primaryImage = productImages[0] || "";
   const sizes = Array.isArray(body.sizes)
     ? body.sizes.map((size) => String(size).trim()).filter(Boolean)
     : String(body.sizes || "").split(",").map((size) => size.trim()).filter(Boolean);
@@ -59,7 +73,7 @@ function validateProduct(body) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-  return { value: { name, slug, category, brand, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
+  return { value: { name, slug, category, brand, description, price, stock, image: primaryImage, images: productImages.slice(1), sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
 }
 
 // Public catalogue: only active products are visible to shoppers.

@@ -107,7 +107,7 @@ function ProductDetail() {
   }
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
-  const productImages = product ? [...new Set([...(Array.isArray(product.images) ? product.images : []).map((entry) => typeof entry === "string" ? entry : entry?.url || entry?.src).filter(Boolean), product.image, product.imageUrl].filter(Boolean))] : [];
+  const productImages = product ? [...new Set([product.image, ...(Array.isArray(product.images) ? product.images : []).map((entry) => typeof entry === "string" ? entry : entry?.url || entry?.src), product.imageUrl].filter(Boolean))] : [];
   const image = selectedImage || productImages[0] || fallbackImage(product?.category);
 
   return (
