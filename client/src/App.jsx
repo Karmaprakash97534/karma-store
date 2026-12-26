@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
+import ProductDetail from "./ProductDetail";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -69,7 +70,7 @@ function StoreApp() {
     }
   });
 
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(() => new URLSearchParams(window.location.search).get("cart") === "open");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
@@ -571,7 +572,8 @@ function StoreApp() {
                       {product.category}
                     </p>
 
-                    <h3>{product.name}</h3>
+                    <h3><a className="product-title-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>{product.name}</a></h3>
+                    <a className="product-details-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>View product details →</a>
 
                     <p className="product-description">{product.description}</p>
                     <p className="product-availability">
@@ -939,6 +941,10 @@ function StoreApp() {
 
 function App() {
   const path = window.location.pathname.replace(/\/+$/, "");
+
+  if (path.startsWith("/product/")) {
+    return <ProductDetail />;
+  }
 
   if (path === "/admin") {
     return <Admin />;
