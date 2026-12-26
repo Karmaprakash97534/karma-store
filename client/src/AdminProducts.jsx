@@ -149,9 +149,7 @@ export default function AdminProducts() {
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
                 <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://… (primary listing photo)" /></label>
-                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 7)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)
-https://… (back view)
-https://… (detail view)"} /></label>
+                <label className="catalog-wide">Additional gallery image URLs (one per line, up to 7)<textarea rows="4" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder={"https://… (front view)\nhttps://… (back view)\nhttps://… (detail view)"} /></label>
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>
