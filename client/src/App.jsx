@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
+import ShoppingAssistant from "./ShoppingAssistant";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -639,6 +640,8 @@ function StoreApp() {
         <a className="footer-track-link" href="/track">Track your order</a>
         <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
+
+      <ShoppingAssistant apiBaseUrl={API_BASE_URL} onFindProduct={(name) => { setSearchTerm(name); setSelectedCategory("All"); setSelectedBrand("All"); setShowWishlistOnly(false); setTimeout(() => document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }} />
 
       {/* Shopping cart modal */}
       {cartOpen && (
