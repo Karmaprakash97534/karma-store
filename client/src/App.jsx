@@ -22,9 +22,6 @@ function getProductFallbackImage(category = "") {
   if (value.includes("home") || value.includes("kitchen")) return "/images/home-product.svg";
   if (value.includes("beauty")) return "/images/beauty-product.svg";
   if (value.includes("sport") || value.includes("fitness")) return "/images/sports-product.svg";
-  if (value.includes("toy") || value.includes("baby")) return "/images/toys-product.svg";
-  if (value.includes("book") || value.includes("stationery")) return "/images/books-product.svg";
-  if (value.includes("grocery")) return "/images/grocery-product.svg";
   return "/images/fashion-product.svg";
 }
 
