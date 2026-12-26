@@ -24,7 +24,7 @@ class ProductSearchTrie {
 
     // Index the complete name and each word so "shirt" can find
     // "Black Slim Fit Shirt", not only names beginning with "shirt".
-    const prefixes = new Set([normalized, ...normalized.split(/\\s+/).filter(Boolean)]);
+    const prefixes = new Set([normalized, ...normalized.split(/\s+/).filter(Boolean)]);
     for (const prefix of prefixes) {
       let node = this.root;
       for (const character of prefix) {
