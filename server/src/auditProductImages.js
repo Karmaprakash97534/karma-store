@@ -14,7 +14,7 @@ try {
   const products = Array.isArray(parsed) ? parsed : parsed.products;
   if (!Array.isArray(products)) throw new Error("Input must be an array or an object with a products array.");
   const report = auditProductImages(products);
-  process.stdout.write(JSON.stringify(report, null, 2) + "\\n");
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
   if (report.issueCount > 0) process.exitCode = 1;
 } catch (error) {
   console.error("Image audit failed:", error.message);
