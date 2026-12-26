@@ -19,6 +19,24 @@ function fallbackImage(category = "") {
   return "/images/fashion-product.svg";
 }
 
+function getProductRating(product) {
+  const rawRating = product.averageRating ?? product.rating?.average ?? product.rating;
+  const rating = Number(typeof rawRating === "object" ? rawRating?.value : rawRating);
+  const count = Number(product.numReviews ?? product.reviewCount ?? product.rating?.count ?? 0);
+  return Number.isFinite(rating) && rating > 0 && count > 0 ? { value: Math.min(5, rating), count } : null;
+}
+
+function ProductRating({ product }) {
+  const rating = getProductRating(product);
+  if (!rating) return <p className="product-rating-empty">☆ No ratings yet</p>;
+  const rounded = Math.round(rating.value);
+  return <div className="product-rating" aria-label={"Rated " + rating.value.toFixed(1) + " out of 5 from " + rating.count + " reviews"}>
+    <span className="product-rating-stars" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => index < rounded ? "★" : "☆").join("")}</span>
+    <strong>{rating.value.toFixed(1)}</strong>
+    <span>({rating.count.toLocaleString("en-IN")} reviews)</span>
+  </div>;
+}
+
 function ProductDetail() {
   const slug = decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop() || "");
   const [product, setProduct] = useState(null);
@@ -114,6 +132,7 @@ function ProductDetail() {
                 <p className="product-detail-category">{product.category || "KARVIO COLLECTION"}</p>
                 {product.brand && <p className="product-detail-brand">{product.brand}</p>}
                 <h1>{product.name}</h1>
+                <ProductRating product={product} />
                 <div className="product-detail-price">₹{Number(product.price || 0).toLocaleString("en-IN")}</div>
                 <p className={Number(product.stock) > 0 ? "product-detail-stock in-stock" : "product-detail-stock out-stock"}>
                   {Number(product.stock) > 0 ? `✓ In stock · ${product.stock} available` : "Currently out of stock"}
