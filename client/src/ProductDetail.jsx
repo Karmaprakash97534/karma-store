@@ -1,0 +1,159 @@
+import { useEffect, useState } from "react";
+import "./ProductDetail.css";
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? "http://localhost:5000"
+    : "https://karma-store-api-9z8m.onrender.com")
+).replace(/\/+$/, "");
+const PRODUCTS_URL = `${API_BASE_URL}/api/v1/products`;
+const CART_KEY = "karvioCart";
+
+function fallbackImage(category = "") {
+  const value = String(category).toLowerCase();
+  if (value.includes("elect")) return "/images/electronics-product.svg";
+  if (value.includes("home") || value.includes("kitchen")) return "/images/home-product.svg";
+  if (value.includes("beauty")) return "/images/beauty-product.svg";
+  if (value.includes("sport") || value.includes("fitness")) return "/images/sports-product.svg";
+  return "/images/fashion-product.svg";
+}
+
+function ProductDetail() {
+  const slug = decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop() || "");
+  const [product, setProduct] = useState(null);
+  const [related, setRelated] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedSize, setSelectedSize] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProduct() {
+      try {
+        const response = await fetch(PRODUCTS_URL);
+        if (!response.ok) throw new Error(`Product service returned ${response.status}`);
+        const result = await response.json();
+        const list = Array.isArray(result) ? result : (result.products || result.data?.products || []);
+        const found = list.find((item) => String(item.slug || item._id) === slug || String(item._id) === slug);
+        if (!found) throw new Error("This product is not available or may have been removed.");
+        if (!cancelled) {
+          setProduct(found);
+          setSelectedSize(Array.isArray(found.sizes) && found.sizes.length ? found.sizes[0] : "One Size");
+          setRelated(list.filter((item) => item._id !== found._id && item.category === found.category).slice(0, 4));
+        }
+      } catch (loadError) {
+        if (!cancelled) setError(loadError.message || "Unable to load this product.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadProduct();
+    return () => { cancelled = true; };
+  }, [slug]);
+
+  function addToCart(redirectToCart = false) {
+    if (!product || Number(product.stock) <= 0) return;
+    const stock = Number(product.stock);
+    const key = `${product._id}-${selectedSize}`;
+    let current = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+      current = Array.isArray(saved) ? saved : [];
+    } catch { current = []; }
+    const existing = current.find((item) => item.key === key);
+    const currentQuantity = Number(existing?.quantity || 0);
+    if (currentQuantity + quantity > stock) {
+      setNotice(`Only ${stock} item(s) are currently available.`);
+      return;
+    }
+    const next = existing
+      ? current.map((item) => item.key === key ? { ...item, quantity: currentQuantity + quantity } : item)
+      : [...current, {
+          key,
+          productId: product._id,
+          name: product.name,
+          price: Number(product.price),
+          image: product.image || "",
+          size: selectedSize,
+          stock,
+          quantity,
+        }];
+    localStorage.setItem(CART_KEY, JSON.stringify(next));
+    setNotice(`${product.name} added to your cart.`);
+    if (redirectToCart) window.location.href = "/?cart=open";
+  }
+
+  const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
+  const image = product?.image || product?.imageUrl || fallbackImage(product?.category);
+
+  return (
+    <div className="product-detail-page">
+      <div className="product-detail-topbar">
+        <a className="product-detail-logo" href="/">KAR<span>V</span>IO<span className="product-detail-dot">.</span></a>
+        <a className="product-detail-cart-link" href="/?cart=open">View cart →</a>
+      </div>
+      <main className="product-detail-shell">
+        <nav className="product-breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a><span>/</span><a href="/#products">Products</a><span>/</span><span>{product?.name || "Product details"}</span>
+        </nav>
+        {loading && <p className="product-detail-message">Loading product details…</p>}
+        {!loading && error && <section className="product-detail-message product-detail-error" role="alert"><h1>Product unavailable</h1><p>{error}</p><a href="/">← Back to shopping</a></section>}
+        {!loading && product && (
+          <>
+            <section className="product-detail-layout">
+              <div className="product-detail-gallery">
+                <div className="product-detail-main-image">
+                  <img src={image} alt={product.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
+                  {Number(product.stock) <= 0 && <span className="product-detail-out">Out of stock</span>}
+                </div>
+              </div>
+              <section className="product-detail-info">
+                <p className="product-detail-category">{product.category || "KARVIO COLLECTION"}</p>
+                {product.brand && <p className="product-detail-brand">{product.brand}</p>}
+                <h1>{product.name}</h1>
+                <div className="product-detail-price">₹{Number(product.price || 0).toLocaleString("en-IN")}</div>
+                <p className={Number(product.stock) > 0 ? "product-detail-stock in-stock" : "product-detail-stock out-stock"}>
+                  {Number(product.stock) > 0 ? `✓ In stock · ${product.stock} available` : "Currently out of stock"}
+                </p>
+                <p className="product-detail-description">{product.description || "Explore this product from the KARVIO marketplace."}</p>
+                <div className="product-detail-divider" />
+                <label className="product-detail-label" htmlFor="detail-size">Choose size / option</label>
+                <select id="detail-size" className="product-detail-select" value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}>
+                  {sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+                <label className="product-detail-label" htmlFor="detail-quantity">Quantity</label>
+                <div className="product-quantity-picker">
+                  <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Decrease quantity">−</button>
+                  <output id="detail-quantity">{quantity}</output>
+                  <button type="button" onClick={() => setQuantity((value) => Math.min(Number(product.stock) || 1, value + 1))} aria-label="Increase quantity" disabled={quantity >= Number(product.stock)}>+</button>
+                </div>
+                <div className="product-detail-actions">
+                  <button type="button" className="detail-add-button" disabled={Number(product.stock) <= 0} onClick={() => addToCart(false)}>Add to cart</button>
+                  <button type="button" className="detail-buy-button" disabled={Number(product.stock) <= 0} onClick={() => addToCart(true)}>Buy now</button>
+                </div>
+                {notice && <p className="product-detail-notice" role="status">{notice}</p>}
+                <div className="product-detail-promises">
+                  <div><span>↗</span><p><strong>Delivery information</strong><small>Shipping is calculated at checkout. Free delivery above ₹1,999.</small></p></div>
+                  <div><span>⌂</span><p><strong>Order updates</strong><small>Track your order from the KARVIO website.</small></p></div>
+                  <div><span>♡</span><p><strong>Need help?</strong><small>Review product details before placing your order.</small></p></div>
+                </div>
+              </section>
+            </section>
+            <section className="product-detail-description-panel">
+              <p className="product-detail-kicker">PRODUCT INFORMATION</p><h2>About this product</h2>
+              <p>{product.description || "No additional description has been provided for this product yet."}</p>
+              <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{Number(product.stock) > 0 ? "In stock" : "Out of stock"}</dd></div></dl>
+            </section>
+            {related.length > 0 && <section className="related-products"><div className="related-heading"><div><p className="product-detail-kicker">MORE TO DISCOVER</p><h2>Similar products</h2></div><a href="/#products">View all products →</a></div><div className="related-product-grid">{related.map((item) => <a className="related-product-card" key={item._id} href={`/product/${encodeURIComponent(item.slug || item._id)}`}><img src={item.image || fallbackImage(item.category)} alt={item.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(item.category); }} /><span>{item.category}</span><strong>{item.name}</strong><b>₹{Number(item.price || 0).toLocaleString("en-IN")}</b></a>)}</div></section>}
+          </>
+        )}
+      </main>
+      <footer className="product-detail-footer"><a href="/">KARVIO</a><span>Discover More. Shop Better.</span><a href="/track">Track your order</a></footer>
+    </div>
+  );
+}
+
+export default ProductDetail;
