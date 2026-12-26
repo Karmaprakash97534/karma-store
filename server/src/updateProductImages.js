@@ -44,16 +44,14 @@ async function updateProductImages() {
     const existing = await Product.find({ slug: { $in: entries.map(([slug]) => slug) } }).select("slug").lean();
     const existingSlugs = new Set(existing.map((product) => product.slug));
     const unmatched = entries.map(([slug]) => slug).filter((slug) => !existingSlugs.has(slug));
-    const operations = entries
-      .filter(([slug]) => existingSlugs.has(slug))
-      .map(([slug, image]) => ({
-        updateOne: { filter: { slug }, update: { $set: { image } } }
-      }));
-    const result = operations.length
-      ? await Product.bulkWrite(operations, { ordered: false })
-      : { modifiedCount: 0, matchedCount: 0 };
-    console.log(`Product photo update complete. Updated: ${result.modifiedCount}; matched: ${result.matchedCount}; catalogue slugs not found: ${unmatched.length}.`);
-    if (unmatched.length) console.log(`Unmatched slugs (left untouched): ${unmatched.join(", ")}`);
+    if (unmatched.length) {
+      throw new Error(`Live catalogue mismatch; no images were changed. Missing slugs: ${unmatched.join(", ")}`);
+    }
+    const operations = entries.map(([slug, image]) => ({
+      updateOne: { filter: { slug }, update: { $set: { image } } }
+    }));
+    const result = await Product.bulkWrite(operations, { ordered: false });
+    console.log(`Product photo update complete. Updated: ${result.modifiedCount}; matched: ${result.matchedCount}; catalogue slugs not found: 0.`);
     console.log("Only image URLs were changed. Product names, prices, stock, orders and customer records were not modified.");
   } catch (error) {
     console.error("Product photo update failed:", error.message);
