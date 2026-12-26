@@ -16,6 +16,15 @@ const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
 const CART_KEY = "karvioCart";
 
+function getProductFallbackImage(category = "") {
+  const value = String(category).toLowerCase();
+  if (value.includes("elect")) return "/images/electronics-product.svg";
+  if (value.includes("home") || value.includes("kitchen")) return "/images/home-product.svg";
+  if (value.includes("beauty")) return "/images/beauty-product.svg";
+  if (value.includes("sport") || value.includes("fitness")) return "/images/sports-product.svg";
+  return "/images/fashion-product.svg";
+}
+
 const marketplaceCategories = [
   { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"] },
   { name: "Electronics", icon: "🎧", detail: "Mobiles, audio & gadgets", matches: ["electronics", "mobiles", "audio", "computers", "accessories"] },
@@ -546,16 +555,13 @@ function StoreApp() {
                         {wishlist.includes(String(product._id || product.slug)) ? "♥" : "♡"}
                       </button>
                       <img
-                        src={
-                          product.image ||
-                          product.imageUrl ||
-                          (String(product.category || "").toLowerCase().includes("elect") ? "/images/electronics-product.svg" : String(product.category || "").toLowerCase().includes("home") || String(product.category || "").toLowerCase().includes("kitchen") ? "/images/home-product.svg" : String(product.category || "").toLowerCase().includes("beauty") ? "/images/beauty-product.svg" : String(product.category || "").toLowerCase().includes("sport") ? "/images/sports-product.svg" : "/images/fashion-product.svg")
-                        }
+                        src={product.image || product.imageUrl || getProductFallbackImage(product.category)}
                         alt={product.name}
                         loading="lazy"
+                        decoding="async"
                         onError={(event) => {
                           event.currentTarget.onerror = null;
-                          event.currentTarget.src = "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80";
+                          event.currentTarget.src = getProductFallbackImage(product.category);
                         }}
                       />
                     </div>
