@@ -73,8 +73,7 @@ export default function AdminProducts() {
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
-      images: (product.images || []).join("
-"),
+      images: (product.images || []).join("\n"),
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
