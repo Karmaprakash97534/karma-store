@@ -67,6 +67,7 @@ function StoreApp() {
   const [maxPrice, setMaxPrice] = useState(50000);
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState(null);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -579,6 +580,7 @@ function StoreApp() {
                   >
                     <div className="product-image">
                       <span className="product-stock-label">{Number(product.stock) <= 0 ? "Out of stock" : Number(product.stock) <= 5 ? `Only ${product.stock} left` : "Available now"}</span>
+                      <button className="product-quick-view" type="button" onClick={() => setQuickViewProduct(product)}>Quick view</button>
                       <button className={wishlist.includes(String(product._id || product.slug)) ? "product-wishlist saved" : "product-wishlist"}
                         type="button" onClick={() => toggleWishlist(product)}
                         aria-label={wishlist.includes(String(product._id || product.slug)) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
@@ -674,6 +676,28 @@ function StoreApp() {
         <a className="footer-track-link" href="/track">Track your order</a>
         <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
+
+      {quickViewProduct && (
+        <div className="quick-view-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setQuickViewProduct(null); }}>
+          <section className="quick-view-panel" role="dialog" aria-modal="true" aria-labelledby="quick-view-title">
+            <button className="quick-view-close" type="button" onClick={() => setQuickViewProduct(null)} aria-label="Close quick view">×</button>
+            <img src={quickViewProduct.image || quickViewProduct.imageUrl || getProductFallbackImage(quickViewProduct.category)} alt={quickViewProduct.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(quickViewProduct.category); }} />
+            <div className="quick-view-info">
+              <p className="product-category">{quickViewProduct.category || "KARVIO MARKETPLACE"}</p>
+              {quickViewProduct.brand && <p className="product-brand">{quickViewProduct.brand}</p>}
+              <h2 id="quick-view-title">{quickViewProduct.name}</h2>
+              <ProductRating product={quickViewProduct} />
+              <strong className="quick-view-price">₹{Number(quickViewProduct.price || 0).toLocaleString("en-IN")}</strong>
+              <p>{quickViewProduct.description || "Product details are available on the product page."}</p>
+              <p className={Number(quickViewProduct.stock) > 0 ? "quick-view-stock" : "quick-view-stock unavailable"}>{Number(quickViewProduct.stock) > 0 ? `${quickViewProduct.stock} in stock` : "Currently out of stock"}</p>
+              <div className="quick-view-actions">
+                <button type="button" disabled={Number(quickViewProduct.stock) <= 0} onClick={() => { addToCart(quickViewProduct); setQuickViewProduct(null); }}>Add to cart</button>
+                <a href={"/product/" + encodeURIComponent(quickViewProduct.slug || quickViewProduct._id)}>Full details →</a>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Shopping cart modal */}
       {cartOpen && (
