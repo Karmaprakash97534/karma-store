@@ -393,7 +393,7 @@ const products = [
     ],
     "stock": 40,
     "active": true
-  }
+  },
 
   {
     name: "Streetwear Running Sneakers",
