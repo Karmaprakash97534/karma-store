@@ -30,6 +30,7 @@ jobs:
         run: |
           node --check server/src/server.js
           node --check server/src/routes/productRoutes.js
+          node --check server/src/routes/assistantRoutes.js
           node --check server/src/routes/orderRoutes.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
