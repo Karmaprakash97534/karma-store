@@ -13,6 +13,7 @@ const API_BASE_URL = (
 ).replace(/\/+$/, "");
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
+const SUGGESTIONS_URL = `${API_URL}/suggestions`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
 const CART_KEY = "karvioCart";
 
@@ -42,6 +43,8 @@ function StoreApp() {
   const [error, setError] = useState("");
   const [selectedSizes, setSelectedSizes] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
@@ -138,6 +141,42 @@ function StoreApp() {
       cancelled = true;
     };
   }, []);
+
+  // Debounced server-backed autocomplete; abort stale requests as the query changes.
+  useEffect(() => {
+    const query = searchTerm.trim();
+    if (query.length < 2) {
+      setSearchSuggestions([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`${SUGGESTIONS_URL}?q=${encodeURIComponent(query)}&limit=7`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const result = await response.json();
+        setSearchSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []);
+      } catch (error) {
+        if (error.name !== "AbortError") console.error("Search suggestions unavailable:", error);
+      }
+    }, 220);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchTerm]);
+
+  function chooseSearchSuggestion(value) {
+    setSearchTerm(value);
+    setSuggestionsOpen(false);
+    setSelectedCategory("All");
+    setSelectedBrand("All");
+    document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+  }
 
   useEffect(() => {
     try { localStorage.setItem("karvioWishlist", JSON.stringify(wishlist)); }
@@ -376,13 +415,35 @@ function StoreApp() {
         <a className="logo" href="#home" aria-label="KARVIO home">
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
-        <label className="header-search">
-          <span className="sr-only">Search the KARVIO catalogue</span>
-          <input type="search" value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search for products, brands and more" />
-          <span aria-hidden="true">⌕</span>
-        </label>
+        <div className="header-search-wrap">
+          <label className="header-search">
+            <span className="sr-only">Search the KARVIO catalogue</span>
+            <input type="search" value={searchTerm}
+              onFocus={() => setSuggestionsOpen(true)}
+              onChange={(event) => { setSearchTerm(event.target.value); setSuggestionsOpen(true); }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setSuggestionsOpen(false);
+                if (event.key === "Enter" && searchSuggestions.length) chooseSearchSuggestion(searchSuggestions[0]);
+              }}
+              placeholder="Search products, brands and more"
+              autoComplete="off"
+              aria-autocomplete="list"
+              aria-expanded={suggestionsOpen && searchSuggestions.length > 0}
+            />
+            <span aria-hidden="true">⌕</span>
+          </label>
+          {suggestionsOpen && searchSuggestions.length > 0 && (
+            <div className="search-suggestions" role="listbox" aria-label="Product suggestions">
+              {searchSuggestions.map((suggestion) => (
+                <button type="button" role="option" key={suggestion}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseSearchSuggestion(suggestion)}>
+                  <span aria-hidden="true">⌕</span>{suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <nav>
           <a href="#categories">Categories</a>
           <a href="#products">Deals</a>
