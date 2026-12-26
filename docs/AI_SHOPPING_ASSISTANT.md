@@ -14,6 +14,7 @@ Do not put the key in Vite variables, frontend source, GitHub, chat messages, or
 ## Behaviour and safeguards
 
 - Uses active catalogue products only; the model is instructed not to invent price, stock, ratings, delivery promises, or policies.
+- Returns up to four deterministic product matches from the live database, optionally constrained by a parsed budget; product cards link back to the storefront search.
 - Sends product name, brand, category, a shortened description, price, stock and options. It does not send customer identity, address, phone, cart contents, or order history.
 - Accepts at most eight recent chat turns, limits message length, and applies a small per-IP in-memory request limit.
 - Does not place orders or collect payment credentials.
