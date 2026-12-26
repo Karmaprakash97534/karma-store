@@ -389,6 +389,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   to { opacity: 1; transform: scale(1); }
 }
 .product-card {
+  transition: transform .28s cubic-bezier(.2,.7,.2,1);
   animation: karvio-card-enter .55s cubic-bezier(.2,.7,.2,1) both;
 }
 .product-card:nth-child(4n + 1) { animation-delay: 40ms; }
@@ -423,7 +424,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .product-card:hover {
   transform: translateY(-4px);
-  transition: transform .28s cubic-bezier(.2,.7,.2,1);
 }
 .product-image img {
   transition: transform .65s cubic-bezier(.2,.7,.2,1), filter .35s ease;
