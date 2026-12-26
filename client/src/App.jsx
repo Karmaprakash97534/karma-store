@@ -560,6 +560,7 @@ function StoreApp() {
                       />
                     </div>
 
+                    {product.brand && <p className="product-brand">{product.brand}</p>}
                     <p className="product-category">
                       {product.category}
                     </p>
