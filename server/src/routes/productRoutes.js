@@ -38,7 +38,7 @@ function validateProduct(body) {
   const image = String(body.image || "").trim();
   const rawImages = Array.isArray(body.images) ? body.images : [];
   const images = [...new Set(rawImages.map((entry) => String(entry || "").trim()).filter(Boolean))];
-  if (images.length > 8) return { error: "A product can have at most 8 gallery images." };
+  if (images.length > 7) return { error: "A product can have at most 7 additional gallery images." };
   for (const galleryImage of images) {
     try {
       const parsed = new URL(galleryImage);
