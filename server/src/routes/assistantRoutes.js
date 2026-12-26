@@ -73,11 +73,7 @@ router.post("/chat", async (req, res) => {
       options: Array.isArray(product.sizes) ? product.sizes : [],
     }));
 
-    const { generateText } = await import("ai");
-    const { gateway } = await import("@ai-sdk/gateway");
-    const result = await generateText({
-      model: gateway("google/gemini-3.8-flash"),
-      system: [
+    const system = [
         "You are KARVIO's shopping assistant. Help customers discover and compare items in the supplied live catalogue.",
         "Use only the catalogue data for product names, prices, brands, options, and stock. Never invent a product, discount, rating, review, delivery date, warranty, or return policy.",
         "If the catalogue does not contain a requested item or detail, say so clearly and suggest a useful next step.",
