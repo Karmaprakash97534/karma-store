@@ -513,3 +513,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  .product-bottom button{min-width:66px;padding:6px 7px}
 }
 @media(max-width:390px){.marketplace-sidebar{grid-template-columns:1fr}.sidebar-filter:nth-last-child(1){grid-column:auto}.product-grid{gap:7px}}
+
+
+/* Home & Kitchen discovery landing inspired by marketplace category pages */
+.home-kitchen-discovery{max-width:1440px;margin:34px auto 12px;padding:34px clamp(18px,5vw,72px);background:#fff;border:1px solid #e7e8e3}
+.home-kitchen-heading{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:22px}
+.home-kitchen-heading .eyebrow{margin-bottom:8px}
+.home-kitchen-heading h2{margin:0;color:#20251e;font-family:var(--serif);font-size:clamp(26px,3vw,38px);letter-spacing:-1px}
+.home-kitchen-heading p:not(.eyebrow){margin:8px 0 0;color:#73776e;font-size:13px}
+.home-kitchen-heading>button{min-height:42px;padding:0 17px;border:1px solid #273321;background:#273321;color:#fff;font-size:12px;font-weight:750;cursor:pointer}
+.home-kitchen-heading>button:hover{background:#718c3e;border-color:#718c3e}
+.home-kitchen-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.home-kitchen-tile{display:flex;min-height:180px;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:8px;padding:18px;border:1px solid #e8e9e3;background:linear-gradient(145deg,#f5f6ef,#e9ede2);color:#263022;text-align:left;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.home-kitchen-tile:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(30,40,25,.09)}
+.home-kitchen-icon{font-size:30px;margin-bottom:auto}
+.home-kitchen-tile strong{font-size:15px}
+.home-kitchen-tile small{color:#70776b;font-size:11px;line-height:1.5}
+.home-kitchen-link{color:#536d32;font-size:11px;font-weight:800}
+@media(max-width:760px){.home-kitchen-discovery{margin:20px 12px;padding:20px 14px}.home-kitchen-heading{align-items:flex-start;flex-direction:column}.home-kitchen-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.home-kitchen-tile{min-height:150px;padding:14px}}
+@media(max-width:380px){.home-kitchen-tiles{grid-template-columns:1fr}}
