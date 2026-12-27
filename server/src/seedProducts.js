@@ -2,6 +2,7 @@ const path = require("path");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const mongoose = require("mongoose");
 const Product = require("./models/Product");
+const { buildExpansionCatalog } = require("./catalogExpansion");
 
 const products = [
   {
@@ -479,6 +480,7 @@ const products = [
     stock: 0,
     active: true,
   },
+  ...buildExpansionCatalog(),
 ];
 
 async function seedProducts() {
