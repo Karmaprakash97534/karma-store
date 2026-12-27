@@ -31,3 +31,21 @@ test("unknown products receive the category fallback instead of a placeholder", 
     "/images/fashion-product.svg",
   );
 });
+
+test("null product while loading does not crash the storefront image resolver", () => {
+  assert.equal(getProductImage(null), "/images/fashion-product.svg");
+  assert.equal(getProductImage(undefined), "/images/fashion-product.svg");
+});
+
+test("placeholder domains are detected and replaced", () => {
+  for (const image of [
+    "https://placehold.co/600x750",
+    "https://placeholder.com/600x750",
+    "https://via.placeholder.com/600x750",
+  ]) {
+    assert.equal(
+      getProductImage({ slug: "black-zip-hoodie", image }),
+      productImageBySlug["black-zip-hoodie"],
+    );
+  }
+});
