@@ -133,7 +133,16 @@ function buildExpansionCatalog() {
 
   return TEMPLATES.flatMap((template, templateIndex) => {
     const [category, brand, baseName, basePrice, material, fit, image, features, sizes] = template;
-    return VARIANTS.map(([variant, variantSlug], variantIndex) => {
+    const categoryVariants = category === "Grocery"
+      ? [["200 g", "200-g"], ["500 g", "500-g"], ["1 kg", "1-kg"], ["2 kg", "2-kg"], ["5 kg", "5-kg"]]
+      : category === "Beauty"
+        ? [["30 ml", "30-ml"], ["50 ml", "50-ml"], ["100 ml", "100-ml"], ["150 ml", "150-ml"], ["200 ml", "200-ml"]]
+        : category === "Books"
+          ? [["A5", "a5"], ["A4", "a4"], ["Pocket", "pocket"], ["Hardcover", "hardcover"], ["Softcover", "softcover"]]
+          : category === "Toys & Baby"
+            ? [["Starter", "starter"], ["Classic", "classic"], ["Deluxe", "deluxe"], ["Travel", "travel"], ["Gift Set", "gift-set"]]
+            : VARIANTS;
+    return categoryVariants.map(([variant, variantSlug], variantIndex) => {
       const name = baseName + " - " + variant;
       const slug = "karvio-" + String(templateIndex + 1).padStart(2, "0") + "-" + String(variantIndex + 1).padStart(2, "0") + "-" + variantSlug + "-" + baseName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       return {
@@ -150,7 +159,7 @@ function buildExpansionCatalog() {
         features: [...features, "Supplier specification verification pending"],
         styleCode: "KRV-" + String(templateIndex + 1).padStart(2, "0") + "-" + String(variantIndex + 1).padStart(2, "0"),
         sourceUrl: "",
-        sizes,
+        sizes: category === "Grocery" || category === "Beauty" ? [variant] : sizes,
         stock: 0,
         active: true,
       };
