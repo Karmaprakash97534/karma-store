@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import "./ProductDetail.css";
+import { getProductImage } from "./productImages";
+import { addCartItem, normalizeCartItems } from "./cart";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -75,40 +77,33 @@ function ProductDetail() {
   }, [slug]);
 
   function addToCart(redirectToCart = false) {
-    if (!product || Number(product.stock) <= 0) return;
-    const stock = Number(product.stock);
-    const key = `${product._id}-${selectedSize}`;
-    let current = [];
-    try {
-      const saved = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
-      current = Array.isArray(saved) ? saved : [];
-    } catch { current = []; }
-    const existing = current.find((item) => item.key === key);
-    const currentQuantity = Number(existing?.quantity || 0);
-    if (currentQuantity + quantity > stock) {
-      setNotice(`Only ${stock} item(s) are currently available.`);
+    if (!product) return;
+    const saved = (() => {
+      try { return normalizeCartItems(JSON.parse(localStorage.getItem(CART_KEY) || "[]")); }
+      catch { return []; }
+    })();
+    const outcome = addCartItem(saved, { ...product, image: getProductImage(product) }, selectedSize, quantity);
+    if (!outcome.added) {
+      setNotice(outcome.reason === "out-of-stock"
+        ? "This product is currently out of stock."
+        : outcome.reason === "stock-limit"
+          ? `Only ${Number(product.stock)} item(s) are currently available.`
+          : "This product could not be added to your cart.");
       return;
     }
-    const next = existing
-      ? current.map((item) => item.key === key ? { ...item, quantity: currentQuantity + quantity } : item)
-      : [...current, {
-          key,
-          productId: product._id,
-          name: product.name,
-          price: Number(product.price),
-          image: product.image || "",
-          size: selectedSize,
-          stock,
-          quantity,
-        }];
-    localStorage.setItem(CART_KEY, JSON.stringify(next));
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(outcome.items));
+    } catch {
+      setNotice("Your cart could not be saved. Please check browser storage and try again.");
+      return;
+    }
     setNotice(`${product.name} added to your cart.`);
     if (redirectToCart) window.location.href = "/?cart=open";
   }
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
-  const productImages = product ? [...new Set([...(Array.isArray(product.images) ? product.images : []).map((entry) => typeof entry === "string" ? entry : entry?.url || entry?.src).filter(Boolean), product.image, product.imageUrl].filter(Boolean))] : [];
-  const image = selectedImage || productImages[0] || fallbackImage(product?.category);
+  const productImages = product ? [...new Set([...(Array.isArray(product.images) ? product.images : []).map((entry) => typeof entry === "string" ? entry : entry?.url || entry?.src).filter((url) => typeof url === "string" && url.trim() && !/placehold\.co|placeholder\.com/i.test(url)), getProductImage(product)].filter(Boolean))] : [];
+  const image = selectedImage || productImages[0] || getProductImage(product);
 
   return (
     <div className="product-detail-page">
@@ -173,7 +168,7 @@ function ProductDetail() {
               <p>{product.description || "No additional description has been provided for this product yet."}</p>
               <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{Number(product.stock) > 0 ? "In stock" : "Out of stock"}</dd></div></dl>
             </section>
-            {related.length > 0 && <section className="related-products"><div className="related-heading"><div><p className="product-detail-kicker">MORE TO DISCOVER</p><h2>Similar products</h2></div><a href="/#products">View all products →</a></div><div className="related-product-grid">{related.map((item) => <a className="related-product-card" key={item._id} href={`/product/${encodeURIComponent(item.slug || item._id)}`}><img src={item.image || fallbackImage(item.category)} alt={item.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(item.category); }} /><span>{item.category}</span><strong>{item.name}</strong><b>₹{Number(item.price || 0).toLocaleString("en-IN")}</b></a>)}</div></section>}
+            {related.length > 0 && <section className="related-products"><div className="related-heading"><div><p className="product-detail-kicker">MORE TO DISCOVER</p><h2>Similar products</h2></div><a href="/#products">View all products →</a></div><div className="related-product-grid">{related.map((item) => <a className="related-product-card" key={item._id} href={`/product/${encodeURIComponent(item.slug || item._id)}`}><img src={getProductImage(item)} alt={item.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(item.category); }} /><span>{item.category}</span><strong>{item.name}</strong><b>₹{Number(item.price || 0).toLocaleString("en-IN")}</b></a>)}</div></section>}
           </>
         )}
       </main>

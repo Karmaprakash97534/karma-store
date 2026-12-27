@@ -20,6 +20,10 @@ jobs:
         run: npm ci
       - name: Build React storefront
         run: npm run build
+      - name: Test product image resolver
+        run: node --test client/src/productImages.test.js
+      - name: Test shopping cart logic
+        run: node --test client/src/cart.test.js
       - name: Install Angular admin dependencies
         run: npm install --prefix admin-angular --no-audit --no-fund
       - name: Build Angular admin portal
