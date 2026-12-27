@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Order = require("../models/Order");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const requireSeller = require("../middleware/requireSeller");
