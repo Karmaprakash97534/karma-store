@@ -393,7 +393,7 @@ const products = [
     ],
     "stock": 40,
     "active": true
-  }
+  },
 
   {
     name: "PUMA Class Men's Full-Zip Fleece Hoodie",
