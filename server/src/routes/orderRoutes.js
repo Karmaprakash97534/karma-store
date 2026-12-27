@@ -143,6 +143,23 @@ router.post("/", async (req, res) => {
       });
     }
 
+    // Build seller-specific fulfillment groups from trusted Product.sellerId values.
+    // Platform-owned catalogue products remain in the parent order only.
+    const sellerGroups = new Map();
+    for (const item of orderItems) {
+      const product = productMap.get(String(item.productId));
+      if (!product.sellerId) continue;
+      const sellerId = String(product.sellerId);
+      if (!sellerGroups.has(sellerId)) sellerGroups.set(sellerId, []);
+      sellerGroups.get(sellerId).push(item);
+    }
+    const sellerOrders = [...sellerGroups.entries()].map(([sellerId, sellerItems]) => ({
+      sellerId,
+      items: sellerItems,
+      subtotal: sellerItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      status: "Pending",
+    }));
+
     const subtotal = orderItems.reduce(
       (sum, item) => sum + item.price * item.quantity,
       0
@@ -185,6 +202,7 @@ router.post("/", async (req, res) => {
         pincode: String(pincode).trim(),
       },
       items: orderItems,
+      sellerOrders,
       subtotal,
       shippingFee,
       total,
@@ -198,6 +216,7 @@ router.post("/", async (req, res) => {
       order: {
         id: order._id,
         status: order.status,
+        sellerOrderCount: order.sellerOrders.length,
         subtotal: order.subtotal,
         shippingFee: order.shippingFee,
         total: order.total,
