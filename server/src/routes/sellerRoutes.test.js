@@ -61,3 +61,46 @@ test("seller profile and inventory routes reject requests without seller authent
     assert.equal(inventory.status, 401);
   });
 });
+
+test("seller application API rejects malformed GSTIN before database access", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/applications`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        businessName: "Test Shop",
+        ownerName: "Test Owner",
+        email: "seller@example.com",
+        phone: "9876543210",
+        gstin: "BADGST",
+        businessAddress: "Hyderabad"
+      })
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /GSTIN/i);
+  });
+});
+
+test("seller activation rejects malformed one-time tokens before database access", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/activate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "not-a-token", password: "LongEnoughPassword123" })
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /activation token/i);
+  });
+});
+
+test("seller login rejects malformed credentials before database access", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email", password: "password" })
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /valid email/i);
+  });
+});
