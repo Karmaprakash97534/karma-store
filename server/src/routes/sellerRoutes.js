@@ -14,8 +14,10 @@ const {
 
 const router = express.Router();
 const loginAttempts = new Map();
+const activationAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
+const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
 
@@ -37,12 +39,17 @@ function validateApplication(body) {
   return { value };
 }
 
-function getAttemptState(key) {
+function getAttemptState(key, store = loginAttempts) {
   const now = Date.now();
-  let state = loginAttempts.get(key);
+  if (store.size > 10000) {
+    for (const [entryKey, entry] of store) {
+      if (now - entry.startedAt >= LOGIN_WINDOW_MS) store.delete(entryKey);
+    }
+  }
+  let state = store.get(key);
   if (!state || now - state.startedAt >= LOGIN_WINDOW_MS) {
     state = { count: 0, startedAt: now };
-    loginAttempts.set(key, state);
+    store.set(key, state);
   }
   return state;
 }
@@ -145,6 +152,13 @@ router.post("/activate", async (req, res) => {
   if (!/^[a-f\d]{64}$/i.test(token)) return res.status(400).json({ success: false, message: "A valid activation token is required." });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ success: false, message: "Password must be 12 to 128 characters." });
 
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const attempts = getAttemptState(ip, activationAttempts);
+  if (attempts.count >= MAX_ACTIVATION_ATTEMPTS) {
+    return res.status(429).json({ success: false, message: "Too many activation attempts. Try again in 15 minutes." });
+  }
+  attempts.count += 1;
+
   try {
     const tokenHash = hashToken(token);
     const passwordHash = await hashPassword(password);
@@ -173,6 +187,7 @@ router.post("/activate", async (req, res) => {
       return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
 
+    activationAttempts.delete(ip);
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);
