@@ -3,8 +3,65 @@ import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = `${API_BASE}/api/v1/products`;
-const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL", active: true };
+const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", images: "", material: "", fit: "", features: "", styleCode: "", sourceUrl: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+const curatedBrandProducts = [
+  {
+    name: "PUMA Class Men's Full-Zip Fleece Hoodie", brand: "PUMA", category: "Hoodies",
+    description: "Official PUMA India listing. Fleece main material; regular fit; adjustable drawcord hood; full-zip front; kangaroo pocket; ribbed cuffs and hem. PUMA states the product is made with at least 50% recycled materials.",
+    price: 2599, stock: 0, image: "https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/694709/01/mod01/fnd/IND/fmt/png/PUMA-Class-Men's-Full-Zip-Fleece-Hoodie",
+    images: [
+      "https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/694709/01/mod01/fnd/IND/fmt/png/PUMA-Class-Men's-Full-Zip-Fleece-Hoodie",
+      "https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/694709/01/mod02/fnd/IND/fmt/png/PUMA-Class-Men's-Full-Zip-Fleece-Hoodie",
+      "https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/694709/01/mod03/fnd/IND/fmt/png/PUMA-Class-Men's-Full-Zip-Fleece-Hoodie"
+    ],
+    material: "Fleece; at least 50% recycled materials (PUMA product listing)", fit: "Regular fit",
+    features: ["Adjustable drawcord hood", "Full-zip front", "Kangaroo pocket", "Ribbed cuffs and hem", "Long sleeves"],
+    styleCode: "694709_01", sourceUrl: "https://in.puma.com/in/en/pd/puma-class-mens-full-zip-fleece-hoodie/694709",
+    sizes: ["S", "M", "L", "XL"], active: true
+  },
+  {
+    name: "Nike Dri-FIT Primary Men's Training T-Shirt", brand: "Nike", category: "T-Shirts",
+    description: "Nike India listing. Soft sweat-wicking training top with underarm ventilation. Listed by Nykaa Fashion Ltd; Nike India Private Limited is named as manufacturer/importer.",
+    price: 2376, stock: 0,
+    image: "https://adn-static1.nykaa.com/nykdesignstudio-images/pub/media/catalog/product/a/d/ad22b92Nike-DV9832-010_1.jpg?rnd=20200526195200&tr=w-256",
+    images: ["https://adn-static1.nykaa.com/nykdesignstudio-images/pub/media/catalog/product/a/d/ad22b92Nike-DV9832-010_1.jpg?rnd=20200526195200&tr=w-256"],
+    material: "Material composition not specified in the captured India listing.",
+    fit: "Training top; fit details not specified in the captured listing.",
+    features: ["Dri-FIT sweat-wicking technology", "Underarm ventilation", "Soft training fabric", "Black colour"],
+    styleCode: "DV9832-010", sourceUrl: "https://www.nike.in/nike-dri-fit-primary-men-s-training-t-shirt/p/24810378?skuId=24810136",
+    sizes: ["S", "M", "L", "XL", "2XL"], active: true
+  },
+  {
+    name: "Levi's Men's Logo Boxy Fit T-Shirt", brand: "Levi's", category: "T-Shirts",
+    description: "Official Levi's India product listing. Black knitted cotton-blend T-shirt with standard crew neck and half sleeves. The captured listing showed all sizes unavailable; KARVIO stock remains zero until supplier inventory is confirmed.",
+    price: 1099, stock: 0,
+    image: "https://levi.in/cdn/shop/files/0061C0003_01_Styleshot.jpg?v=1785758965&width=1100",
+    images: [
+      "https://levi.in/cdn/shop/files/0061C0003_01_Styleshot.jpg?v=1785758965&width=1100",
+      "https://levi.in/cdn/shop/files/0061C0003_02_Front.jpg?v=1785758968&width=1100",
+      "https://levi.in/cdn/shop/files/0061C0003_03_Back.jpg?v=1785758972&width=1100",
+      "https://levi.in/cdn/shop/files/0061C0003_04_detail_20.jpg?v=1785758976&width=1100",
+      "https://levi.in/cdn/shop/files/0061C0003_05_Side.jpg?v=1785758980&width=1100"
+    ],
+    material: "56% cotton, 44% polyester", fit: "Boxy fit",
+    features: ["Knitted cotton-blend fabric", "Crew neck", "Half sleeves", "Machine wash cold; wash inside out"],
+    styleCode: "0061C0003", sourceUrl: "https://levi.in/collections/tees-polos-for-men/products/mens-knitted-boxy-fit-t-shirt-0061c0003",
+    sizes: ["XS", "S", "M", "L", "XL", "XXL", "3XL"], active: true
+  },
+  {
+    name: "adidas PrimeLift Graphic 1/4 Zip", brand: "adidas", category: "Sweatshirts",
+    description: "Official adidas India Performance sweatshirt listing. Quarter-zip training layer in grey; listed at ₹2,000 against ₹4,999 MRP when checked. adidas category filters identify recycled polyester for this product group; exact garment composition and fit should be confirmed on the product label before sale. Official listing indicates no exchange or returns on the offer.",
+    price: 2000, stock: 0,
+    image: "https://assets.adidas.com/images/w_383,h_383,f_auto,q_auto,fl_lossy,c_fill,g_auto/8e31385b880640f092fcc5a36a4d45e0_9366/PrimeLift_Graphic_1-4_Zip_Grey_JX1800_000_plp_model.jpg",
+    images: ["https://assets.adidas.com/images/w_383,h_383,f_auto,q_auto,fl_lossy,c_fill,g_auto/8e31385b880640f092fcc5a36a4d45e0_9366/PrimeLift_Graphic_1-4_Zip_Grey_JX1800_000_plp_model.jpg"],
+    material: "Recycled polyester is shown in the adidas category material filter; exact product composition not confirmed.",
+    fit: "Fit details not confirmed on the accessible product listing.",
+    features: ["Men's Performance collection", "Quarter-zip neckline", "Grey colour", "Training / gym layering"],
+    styleCode: "JX1800", sourceUrl: "https://www.adidas.co.in/primelift-graphic-1-4-zip/JX1800.html",
+    sizes: ["XS", "S", "M", "L", "XL", "2XL"], active: true
+  }
+];
 
 export default function AdminProducts() {
   const [password, setPassword] = useState("");
@@ -14,6 +71,7 @@ export default function AdminProducts() {
   const [editingId, setEditingId] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -67,12 +125,37 @@ export default function AdminProducts() {
     }
   }
 
+  async function importCuratedProducts() {
+    setImporting(true); setError(""); setMessage("");
+    let imported = 0;
+    let skipped = 0;
+    try {
+      const existingNames = new Set(products.map((product) => String(product.name || "").trim().toLowerCase()));
+      for (const product of curatedBrandProducts) {
+        if (existingNames.has(product.name.toLowerCase())) { skipped += 1; continue; }
+        await request(API, { method: "POST", body: JSON.stringify(product) });
+        imported += 1;
+        existingNames.add(product.name.toLowerCase());
+      }
+      setMessage("Brand catalogue import complete: " + imported + " added, " + skipped + " already present. Stock stays at 0 until inventory is confirmed.");
+      await loadProducts();
+    } catch (err) {
+      setError("Import stopped after " + imported + " product(s): " + err.message);
+      await loadProducts();
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function editProduct(product) {
     setEditingId(product._id);
     setForm({
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
+      images: (product.images || []).join("\n"), material: product.material || "",
+      fit: product.fit || "", features: (product.features || []).join("\n"),
+      styleCode: product.styleCode || "", sourceUrl: product.sourceUrl || "",
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -82,7 +165,14 @@ export default function AdminProducts() {
 
   async function saveProduct(event) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    const payload = {
+      ...form,
+      price: Number(form.price),
+      stock: Number(form.stock),
+      sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean),
+      images: form.images.split(/\r?\n+/).map((url) => url.trim()).filter(Boolean),
+      features: form.features.split(/\r?\n+/).map((feature) => feature.trim()).filter(Boolean),
+    };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
         method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -133,7 +223,7 @@ export default function AdminProducts() {
         </form>
       ) : (
         <>
-          <div className="catalog-toolbar"><div><strong>{products.length} products</strong><span>{products.filter((p) => p.active).length} active in store</span></div><button className="catalog-logout" onClick={logout}>Logout</button></div>
+          <div className="catalog-toolbar"><div><strong>{products.length} products</strong><span>{products.filter((p) => p.active).length} active in store</span></div><div className="catalog-toolbar-actions"><button className="catalog-import" onClick={importCuratedProducts} disabled={importing || loading}>{importing ? "Importing…" : "Import 4 branded products"}</button><button className="catalog-logout" onClick={logout}>Logout</button></div></div>
           <section className="catalog-editor">
             <div className="catalog-section-title"><div><p>{editingId ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editingId ? "Update product" : "Add a product"}</h2></div>{editingId && <button className="catalog-cancel" type="button" onClick={resetForm}>Cancel edit</button>}</div>
             <form onSubmit={saveProduct}>
@@ -143,7 +233,13 @@ export default function AdminProducts() {
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
-                <label className="catalog-wide">Product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Gallery image URLs (one per line)<textarea rows="3" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder="https://…" /></label>
+                <label>Material / composition<input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} maxLength={160} placeholder="e.g. 100% cotton" /></label>
+                <label>Fit<input value={form.fit} onChange={(e) => setForm({ ...form, fit: e.target.value })} maxLength={80} placeholder="e.g. Regular / Slim / Boxy" /></label>
+                <label>Style / SKU code<input value={form.styleCode} onChange={(e) => setForm({ ...form, styleCode: e.target.value })} maxLength={60} /></label>
+                <label className="catalog-wide">Product source URL<input type="url" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} placeholder="Official brand product page" /></label>
+                <label className="catalog-wide">Key features (one per line)<textarea rows="3" value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} placeholder="Fabric / technology / pockets / care details" /></label>
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>

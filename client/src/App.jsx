@@ -70,6 +70,7 @@ function StoreApp() {
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -349,7 +350,8 @@ function StoreApp() {
 
       <header className="navbar">
         <a className="logo" href="#home" aria-label="KARVIO home">
-          KAR<span>V</span>IO<span className="logo-dot">.</span>
+          <span className="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><path d="M8 6h7v12L27 6h9L22 20l14 14H26L15 23v11H8z" fill="currentColor"/><path d="M29 28h7v6h-7z" fill="#ff7a1a"/></svg></span>
+          <span className="brand-word">KARVIO<span className="logo-dot">.</span><small>DISCOVER MORE. SHOP BETTER.</small></span>
         </a>
         <label className="header-search">
           <span className="sr-only">Search the KARVIO catalogue</span>
@@ -358,10 +360,21 @@ function StoreApp() {
             placeholder="Search for products, brands and more" />
           <span aria-hidden="true">⌕</span>
         </label>
-        <nav>
-          <a href="#categories">Categories</a>
-          <a href="#products">Deals</a>
-          <a href="/sell">Become a seller</a>
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="primary-navigation"
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          <span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span>
+          <span className="mobile-menu-label">{mobileMenuOpen ? "Close" : "Menu"}</span>
+        </button>
+        <nav id="primary-navigation" className={mobileMenuOpen ? "primary-nav is-open" : "primary-nav"}>
+          <a href="#categories" onClick={() => setMobileMenuOpen(false)}>Categories</a>
+          <a href="#products" onClick={() => setMobileMenuOpen(false)}>Deals</a>
+          <a href="/sell" onClick={() => setMobileMenuOpen(false)}>Become a seller</a>
         </nav>
         <div className="nav-actions">
           <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
@@ -508,6 +521,21 @@ function StoreApp() {
             <div className="marketplace-results">
               <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>Showing {filteredProducts.length} of {products.length} products</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
               <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
+              {(searchTerm.trim() || selectedCategory !== "All" || selectedBrand !== "All" || maxPrice < 50000 || minRating > 0 || inStockOnly || showWishlistOnly) && (
+                <div className="active-filter-bar" aria-label="Active filters">
+                  <div className="active-filter-summary"><strong>Active filters</strong><span>{[searchTerm.trim(), selectedCategory !== "All", selectedBrand !== "All", maxPrice < 50000, minRating > 0, inStockOnly, showWishlistOnly].filter(Boolean).length} applied</span></div>
+                  <div className="active-filter-chips">
+                    {searchTerm.trim() && <button type="button" className="active-filter-chip" onClick={() => setSearchTerm("")}>Search: “{searchTerm.trim()}” <span aria-hidden="true">×</span></button>}
+                    {selectedCategory !== "All" && <button type="button" className="active-filter-chip" onClick={() => setSelectedCategory("All")}>Category: {selectedCategory} <span aria-hidden="true">×</span></button>}
+                    {selectedBrand !== "All" && <button type="button" className="active-filter-chip" onClick={() => setSelectedBrand("All")}>Brand: {selectedBrand} <span aria-hidden="true">×</span></button>}
+                    {maxPrice < 50000 && <button type="button" className="active-filter-chip" onClick={() => setMaxPrice(50000)}>Up to ₹{maxPrice.toLocaleString("en-IN")} <span aria-hidden="true">×</span></button>}
+                    {minRating > 0 && <button type="button" className="active-filter-chip" onClick={() => setMinRating(0)}>{minRating}+ stars <span aria-hidden="true">×</span></button>}
+                    {inStockOnly && <button type="button" className="active-filter-chip" onClick={() => setInStockOnly(false)}>In stock <span aria-hidden="true">×</span></button>}
+                    {showWishlistOnly && <button type="button" className="active-filter-chip" onClick={() => setShowWishlistOnly(false)}>Wishlist <span aria-hidden="true">×</span></button>}
+                  </div>
+                  <button type="button" className="active-filter-clear" onClick={() => { setSearchTerm(""); setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setShowWishlistOnly(false); }}>Clear all filters</button>
+                </div>
+              )}
               {loading && <p className="load-message">Products load ho rahe hain...</p>}
               {!loading && error && <p className="load-message" role="alert">{error}</p>}
               {!loading && !error && products.length === 0 && <p className="load-message">Abhi koi product available nahi hai.</p>}
@@ -613,16 +641,16 @@ function StoreApp() {
         </section>
       </main>
 
-      <footer>
-        <a className="logo" href="#home">
-          KAR<span>V</span>IO<span className="logo-dot">.</span>
-        </a>
-
-        <p>Discover More. Shop Better. Your everyday marketplace for fashion, tech, home and more.</p>
-
-        <small>© {new Date().getFullYear()} KARVIO</small>
-        <a className="footer-track-link" href="/track">Track your order</a>
-        <a className="footer-track-link" href="/sell">Become a seller</a>
+      <footer className="brand-footer">
+        <div className="footer-brand-lockup">
+          <a className="logo" href="#home" aria-label="KARVIO home">
+            <span className="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><path d="M8 6h7v12L27 6h9L22 20l14 14H26L15 23v11H8z" fill="currentColor"/><path d="M29 28h7v6h-7z" fill="#ff7a1a"/></svg></span>
+            <span className="brand-word">KARVIO<span className="logo-dot">.</span><small>DISCOVER MORE. SHOP BETTER.</small></span>
+          </a>
+          <p>One destination for everyday discoveries—fashion, technology, home and more.</p>
+        </div>
+        <div className="footer-links"><strong>SHOP KARVIO</strong><a className="footer-track-link" href="#categories">Explore categories</a><a className="footer-track-link" href="/track">Track your order</a><a className="footer-track-link" href="/sell">Become a seller</a></div>
+        <div className="footer-signoff"><small>© {new Date().getFullYear()} KARVIO. All rights reserved.</small><span>Made for better everyday shopping.</span></div>
       </footer>
 
       {quickViewProduct && (
