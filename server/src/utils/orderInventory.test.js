@@ -82,3 +82,15 @@ test("partial stock reservation is rolled back when a concurrent status change w
   assert.equal(h.order.status, "Delivered");
   assert.equal(h.product.stock, 5);
 });
+
+test("failed restock compensates earlier items and restores the previous order status", async () => {
+  const h = harness({ status: "Pending", stock: 4 });
+  h.order.items.push({ productId: "missing-product", quantity: 1 });
+  h.Order.findById = async () => ({ ...h.order, items: h.order.items.map((item) => ({ ...item })) });
+  await assert.rejects(
+    transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Cancelled" }),
+    /no longer exists/
+  );
+  assert.equal(h.order.status, "Pending");
+  assert.equal(h.product.stock, 4);
+});
