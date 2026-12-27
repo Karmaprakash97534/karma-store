@@ -98,10 +98,11 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
     if (!application) return res.status(404).json({ success: false, message: "Seller application not found." });
 
     let activationToken = null;
+    let activationExpiresAt = null;
     if (status === "approved") {
       const now = new Date();
       const activation = createActivationToken();
-      const activationExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      activationExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
       let seller;
 
       // Atomically issue a token only when no usable activation token exists.
