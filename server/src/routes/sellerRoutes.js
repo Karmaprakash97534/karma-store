@@ -15,7 +15,9 @@ const {
 } = require("../utils/sellerAuth");
 
 const router = express.Router();
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;\nconst APPLICATION_WINDOW_MS = 60 * 60 * 1000;\nconst MAX_APPLICATION_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const APPLICATION_WINDOW_MS = 60 * 60 * 1000;
+const MAX_APPLICATION_ATTEMPTS = 5;
 const MAX_LOGIN_ATTEMPTS = 10;
 const MAX_ACTIVATION_ATTEMPTS = 5;
 const consumeRateLimit = createMongoRateLimiter({ model: RateLimitAttempt });
