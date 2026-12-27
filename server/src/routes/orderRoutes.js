@@ -95,6 +95,7 @@ router.post("/", async (req, res) => {
     const products = await Product.find({
       _id: { $in: productIds },
       active: true,
+      approvalStatus: { $in: ["approved", null] },
     });
 
     const productMap = new Map(
@@ -285,6 +286,7 @@ router.get("/", requireAdmin, async (req, res) => {
     const orders = await Order.find()
       .sort({ createdAt: -1 })
       .limit(100)
+      .populate({ path: "sellerOrders.sellerId", select: "businessName email" })
       .lean();
 
     res.json({
