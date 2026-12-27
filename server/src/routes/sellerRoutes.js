@@ -155,15 +155,32 @@ router.post("/activate", async (req, res) => {
 
   try {
     const tokenHash = hashToken(token);
-    const seller = await Seller.findOne({ activationTokenHash: tokenHash, status: "pending_activation", activationExpiresAt: { $gt: new Date() } }).select("+activationTokenHash +passwordHash");
-    if (!seller || !sameHash(seller.activationTokenHash, tokenHash)) {
-      return res.status(400).json({ success: false, message: "Activation token is invalid or expired. Contact KARVIO support." });
+    const passwordHash = await hashPassword(password);
+
+    // Consume the one-time token atomically. A read-then-save sequence allows
+    // two concurrent requests to activate the same account; this conditional
+    // update guarantees that only one request can move pending_activation to active.
+    const seller = await Seller.findOneAndUpdate(
+      {
+        activationTokenHash: tokenHash,
+        status: "pending_activation",
+        activationExpiresAt: { $gt: new Date() },
+      },
+      {
+        $set: {
+          passwordHash,
+          activationTokenHash: null,
+          activationExpiresAt: null,
+          status: "active",
+        },
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!seller) {
+      return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
-    seller.passwordHash = await hashPassword(password);
-    seller.activationTokenHash = null;
-    seller.activationExpiresAt = null;
-    seller.status = "active";
-    await seller.save();
+
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);
