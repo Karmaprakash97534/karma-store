@@ -194,6 +194,37 @@ function Admin() {
             required
           />
 
+          {error && <p className="admin-error" role="alert">{error}</p>}
+
+          <button type="submit" disabled={loading}>
+            {loading ? "Checking..." : "Login and View Orders"}
+          </button>
+        </form>
+      )}
+
+      {adminToken && (
+        <>
+          <section className="admin-toolbar">
+            <div>
+              <h2>Customer Orders</h2>
+              <p>Total shown: {orders.length}</p>
+            </div>
+
+            <div className="admin-toolbar-actions">
+              <button
+                type="button"
+                onClick={() => loadOrders()}
+                disabled={loading}
+              >
+                {loading ? "Refreshing..." : "Refresh Orders"}
+              </button>
+
+              <button type="button" className="admin-logout" onClick={logout}>
+                Logout
+              </button>
+            </div>
+          </section>
+
           <section className="admin-ai-testing">
             <div className="admin-ai-testing-heading">
               <div>
@@ -243,37 +274,6 @@ function Admin() {
                 </div>
               </div>
             )}
-          </section>
-
-          {error && <p className="admin-error" role="alert">{error}</p>}
-
-          <button type="submit" disabled={loading}>
-            {loading ? "Checking..." : "Login and View Orders"}
-          </button>
-        </form>
-      )}
-
-      {adminToken && (
-        <>
-          <section className="admin-toolbar">
-            <div>
-              <h2>Customer Orders</h2>
-              <p>Total shown: {orders.length}</p>
-            </div>
-
-            <div className="admin-toolbar-actions">
-              <button
-                type="button"
-                onClick={() => loadOrders()}
-                disabled={loading}
-              >
-                {loading ? "Refreshing..." : "Refresh Orders"}
-              </button>
-
-              <button type="button" className="admin-logout" onClick={logout}>
-                Logout
-              </button>
-            </div>
           </section>
 
           {error && <p className="admin-error" role="alert">{error}</p>}
