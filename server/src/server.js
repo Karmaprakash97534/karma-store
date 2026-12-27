@@ -11,6 +11,10 @@ const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
+
+// Render forwards requests through one trusted reverse-proxy hop.
+// Use the original client IP for seller authentication rate limiting.
+app.set("trust proxy", 1);
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
   .map((origin) => origin.trim().replace(/\/+$/, ""))
