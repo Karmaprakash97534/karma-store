@@ -20,6 +20,25 @@ npm test --workspace server
 
 The server workspace test script uses Node's built-in test runner and discovers `server/src/utils/*.test.js`.
 
+## Admin API
+
+All endpoints below require an admin Bearer token from `POST /api/v1/admin/login`.
+
+- `GET /api/v1/ai-testing/modules` — list supported modules.
+- `POST /api/v1/ai-testing/plans` — generate a plan.
+
+Example request body:
+
+```json
+{
+  "module": "order",
+  "priority": "critical",
+  "limit": 20
+}
+```
+
+The admin page includes an AI-assisted Testing panel after successful login. Select a module and choose **Generate Test Plan** to review scenarios. The dashboard labels all scenarios as **Not run**.
+
 ## Use the planner from server code
 
 ```js
@@ -32,10 +51,9 @@ The returned object contains test case IDs, descriptions, sample test data, expe
 
 ## Next integration steps
 
-1. Add a protected admin-only API endpoint that exposes selected test plans.
-2. Add an admin dashboard view to select a module and review generated cases.
-3. Add isolated integration tests with a dedicated test database and mocked payment/provider services.
-4. Add Playwright browser tests against a staging deployment, never against live customer orders.
-5. Add an AI model only as an optional test-case suggestion layer; validate and sanitize model output before use.
+1. Add isolated API integration tests with a dedicated test database and mocked payment/provider services.
+2. Add Playwright browser tests against a staging deployment, never against live customer orders.
+3. Add optional AI-generated scenario suggestions only after validating and sanitizing model output.
+4. Persist approved test runs and results separately from customer orders.
 
 Do not expose test execution or internal diagnostics to public seller/customer endpoints. Do not run destructive tests against production data.
