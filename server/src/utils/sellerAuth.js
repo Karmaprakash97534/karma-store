@@ -65,7 +65,7 @@ function verifyAccessToken(token) {
     const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
-    if (header.alg !== "HS256" || payload.role !== "seller" || typeof payload.sub !== "string" || !/^[a-f\\d]{24}$/i.test(payload.sub) || !Number.isFinite(payload.exp) || payload.exp <= now) return null;
+    if (header.alg !== "HS256" || payload.role !== "seller" || typeof payload.sub !== "string" || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isFinite(payload.exp) || payload.exp <= now) return null;
     return payload;
   } catch {
     return null;
