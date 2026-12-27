@@ -18,7 +18,11 @@ function validateAndAggregateCartItems(items, isValidObjectId) {
     }
 
     const id = String(item.productId);
-    stockTotals.set(id, (stockTotals.get(id) || 0) + item.quantity);
+    const nextTotal = (stockTotals.get(id) || 0) + item.quantity;
+    if (!Number.isSafeInteger(nextTotal)) {
+      return { error: "Product quantity limit se zyada hai." };
+    }
+    stockTotals.set(id, nextTotal);
   }
 
   return { stockTotals };
