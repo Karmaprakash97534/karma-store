@@ -283,59 +283,90 @@ router.get("/", requireAdmin, async (req, res) => {
   }
 });
 
-// Order status update karne ki protected API
+// Order status updates follow a one-way fulfilment lifecycle.
+// Cancellation is permitted only before shipment and restores inventory in the same DB transaction.
+const { allowedPreviousStatuses } = require("../utils/orderStatus");
+
 router.patch("/:id/status", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body || {};
+
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+
+  const previousStatuses = allowedPreviousStatuses(status);
+  if (!previousStatuses) {
+    return res.status(400).json({ success: false, message: "Invalid order status." });
+  }
+
+  const session = await mongoose.startSession();
+  let updatedOrder = null;
+  let conflict = false;
+
   try {
-    const { id } = req.params;
-    const { status } = req.body;
+    await session.withTransaction(async () => {
+      const order = await Order.findOne({
+        _id: id,
+        status: { $in: previousStatuses },
+      }).session(session);
 
-    const allowedStatuses = [
-      "Pending",
-      "Confirmed",
-      "Shipped",
-      "Delivered",
-      "Cancelled",
-    ];
+      if (!order) {
+        conflict = true;
+        return;
+      }
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
+      if (status === "Cancelled") {
+        const quantities = new Map();
+        for (const item of order.items) {
+          const productId = String(item.productId);
+          quantities.set(productId, (quantities.get(productId) || 0) + item.quantity);
+        }
+
+        for (const [productId, quantity] of quantities) {
+          const result = await Product.updateOne(
+            { _id: productId },
+            { $inc: { stock: quantity } },
+            { session }
+          );
+          if (result.matchedCount !== 1) {
+            throw new Error("Order inventory could not be restored.");
+          }
+        }
+      }
+
+      order.status = status;
+      await order.save({ session });
+      updatedOrder = order;
+    });
+
+    if (conflict) {
+      const current = await Order.findById(id).select("status").lean();
+      if (!current) {
+        return res.status(404).json({ success: false, message: "Order nahi mila." });
+      }
+      return res.status(409).json({
         success: false,
-        message: "Invalid order ID.",
+        message: `Order status ${current.status} se ${status} nahi kiya ja sakta.`,
+        currentStatus: current.status,
       });
     }
 
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid order status.",
-      });
-    }
-
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
-
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: "Order nahi mila.",
-      });
-    }
-
-    res.json({
+    return res.json({
       success: true,
-      message: "Order status update ho gaya.",
-      order,
+      message: status === "Cancelled"
+        ? "Order cancel ho gaya aur stock restore ho gaya."
+        : "Order status update ho gaya.",
+      order: updatedOrder,
     });
   } catch (error) {
     console.error("Order status update error:", error.message);
-
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Order status update nahi hua.",
+      message: "Order status update nahi hua. Database transaction support check karein.",
     });
+  } finally {
+    await session.endSession();
   }
 });
 
