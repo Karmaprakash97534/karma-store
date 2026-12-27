@@ -40,3 +40,31 @@ test("normalizes module names and caps excessive limits", () => {
   assert.equal(result.module, "order");
   assert.equal(result.total, 7);
 });
+
+
+test("clamps limits to the supported range", () => {
+  const minimum = generateTestPlan({ module: "cart", limit: 0 });
+  const negative = generateTestPlan({ module: "cart", limit: -20 });
+  assert.equal(minimum.total, 1);
+  assert.equal(negative.total, 1);
+});
+
+test("priority filtering is case-insensitive", () => {
+  const result = generateTestPlan({ module: "seller", priority: "CRITICAL" });
+  assert.ok(result.total > 0);
+  assert.ok(result.testCases.every((item) => item.priority === "critical"));
+});
+
+test("returns an empty plan when a valid priority has no matching cases", () => {
+  const result = generateTestPlan({ module: "cart", priority: "critical" });
+  assert.equal(result.total, 0);
+  assert.deepEqual(result.testCases, []);
+});
+
+test("does not claim generated test cases were executed", () => {
+  for (const module of VALID_MODULES) {
+    const result = generateTestPlan({ module });
+    assert.equal(result.executionPerformed, false);
+    assert.ok(result.testCases.every((item) => item.status === "not-run"));
+  }
+});
