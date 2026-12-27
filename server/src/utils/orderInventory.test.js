@@ -140,3 +140,23 @@ test("simultaneous cancel and reopen transitions serialize without stock drift",
   assert.equal(h.order.status, "Confirmed");
   assert.equal(h.product.stock, 4);
 });
+
+test("shipped and delivered orders cannot be cancelled as ordinary orders", async () => {
+  for (const status of ["Shipped", "Delivered"]) {
+    const h = harness({ status, stock: 4 });
+    const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Cancelled" });
+    assert.equal(result.kind, "invalid-transition");
+    assert.equal(h.order.status, status);
+    assert.equal(h.product.stock, 4);
+  }
+});
+
+test("a cancelled order cannot jump directly to shipped or delivered", async () => {
+  for (const status of ["Shipped", "Delivered"]) {
+    const h = harness({ status: "Cancelled", stock: 5 });
+    const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status });
+    assert.equal(result.kind, "invalid-transition");
+    assert.equal(h.order.status, "Cancelled");
+    assert.equal(h.product.stock, 5);
+  }
+});
