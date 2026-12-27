@@ -187,6 +187,9 @@ router.post("/", async (req, res) => {
       console.error("Stock restore error:", rollbackError.message);
     }
 
+    if (error.rollbackError) {
+      console.error("Stock rollback failed; manual stock reconciliation may be required:", error.rollbackError.message);
+    }
     console.error("Order creation error:", error.message);
 
     res.status(500).json({
