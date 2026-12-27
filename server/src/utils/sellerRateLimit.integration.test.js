@@ -12,7 +12,7 @@ test("seller rate limits are shared across collection handles and expire after t
   const firstCollection = mongoose.connection.collection(name);
   const secondCollection = mongoose.connection.collection(name);
   const key = createRateLimitKey("seller-login-test", `integration-${process.pid}-${Date.now()}`);
-  const now = new Date("2026-12-27T12:00:00.000Z");
+  const now = new Date();
   const windowMs = 15 * 60 * 1000;
 
   t.after(async () => {
