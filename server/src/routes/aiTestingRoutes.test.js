@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const express = require("express");
 const aiTestingRoutes = require("../routes/aiTestingRoutes");
-const { signAdminToken } = require("./adminAuth");
+const { signAdminToken } = require("../utils/adminAuth");
 
 const originalSecret = process.env.ADMIN_JWT_SECRET;
 process.env.ADMIN_JWT_SECRET = "karvio-test-secret-with-at-least-32-bytes";
