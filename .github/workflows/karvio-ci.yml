@@ -29,6 +29,9 @@ jobs:
       - name: Run server unit tests
         run: npm test --workspace server
 
+      - name: Run client cart unit tests
+        run: node --test client/src/*.test.js
+
       - name: Build client
         run: npm run build --workspace client
 
