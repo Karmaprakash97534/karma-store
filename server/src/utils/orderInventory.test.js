@@ -160,3 +160,37 @@ test("a cancelled order cannot jump directly to shipped or delivered", async () 
     assert.equal(h.product.stock, 5);
   }
 });
+
+test("order lifecycle rejects backward and post-delivery transitions", async () => {
+  const cases = [
+    ["Pending", "Shipped"],
+    ["Confirmed", "Pending"],
+    ["Shipped", "Confirmed"],
+    ["Delivered", "Cancelled"],
+    ["Delivered", "Shipped"],
+    ["Cancelled", "Shipped"],
+    ["Cancelled", "Delivered"],
+  ];
+
+  for (const [current, next] of cases) {
+    const h = harness({ status: current, stock: 7 });
+    const result = await transitionOrderStatus({
+      Order: h.Order, Product: h.Product, orderId: "order-1", status: next,
+    });
+    assert.equal(result.kind, "invalid-transition", `${current} -> ${next}`);
+    assert.equal(h.order.status, current);
+    assert.equal(h.product.stock, 7);
+  }
+});
+
+test("valid forward transitions do not alter stock except cancellation or reopening", async () => {
+  for (const [current, next] of [["Pending", "Confirmed"], ["Confirmed", "Shipped"], ["Shipped", "Delivered"]]) {
+    const h = harness({ status: current, stock: 8 });
+    const result = await transitionOrderStatus({
+      Order: h.Order, Product: h.Product, orderId: "order-1", status: next,
+    });
+    assert.equal(result.kind, "ok");
+    assert.equal(h.order.status, next);
+    assert.equal(h.product.stock, 8);
+  }
+});
