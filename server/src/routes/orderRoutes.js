@@ -336,7 +336,7 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
-    const currentOrder = await Order.findById(id).select("sellerOrders").lean();
+    const currentOrder = await Order.findById(id).select("status sellerOrders").lean();
     if (!currentOrder) {
       return res.status(404).json({ success: false, message: "Order nahi mila." });
     }
@@ -355,8 +355,24 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
-    const order = await Order.findByIdAndUpdate(
-      id,
+    // Compare-and-set the parent status so concurrent admin updates cannot
+    // overwrite a newer status (for example, a cancellation).
+    const updateFilter = { _id: id, status: currentOrder.status };
+
+    // Re-check seller fulfillment in the same atomic write. A seller may
+    // update a suborder after the read above, so the pre-check alone is unsafe.
+    if (status === "Shipped") {
+      updateFilter.sellerOrders = {
+        $not: { $elemMatch: { status: { $nin: ["Shipped", "Delivered"] } } },
+      };
+    } else if (status === "Delivered") {
+      updateFilter.sellerOrders = {
+        $not: { $elemMatch: { status: { $ne: "Delivered" } } },
+      };
+    }
+
+    const order = await Order.findOneAndUpdate(
+      updateFilter,
       {
         $set: { status },
         $push: {
@@ -371,9 +387,9 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
     );
 
     if (!order) {
-      return res.status(404).json({
+      return res.status(409).json({
         success: false,
-        message: "Order nahi mila.",
+        message: "Order ya seller fulfillment status badal gaya hai. Refresh karke dobara try karein.",
       });
     }
 
