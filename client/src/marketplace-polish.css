@@ -1,0 +1,179 @@
+/* KARVIO marketplace polish — phase 1
+   Presentation-only layer: preserves existing product, cart and order logic. */
+.store {
+  --market-ink: #172033;
+  --market-muted: #667085;
+  --market-line: #e7eaf0;
+  --market-orange: #f47721;
+  background: #f7f8fa;
+  color: var(--market-ink);
+}
+.announcement {
+  display:flex; justify-content:center; align-items:center; flex-wrap:wrap;
+  gap:8px 24px; padding:9px 16px; background:#111827;
+  color:#f8fafc; font-size:10px; letter-spacing:1.1px;
+}
+.announcement a { color:#ffb47e; text-decoration:none; font-weight:800; }
+.navbar {
+  min-height:76px; padding:10px clamp(16px,4vw,64px);
+  gap:clamp(12px,2vw,28px); background:rgba(255,255,255,.96);
+  border-bottom:1px solid var(--market-line); box-shadow:0 3px 18px rgba(16,24,40,.035);
+}
+.brand-symbol { border-radius:11px; background:#172033; }
+.header-search {
+  display:flex; align-items:center; flex:1 1 320px; max-width:520px;
+  min-height:44px; padding:0 14px; border:1px solid #e2e6ed;
+  border-radius:999px; background:#f8fafc; color:#667085;
+}
+.header-search input {
+  width:100%; min-width:0; border:0; outline:0; background:transparent;
+  color:#172033; font-size:13px;
+}
+.header-search:focus-within { border-color:#f4a16b; box-shadow:0 0 0 3px rgba(244,119,33,.12); }
+.category-ribbon {
+  position:sticky; top:76px; z-index:15; display:flex; align-items:center;
+  gap:8px; overflow-x:auto; padding:10px clamp(14px,4vw,64px);
+  border-bottom:1px solid var(--market-line); background:#fff;
+  scrollbar-width:thin;
+}
+.category-ribbon a,.category-ribbon button {
+  flex:0 0 auto; min-height:34px; padding:8px 13px; border:1px solid transparent;
+  border-radius:999px; background:transparent; color:#475467;
+  font-size:11px; font-weight:750; text-decoration:none; cursor:pointer;
+}
+.category-ribbon a:hover,.category-ribbon button:hover {
+  border-color:#ffd8c1; background:#fff5ef; color:#b84b05;
+}
+.shopping-benefits {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px; max-width:1480px; margin:22px auto 0; padding:0 clamp(16px,4vw,64px);
+}
+.shopping-benefits>div {
+  display:grid; grid-template-columns:36px 1fr; align-content:center;
+  column-gap:10px; min-height:70px; padding:12px 14px;
+  border:1px solid var(--market-line); border-radius:12px; background:#fff;
+}
+.shopping-benefits>div>span { grid-row:span 2; width:34px; height:34px; }
+.shopping-benefits strong { color:#25324a; font-size:11px; }
+.shopping-benefits small { color:#7b8494; font-size:10px; line-height:1.45; }
+.hero {
+  min-height:clamp(360px,42vw,570px); margin:22px clamp(12px,3vw,42px) 0;
+  border-radius:18px; background-position:center 40%;
+}
+.hero::before { background:linear-gradient(90deg,rgba(12,19,32,.94) 0%,rgba(12,19,32,.76) 48%,rgba(12,19,32,.12) 100%); }
+.hero h1 { color:#fff; max-width:620px; letter-spacing:-2.5px; }
+.hero-content>p:not(.eyebrow) { color:#e5e7eb; }
+.promo-showcase,.home-kitchen-discovery,.budget-picks {
+  max-width:1480px; margin:0 auto; padding-left:clamp(16px,4vw,64px);
+  padding-right:clamp(16px,4vw,64px);
+}
+.promo-card,.home-kitchen-tile,.market-category,.budget-pick-card {
+  border-radius:14px; overflow:hidden;
+}
+.promo-card { min-height:210px; box-shadow:0 8px 24px rgba(16,24,40,.08); }
+.promo-card:hover,.home-kitchen-tile:hover,.market-category:hover {
+  transform:translateY(-3px); box-shadow:0 12px 28px rgba(16,24,40,.10);
+}
+.products-section { max-width:1480px; padding-top:58px; }
+.market-category-grid { gap:10px; }
+.market-category {
+  min-height:104px; border:1px solid var(--market-line); background:#fff;
+  box-shadow:0 2px 8px rgba(16,24,40,.025);
+}
+.marketplace-layout { gap:20px; }
+.marketplace-sidebar {
+  border:1px solid var(--market-line); border-radius:14px; background:#fff;
+}
+.listing-toolbar {
+  border:1px solid var(--market-line); border-radius:14px; background:#fff;
+  box-shadow:0 2px 8px rgba(16,24,40,.025);
+}
+.product-grid { gap:22px 16px; }
+.product-card {
+  padding:10px 10px 14px; border:1px solid var(--market-line);
+  border-radius:14px; background:#fff;
+  box-shadow:0 2px 8px rgba(16,24,40,.025);
+}
+.product-card:hover {
+  transform:translateY(-4px); border-color:#f4c6a8;
+  box-shadow:0 14px 30px rgba(16,24,40,.09);
+}
+.product-image { border-radius:10px; background:#f4f5f7; }
+.product-image img { transition:transform .45s ease; }
+.product-card:hover .product-image img { transform:scale(1.055); }
+.product-brand {
+  display:inline-flex; width:max-content; max-width:100%; margin:12px 0 0;
+  padding:4px 8px; border-radius:5px; background:#f1f4f9;
+  color:#475467; font-size:9px; font-weight:850; letter-spacing:.65px;
+  text-transform:uppercase;
+}
+.product-card h3 { line-height:1.4; }
+.product-title-link { color:#1d2939; text-decoration:none; }
+.product-title-link:hover { color:#c65b16; }
+.product-details-link { color:#b45309; font-size:10px; font-weight:800; text-decoration:none; }
+.product-availability { font-size:10px; }
+.product-bottom button,.cart-button,.shop-button {
+  border-radius:8px; font-weight:800;
+}
+.product-bottom button { min-height:44px; }
+.product-bottom button:hover:not(:disabled) { background:#e9650c; color:#fff; }
+.active-filter-bar { box-shadow:0 2px 8px rgba(16,24,40,.025); }
+.cart-panel,.checkout-panel {
+  border-radius:18px 0 0 18px; box-shadow:-16px 0 48px rgba(16,24,40,.18);
+}
+.cart-header { position:sticky; top:-28px; z-index:2; background:#fff; }
+:where(button,a,input,select,textarea):focus-visible {
+  outline:3px solid rgba(244,119,33,.62); outline-offset:3px;
+}
+@media(max-width:900px) {
+  .shopping-benefits { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .navbar { flex-wrap:wrap; }
+  .header-search { order:5; flex:1 1 100%; max-width:none; }
+  .category-ribbon { top:0; }
+}
+@media(max-width:760px) {
+  .announcement { gap:5px 12px; font-size:9px; letter-spacing:.6px; }
+  .navbar { min-height:unset; padding:12px 14px; gap:10px; }
+  .navbar .logo { margin-right:auto; }
+  .nav-actions { gap:6px; }
+  .wishlist-button { min-width:40px; }
+  .header-search { order:5; min-height:42px; }
+  .category-ribbon { position:relative; top:auto; padding:8px 12px; }
+  .shopping-benefits { margin-top:12px; padding:0 12px; gap:8px; }
+  .shopping-benefits>div { min-height:64px; padding:9px; }
+  .hero { min-height:390px; margin:12px; padding:42px 24px; border-radius:14px; }
+  .hero h1 { font-size:clamp(34px,9vw,52px); letter-spacing:-1.7px; }
+  .hero-content>p:not(.eyebrow) { font-size:13px; }
+  .promo-showcase,.home-kitchen-discovery,.budget-picks { padding-left:14px; padding-right:14px; }
+  .products-section { padding:42px 12px 64px; }
+  .marketplace-layout { grid-template-columns:1fr; }
+  .marketplace-sidebar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 14px; }
+  .sidebar-heading { grid-column:1/-1; }
+  .product-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .product-card { padding:7px 7px 10px; border-radius:11px; }
+  .product-image { aspect-ratio:3/4; }
+  .product-card h3 { font-size:12px; }
+  .product-rating { flex-wrap:wrap; gap:4px; font-size:9px; }
+  .product-description { display:none; }
+  .product-bottom { gap:8px; }
+  .product-bottom button { min-height:40px; }
+  .cart-panel,.checkout-panel { max-width:100%; border-radius:0; padding:20px 16px; }
+  .cart-header { top:-20px; }
+}
+@media(max-width:380px) {
+  .shopping-benefits>div { grid-template-columns:28px 1fr; column-gap:6px; }
+  .shopping-benefits>div>span { width:26px; height:26px; }
+  .brand-word { font-size:20px; }
+  .brand-symbol { width:34px; height:34px; flex-basis:34px; }
+  .wishlist-button span { display:none; }
+  .cart-button { padding:10px 9px; }
+  .marketplace-sidebar { grid-template-columns:1fr; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .product-card,.product-image img,.promo-card,.home-kitchen-tile,.market-category {
+    animation:none!important; transition:none!important;
+  }
+  .product-card:hover,.promo-card:hover,.home-kitchen-tile:hover,.market-category:hover {
+    transform:none!important;
+  }
+}
