@@ -8,6 +8,7 @@ import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
 import { useEffect, useState } from "react";
 import "./App.css";
+import "./marketplace-polish.css";
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV
