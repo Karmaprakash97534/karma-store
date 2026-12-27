@@ -966,3 +966,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .active-filter-chips { flex:none; width:100%; }
   .active-filter-clear { align-self:flex-end; }
 }
+
+
+/* KARVIO brand system: consistent wordmark, signature orange and footer hierarchy */
+.logo{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:#111827}
+.brand-symbol{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:12px;background:#111827;color:#fff;box-shadow:0 5px 14px rgba(17,24,39,.16)}
+.brand-symbol svg{display:block;width:31px;height:31px}
+.brand-word{display:flex;flex-direction:column;font-size:25px;font-weight:950;line-height:.92;letter-spacing:-1.7px}
+.brand-word .logo-dot{color:#ff7a1a}
+.brand-word small{margin-top:6px;color:#6b7280;font-size:7px;font-weight:800;letter-spacing:1.1px;line-height:1.2}
+.brand-footer{display:grid;grid-template-columns:minmax(240px,1.5fr) minmax(160px,.7fr) minmax(220px,1fr);align-items:start;gap:36px;padding:42px clamp(20px,6vw,90px) 24px;background:#111827;color:#f9fafb}
+.footer-brand-lockup .logo{color:#fff}.footer-brand-lockup .brand-symbol{background:#fff;color:#111827;box-shadow:none}.footer-brand-lockup .brand-word small{color:#cbd5e1}
+.footer-brand-lockup>p{max-width:340px;margin:17px 0 0;color:#cbd5e1;font-size:13px;line-height:1.75}
+.footer-links{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.footer-links>strong{margin-bottom:4px;color:#ffad70;font-size:10px;letter-spacing:1.5px}.footer-links .footer-track-link{color:#e5e7eb;text-decoration:none;font-size:12px}.footer-links .footer-track-link:hover{color:#ffad70}
+.footer-signoff{display:flex;flex-direction:column;align-items:flex-end;gap:10px;color:#cbd5e1;font-size:11px;text-align:right}.footer-signoff span{color:#9ca3af}
+@media(max-width:700px){.brand-footer{grid-template-columns:1fr 1fr;gap:26px 18px;padding:32px 18px 22px}.footer-brand-lockup{grid-column:1/-1}.footer-signoff{grid-column:1/-1;align-items:flex-start;text-align:left}.brand-word{font-size:22px}.brand-symbol{width:36px;height:36px;flex-basis:36px}.brand-symbol svg{width:28px;height:28px}}
