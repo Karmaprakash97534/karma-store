@@ -68,4 +68,26 @@ function createActivationToken() {
   return { token, tokenHash: hashToken(token) };
 }
 
-module.exports = { hashToken, hashPassword, verifyPassword, signAccessToken, verifyAccessToken, createActivationToken };
+function buildActivationFilter(token, now = new Date()) {
+  return {
+    activationTokenHash: hashToken(token),
+    status: "pending_activation",
+    activationExpiresAt: { $gt: now },
+  };
+}
+
+function buildActivationUpdate(passwordHash) {
+  return {
+    $set: {
+      passwordHash,
+      activationTokenHash: null,
+      activationExpiresAt: null,
+      status: "active",
+    },
+  };
+}
+
+module.exports = {
+  hashToken, hashPassword, verifyPassword, signAccessToken, verifyAccessToken,
+  createActivationToken, buildActivationFilter, buildActivationUpdate,
+};
