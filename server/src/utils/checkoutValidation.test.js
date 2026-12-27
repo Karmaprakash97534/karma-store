@@ -38,6 +38,14 @@ test("rejects malformed product IDs, quantities, and sizes", () => {
   }
 });
 
+test("rejects duplicate rows whose aggregated quantity exceeds safe integer range", () => {
+  const result = validateAndAggregateCartItems([
+    { productId: idA, quantity: Number.MAX_SAFE_INTEGER, size: "M" },
+    { productId: idA, quantity: 1, size: "L" },
+  ], validId);
+  assert.match(result.error, /quantity limit/);
+});
+
 test("calculates totals from server-loaded order item prices", () => {
   // Client-supplied price is intentionally absent: route builds these values from Product records.
   assert.deepEqual(calculateOrderTotals([{ price: 1000, quantity: 2 }]), {
