@@ -3,7 +3,7 @@ import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = `${API_BASE}/api/v1/products`;
-const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", sizes: "S, M, L, XL", active: true };
+const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", images: "", material: "", fit: "", features: "", styleCode: "", sourceUrl: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
 export default function AdminProducts() {
@@ -73,6 +73,9 @@ export default function AdminProducts() {
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
+      images: (product.images || []).join("\\n"), material: product.material || "",
+      fit: product.fit || "", features: (product.features || []).join("\\n"),
+      styleCode: product.styleCode || "", sourceUrl: product.sourceUrl || "",
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -82,7 +85,14 @@ export default function AdminProducts() {
 
   async function saveProduct(event) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const payload = { ...form, price: Number(form.price), stock: Number(form.stock), sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean) };
+    const payload = {
+      ...form,
+      price: Number(form.price),
+      stock: Number(form.stock),
+      sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean),
+      images: form.images.split(/\\n+/).map((url) => url.trim()).filter(Boolean),
+      features: form.features.split(/\\n+/).map((feature) => feature.trim()).filter(Boolean),
+    };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
         method: editingId ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -143,7 +153,13 @@ export default function AdminProducts() {
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
-                <label className="catalog-wide">Product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Gallery image URLs (one per line)<textarea rows="3" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder="https://…" /></label>
+                <label>Material / composition<input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} maxLength={160} placeholder="e.g. 100% cotton" /></label>
+                <label>Fit<input value={form.fit} onChange={(e) => setForm({ ...form, fit: e.target.value })} maxLength={80} placeholder="e.g. Regular / Slim / Boxy" /></label>
+                <label>Style / SKU code<input value={form.styleCode} onChange={(e) => setForm({ ...form, styleCode: e.target.value })} maxLength={60} /></label>
+                <label className="catalog-wide">Product source URL<input type="url" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} placeholder="Official brand product page" /></label>
+                <label className="catalog-wide">Key features (one per line)<textarea rows="3" value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} placeholder="Fabric / technology / pockets / care details" /></label>
                 <label className="catalog-wide">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
                 <label className="catalog-wide">Sizes (comma separated)<input value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" /></label>
               </div>
