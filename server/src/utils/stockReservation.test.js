@@ -100,3 +100,32 @@ test("exposes a retry when a stock restore fails during reservation rollback", a
   assert.equal(inventory.stock.get("A"), 5);
   assert.equal(inventory.stock.get("B"), 5);
 });
+
+test("restores reservations in reverse order when a later product is unavailable", async () => {
+  const inventory = makeInventory({ A: 4, B: 4, C: 0 });
+  const restoreOrder = [];
+  const result = await reserveStock(
+    new Map([["A", 1], ["B", 2], ["C", 1]]),
+    inventory.decrement,
+    async (id, quantity) => {
+      restoreOrder.push(id);
+      await inventory.restore(id, quantity);
+    }
+  );
+  assert.equal(result.success, false);
+  assert.deepEqual(restoreOrder, ["B", "A"]);
+  assert.deepEqual(Object.fromEntries(inventory.stock), { A: 4, B: 4, C: 0 });
+});
+
+test("empty reservation set succeeds without calling inventory callbacks", async () => {
+  let calls = 0;
+  const result = await reserveStock(
+    new Map(),
+    async () => { calls += 1; return { modifiedCount: 1 }; },
+    async () => { calls += 1; }
+  );
+  assert.equal(result.success, true);
+  assert.equal(calls, 0);
+  await result.rollback();
+  assert.equal(calls, 0);
+});
