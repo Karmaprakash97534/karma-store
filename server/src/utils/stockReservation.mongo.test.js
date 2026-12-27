@@ -24,6 +24,12 @@ function assertDedicatedTestDatabase(uri) {
 test.before(async () => {
   if (!enabled) return;
   assertDedicatedTestDatabase(mongoTestUri);
+  if (
+    process.env.MONGO_URI &&
+    new URL(mongoTestUri).toString() === new URL(process.env.MONGO_URI).toString()
+  ) {
+    throw new Error("MONGO_TEST_URI must not equal the application's MONGO_URI.");
+  }
   await mongoose.connect(mongoTestUri, { serverSelectionTimeoutMS: 5000 });
 });
 
