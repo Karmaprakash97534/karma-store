@@ -61,6 +61,22 @@ function TrackOrder() {
             </div>
             <p className="track-order-number">Order ID: {order._id}</p>
             <p className="track-date">Placed on {order.createdAt ? new Date(order.createdAt).toLocaleString("en-IN") : "—"}</p>
+            {(order.statusHistory || []).length > 0 && (
+              <section className="track-timeline" aria-label="Order status history">
+                <h3>Order activity</h3>
+                <ol>
+                  {[...(order.statusHistory || [])].slice().reverse().map((event, index) => (
+                    <li key={event._id || `history-${index}`}>
+                      <span className="track-timeline-dot" />
+                      <div>
+                        <strong>{event.scope === "seller" ? `${event.sellerId?.businessName || "Seller"} · ${event.status}` : `Order · ${event.status}`}</strong>
+                        <small>{event.createdAt ? new Date(event.createdAt).toLocaleString("en-IN") : "Status updated"}</small>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
             <div className="track-items">
               {(order.items || []).map((item, index) => (
                 <div className="track-item" key={`${order._id}-${index}`}>
