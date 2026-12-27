@@ -62,6 +62,8 @@ Do not expose test execution or internal diagnostics to public seller/customer e
 
 - Checkout input validation rejects malformed product IDs, invalid sizes/quantities, empty carts, oversized carts, and aggregated quantities beyond JavaScript's safe integer range.
 - Price and shipping calculations use server-loaded product prices; client-submitted prices are not trusted by the order route.
-- Stock reservation tests simulate conditional atomic updates, competing reservations, and rollback after a later item fails.
-- These are isolated unit tests with an in-memory stock simulator, not live MongoDB concurrency tests.
-- The current multi-product reservation flow uses compensating stock updates, not a MongoDB transaction. If a database/network failure occurs during rollback itself, stock reconciliation may require operational review. A replica-set-backed transaction and integration test are a future hardening step.
+- Unit tests simulate conditional atomic updates, competing reservations, and rollback using an in-memory stock simulator.
+- Optional real-MongoDB integration tests live in `server/src/utils/stockReservation.mongo.test.js`. They verify rollback after a later product is unavailable and competing conditional updates against an actual MongoDB instance.
+- To run those tests, set `MONGO_TEST_URI` to a dedicated database whose name contains `test`, for example `mongodb://127.0.0.1:27017/karvio_stock_test`. Never use the production connection string. The tests are skipped when `MONGO_TEST_URI` is not set, including normal CI runs.
+- PowerShell example: `$env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/karvio_stock_test"; npm test --workspace server; Remove-Item Env:MONGO_TEST_URI`.
+- The current multi-product reservation flow uses compensating stock updates, not a MongoDB transaction. If a database/network failure occurs during rollback itself, stock reconciliation may require operational review. Replica-set-backed transaction coverage remains a separate hardening step.
