@@ -26,6 +26,16 @@ const sellerOrderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+const statusHistorySchema = new mongoose.Schema(
+  {
+    scope: { type: String, enum: ["order", "seller"], required: true },
+    status: { type: String, required: true },
+    actorType: { type: String, enum: ["system", "seller", "admin"], required: true },
+    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null },
+  },
+  { timestamps: true }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     customer: {
@@ -42,6 +52,7 @@ const orderSchema = new mongoose.Schema(
       validate: { validator: (items) => items.length > 0, message: "Order mein kam se kam ek product hona chahiye." },
     },
     sellerOrders: { type: [sellerOrderSchema], default: [] },
+    statusHistory: { type: [statusHistorySchema], default: [] },
     subtotal: { type: Number, required: true, min: 0 },
     shippingFee: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
