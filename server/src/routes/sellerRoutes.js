@@ -10,6 +10,8 @@ const {
   verifyPassword,
   signAccessToken,
   createActivationToken,
+  buildActivationFilter,
+  buildActivationUpdate,
 } = require("../utils/sellerAuth");
 
 const router = express.Router();
@@ -167,19 +169,8 @@ router.post("/activate", async (req, res) => {
     // two concurrent requests to activate the same account; this conditional
     // update guarantees that only one request can move pending_activation to active.
     const seller = await Seller.findOneAndUpdate(
-      {
-        activationTokenHash: tokenHash,
-        status: "pending_activation",
-        activationExpiresAt: { $gt: new Date() },
-      },
-      {
-        $set: {
-          passwordHash,
-          activationTokenHash: null,
-          activationExpiresAt: null,
-          status: "active",
-        },
-      },
+      buildActivationFilter(token, new Date()),
+      buildActivationUpdate(passwordHash),
       { new: true, runValidators: true }
     );
 
