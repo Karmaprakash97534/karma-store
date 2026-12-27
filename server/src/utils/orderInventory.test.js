@@ -1,0 +1,84 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { transitionOrderStatus } = require("./orderInventory");
+
+function harness({ status = "Pending", stock = 10, itemQuantity = 2, productActive = true } = {}) {
+  const order = {
+    _id: "order-1",
+    status,
+    items: [{ productId: "product-1", quantity: itemQuantity }],
+  };
+  const product = { _id: "product-1", stock, active: productActive };
+
+  const Order = {
+    async findById(id) {
+      return id === order._id ? { ...order, items: order.items.map((item) => ({ ...item })) } : null;
+    },
+    async findOneAndUpdate(filter, update) {
+      if (filter._id !== order._id || order.status !== filter.status) return null;
+      order.status = update.$set.status;
+      return { ...order, items: order.items.map((item) => ({ ...item })) };
+    },
+  };
+
+  const Product = {
+    async updateOne(filter, update) {
+      if (filter._id !== product._id) return { matchedCount: 0, modifiedCount: 0 };
+      if (filter.active === true && !product.active) return { matchedCount: 1, modifiedCount: 0 };
+      if (filter.stock?.$gte !== undefined && product.stock < filter.stock.$gte) {
+        return { matchedCount: 1, modifiedCount: 0 };
+      }
+      product.stock += update.$inc.stock;
+      return { matchedCount: 1, modifiedCount: 1 };
+    },
+  };
+
+  return { Order, Product, order, product };
+}
+
+test("cancelling an order restores stock exactly once", async () => {
+  const h = harness({ stock: 4 });
+  const first = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Cancelled" });
+  assert.equal(first.kind, "ok");
+  assert.equal(h.order.status, "Cancelled");
+  assert.equal(h.product.stock, 6);
+
+  const repeated = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Cancelled" });
+  assert.equal(repeated.kind, "ok");
+  assert.equal(h.product.stock, 6);
+});
+
+test("reopening a cancelled order reserves stock again", async () => {
+  const h = harness({ status: "Cancelled", stock: 5 });
+  const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Confirmed" });
+  assert.equal(result.kind, "ok");
+  assert.equal(h.order.status, "Confirmed");
+  assert.equal(h.product.stock, 3);
+});
+
+test("reopening fails safely when stock is insufficient", async () => {
+  const h = harness({ status: "Cancelled", stock: 1 });
+  const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Confirmed" });
+  assert.equal(result.kind, "stock-conflict");
+  assert.equal(h.order.status, "Cancelled");
+  assert.equal(h.product.stock, 1);
+});
+
+test("missing order is reported without changing inventory", async () => {
+  const h = harness({ stock: 4 });
+  const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "missing", status: "Cancelled" });
+  assert.equal(result.kind, "not-found");
+  assert.equal(h.product.stock, 4);
+});
+
+test("partial stock reservation is rolled back when a concurrent status change wins", async () => {
+  const h = harness({ status: "Cancelled", stock: 5 });
+  h.Order.findOneAndUpdate = async () => {
+    h.order.status = "Delivered";
+    return null;
+  };
+  const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Confirmed" });
+  assert.equal(result.kind, "status-conflict");
+  assert.equal(h.order.status, "Delivered");
+  assert.equal(h.product.stock, 5);
+});
