@@ -151,9 +151,18 @@ router.get("/admin", requireAdmin, async (req, res, next) => {
     }
 
     const { page, limit, skip } = pagination.value;
+    const stockStatus = String(req.query.stockStatus || "all");
+    if (!["all", "in-stock", "out-of-stock"].includes(stockStatus)) {
+      return res.status(400).json({ success: false, message: "Stock filter must be all, in-stock, or out-of-stock." });
+    }
+    const filter = stockStatus === "in-stock"
+      ? { stock: { $gt: 0 } }
+      : stockStatus === "out-of-stock"
+        ? { stock: { $lte: 0 } }
+        : {};
     const [products, total] = await Promise.all([
-      Product.find().sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
-      Product.countDocuments(),
+      Product.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
+      Product.countDocuments(filter),
     ]);
 
     return res.json({
