@@ -9,10 +9,40 @@ function harness({ status = "Pending", stock = 10, itemQuantity = 2, productActi
     items: [{ productId: "product-1", quantity: itemQuantity }],
   };
   const product = { _id: "product-1", stock, active: productActive };
+  let transactionTail = Promise.resolve();
 
   const Order = {
-    async findById(id) {
-      return id === order._id ? { ...order, items: order.items.map((item) => ({ ...item })) } : null;
+    db: {
+      async startSession() {
+        return {
+          async withTransaction(callback) {
+            const previous = transactionTail;
+            let release;
+            transactionTail = new Promise((resolve) => { release = resolve; });
+            await previous;
+
+            const orderSnapshot = { status: order.status };
+            const stockSnapshot = product.stock;
+            try {
+              return await callback();
+            } catch (error) {
+              order.status = orderSnapshot.status;
+              product.stock = stockSnapshot;
+              throw error;
+            } finally {
+              release();
+            }
+          },
+          async endSession() {},
+        };
+      },
+    },
+    findById(id) {
+      return {
+        session: async () => id === order._id
+          ? { ...order, items: order.items.map((item) => ({ ...item })) }
+          : null,
+      };
     },
     async findOneAndUpdate(filter, update) {
       if (filter._id !== order._id || order.status !== filter.status) return null;
@@ -22,7 +52,8 @@ function harness({ status = "Pending", stock = 10, itemQuantity = 2, productActi
   };
 
   const Product = {
-    async updateOne(filter, update) {
+    async updateOne(filter, update, options) {
+      assert.ok(options?.session, "inventory writes must use the order transaction session");
       if (filter._id !== product._id) return { matchedCount: 0, modifiedCount: 0 };
       if (filter.active === true && !product.active) return { matchedCount: 1, modifiedCount: 0 };
       if (filter.stock?.$gte !== undefined && product.stock < filter.stock.$gte) {
@@ -71,26 +102,41 @@ test("missing order is reported without changing inventory", async () => {
   assert.equal(h.product.stock, 4);
 });
 
-test("partial stock reservation is rolled back when a concurrent status change wins", async () => {
+test("a status compare-and-set conflict aborts inventory changes", async () => {
   const h = harness({ status: "Cancelled", stock: 5 });
-  h.Order.findOneAndUpdate = async () => {
-    h.order.status = "Delivered";
-    return null;
-  };
+  h.Order.findOneAndUpdate = async () => null;
   const result = await transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Confirmed" });
   assert.equal(result.kind, "status-conflict");
-  assert.equal(h.order.status, "Delivered");
+  assert.equal(h.order.status, "Cancelled");
   assert.equal(h.product.stock, 5);
 });
 
-test("failed restock compensates earlier items and restores the previous order status", async () => {
+test("failed restock rolls back the order status and all stock writes", async () => {
   const h = harness({ status: "Pending", stock: 4 });
   h.order.items.push({ productId: "missing-product", quantity: 1 });
-  h.Order.findById = async () => ({ ...h.order, items: h.order.items.map((item) => ({ ...item })) });
+  h.Order.findById = (id) => ({
+    session: async () => id === h.order._id
+      ? { ...h.order, items: h.order.items.map((item) => ({ ...item })) }
+      : null,
+  });
+
   await assert.rejects(
     transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Cancelled" }),
     /no longer exists/
   );
   assert.equal(h.order.status, "Pending");
+  assert.equal(h.product.stock, 4);
+});
+
+test("simultaneous cancel and reopen transitions serialize without stock drift", async () => {
+  const h = harness({ status: "Pending", stock: 4 });
+  const [cancelled, reopened] = await Promise.all([
+    transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Cancelled" }),
+    transitionOrderStatus({ Order: h.Order, Product: h.Product, orderId: "order-1", status: "Confirmed" }),
+  ]);
+
+  assert.equal(cancelled.kind, "ok");
+  assert.equal(reopened.kind, "ok");
+  assert.equal(h.order.status, "Confirmed");
   assert.equal(h.product.stock, 4);
 });
