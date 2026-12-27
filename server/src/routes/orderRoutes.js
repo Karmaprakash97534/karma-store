@@ -332,6 +332,25 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
+    const currentOrder = await Order.findById(id).select("sellerOrders").lean();
+    if (!currentOrder) {
+      return res.status(404).json({ success: false, message: "Order nahi mila." });
+    }
+
+    const sellerFulfillment = currentOrder.sellerOrders || [];
+    if (status === "Shipped" && sellerFulfillment.some((entry) => !["Shipped", "Delivered"].includes(entry.status))) {
+      return res.status(409).json({
+        success: false,
+        message: "Sabhi seller orders Shipped hone ke baad hi parent order Shipped mark kar sakte hain.",
+      });
+    }
+    if (status === "Delivered" && sellerFulfillment.some((entry) => entry.status !== "Delivered")) {
+      return res.status(409).json({
+        success: false,
+        message: "Sabhi seller orders Delivered hone ke baad hi parent order Delivered mark kar sakte hain.",
+      });
+    }
+
     const order = await Order.findByIdAndUpdate(
       id,
       { status },
