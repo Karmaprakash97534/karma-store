@@ -6,7 +6,7 @@
 2. In Render, choose **New > Blueprint** and select the repository. Render reads `render.yaml`.
 3. Set these environment variables in the Render service:
    - `MONGODB_URI`: MongoDB Atlas connection string for your database. Create a database user with only the permissions needed for this app and allow the Render service to connect in Atlas Network Access.
-   - `CLIENT_URL`: the exact Vercel storefront origin, e.g. `https://karma-store-8u29.vercel.app` (no trailing slash).
+   - `CLIENT_URL`: the exact Vercel storefront origin, e.g. `https://karma-store-8u29.vercel.app` (no trailing slash).\n   - `TRUST_PROXY_HOPS`: set to `1` on Render so Express uses the client IP forwarded through Render’s single proxy hop. Change this only if your hosting topology has a different, verified number of trusted proxy hops; never trust arbitrary forwarded headers.
    - `ADMIN_PASSWORD`: a long, unique password. Do not reuse a password from a chat, screenshot, or committed file.
    - `ADMIN_JWT_SECRET`: a cryptographically random secret of at least 32 bytes, used only for admin access tokens.
    - `SELLER_JWT_SECRET`: a different cryptographically random secret of at least 32 bytes, used only for seller access tokens.
