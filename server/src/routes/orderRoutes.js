@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const { validateCheckoutCustomer } = require("../utils/checkoutValidation");
 
 const router = express.Router();
 
@@ -21,6 +22,16 @@ router.post("/", async (req, res) => {
   }
 
   try {
+    const { items } = req.body || {};
+    const customerValidation = validateCheckoutCustomer(req.body || {});
+
+    if (customerValidation.error) {
+      return res.status(400).json({
+        success: false,
+        message: customerValidation.error,
+      });
+    }
+
     const {
       customerName,
       phone,
@@ -28,43 +39,7 @@ router.post("/", async (req, res) => {
       city,
       state,
       pincode,
-      items,
-    } = req.body;
-
-    if (
-      !customerName?.trim() ||
-      !phone ||
-      !shippingAddress?.trim() ||
-      !city?.trim() ||
-      !state?.trim() ||
-      !pincode
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Customer ki saari details bharna zaroori hai.",
-      });
-    }
-
-    if (!/^[6-9]\d{9}$/.test(String(phone).trim())) {
-      return res.status(400).json({
-        success: false,
-        message: "Sahi 10-digit Indian mobile number enter karein.",
-      });
-    }
-
-    if (!/^\d{6}$/.test(String(pincode).trim())) {
-      return res.status(400).json({
-        success: false,
-        message: "Sahi 6-digit PIN code enter karein.",
-      });
-    }
-
-    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
-      return res.status(400).json({
-        success: false,
-        message: "Cart mein valid products add karein.",
-      });
-    }
+    } = customerValidation.value;
 
     // Customer se aayi hui price par bharosa na karein.
     // Price aur stock hamesha MongoDB se liye jayenge.
