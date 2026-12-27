@@ -72,6 +72,7 @@ function StoreApp() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [productPage, setProductPage] = useState(1);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -223,6 +224,10 @@ function StoreApp() {
       if (sortBy === "name") return String(a.name).localeCompare(String(b.name));
       return 0;
     });
+  const productPageSize = 24;
+  const totalProductPages = Math.max(1, Math.ceil(filteredProducts.length / productPageSize));
+  const currentProductPage = Math.min(productPage, totalProductPages);
+  const paginatedProducts = filteredProducts.slice((currentProductPage - 1) * productPageSize, currentProductPage * productPageSize);
   const grandTotal = cartTotal + shippingFee;
 
   function addToCart(product) {
@@ -501,7 +506,7 @@ function StoreApp() {
 
           <div className="section-heading marketplace-list-heading">
             <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
-            <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length} of {products.length} products</span>
+            <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length === 0 ? 0 : (currentProductPage - 1) * productPageSize + 1}–{Math.min(currentProductPage * productPageSize, filteredProducts.length)} of {filteredProducts.length} matching products</span>
           </div>
 
           <div className="marketplace-layout">
@@ -543,7 +548,7 @@ function StoreApp() {
               {!loading && !error && products.length > 0 && filteredProducts.length === 0 && <p className="load-message">No products match your filters. Try changing the filters or clear all.</p>}
           {!loading && !error && filteredProducts.length > 0 && (
             <div className="product-grid">
-              {filteredProducts.map((product) => {
+              {paginatedProducts.map((product) => {
                 const sizes =
                   Array.isArray(product.sizes) &&
                   product.sizes.length > 0
@@ -637,6 +642,11 @@ function StoreApp() {
               })}
             </div>
           )}
+          {filteredProducts.length > productPageSize && <nav className="store-pagination" aria-label="Product pages">
+            <button type="button" onClick={() => setProductPage((page) => Math.max(1, page - 1))} disabled={currentProductPage === 1}>Previous</button>
+            <span>Page {currentProductPage} of {totalProductPages}</span>
+            <button type="button" onClick={() => setProductPage((page) => Math.min(totalProductPages, page + 1))} disabled={currentProductPage === totalProductPages}>Next</button>
+          </nav>}
             </div>
           </div>
         </section>
