@@ -11,6 +11,8 @@ services:
         value: production
       - key: MONGODB_URI
         sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
       - key: CLIENT_URL
         sync: false
       - key: ADMIN_PASSWORD
