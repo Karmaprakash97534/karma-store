@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const { ProductSearchTrie } = require("../utils/productSearch");
+const { parsePagination } = require("../utils/pagination");
 
 const router = express.Router();
 
@@ -99,8 +100,37 @@ router.get("/suggestions", async (req, res, next) => {
 });
 router.get("/", async (req, res, next) => {
   try {
-    const products = await Product.find({ active: true }).sort({ createdAt: -1 }).lean();
-    res.json({ success: true, count: products.length, products });
+    const pagination = parsePagination(req.query);
+
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
+    const filter = { active: true };
+    if (!pagination.enabled) {
+      const products = await Product.find(filter).sort({ createdAt: -1 }).lean();
+      return res.json({ success: true, count: products.length, products });
+    }
+
+    const { page, limit, skip } = pagination.value;
+    const [products, total] = await Promise.all([
+      Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Product.countDocuments(filter),
+    ]);
+
+    return res.json({
+      success: true,
+      count: products.length,
+      products,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasNextPage: skip + products.length < total,
+        hasPreviousPage: page > 1,
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -109,8 +139,45 @@ router.get("/", async (req, res, next) => {
 // Admin catalogue includes inactive products for restoration and stock management.
 router.get("/admin", requireAdmin, async (req, res, next) => {
   try {
-    const products = await Product.find().sort({ updatedAt: -1 }).lean();
-    res.json({ success: true, count: products.length, products });
+    const pagination = parsePagination(req.query);
+
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
+    if (!pagination.enabled) {
+      const products = await Product.find().sort({ updatedAt: -1 }).lean();
+      return res.json({ success: true, count: products.length, products });
+    }
+
+    const { page, limit, skip } = pagination.value;
+    const stockStatus = String(req.query.stockStatus || "all");
+    if (!["all", "in-stock", "out-of-stock"].includes(stockStatus)) {
+      return res.status(400).json({ success: false, message: "Stock filter must be all, in-stock, or out-of-stock." });
+    }
+    const filter = stockStatus === "in-stock"
+      ? { stock: { $gt: 0 } }
+      : stockStatus === "out-of-stock"
+        ? { stock: { $lte: 0 } }
+        : {};
+    const [products, total] = await Promise.all([
+      Product.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
+      Product.countDocuments(filter),
+    ]);
+
+    return res.json({
+      success: true,
+      count: products.length,
+      products,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasNextPage: skip + products.length < total,
+        hasPreviousPage: page > 1,
+      },
+    });
   } catch (error) {
     next(error);
   }

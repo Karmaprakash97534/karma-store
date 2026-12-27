@@ -177,3 +177,7 @@
     transform:none!important;
   }
 }
+
+
+.store-pagination{display:flex;align-items:center;justify-content:center;gap:14px;margin:28px auto 8px;padding:12px}.store-pagination button{min-height:40px;padding:0 18px;border:1px solid #e2e6ed;border-radius:9px;background:#fff;color:#344054;font-size:12px;font-weight:800;cursor:pointer}.store-pagination button:hover:not(:disabled){border-color:#f4a16b;background:#fff5ef;color:#b45309}.store-pagination button:disabled{opacity:.45;cursor:not-allowed}.store-pagination span{color:#667085;font-size:12px;font-weight:700}
+@media(max-width:480px){.store-pagination{gap:9px}.store-pagination button{padding:0 13px}}

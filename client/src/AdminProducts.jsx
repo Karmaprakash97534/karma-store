@@ -74,6 +74,9 @@ export default function AdminProducts() {
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [stockStatus, setStockStatus] = useState("all");
+  const [pagination, setPagination] = useState({ page: 1, limit: 24, total: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false });
 
   async function request(url, options = {}, token = adminToken) {
     const response = await fetch(url, {
@@ -91,11 +94,14 @@ export default function AdminProducts() {
     return result;
   }
 
-  async function loadProducts(token = adminToken) {
+  async function loadProducts(token = adminToken, page = inventoryPage, filter = stockStatus) {
     setLoading(true); setError("");
     try {
-      const result = await request(`${API}/admin`, {}, token);
+      const query = new URLSearchParams({ page: String(page), limit: "24", stockStatus: filter });
+      const result = await request(`${API}/admin?${query.toString()}`, {}, token);
       setProducts(result.products || []);
+      setPagination(result.pagination || { page, limit: 24, total: result.count || 0, totalPages: 1, hasNextPage: false, hasPreviousPage: false });
+      setInventoryPage(page);
     } catch (err) {
       setError(err.message);
     } finally { setLoading(false); }
@@ -117,7 +123,7 @@ export default function AdminProducts() {
       }
       setPassword("");
       setAdminToken(result.accessToken);
-      await loadProducts(result.accessToken);
+      await loadProducts(result.accessToken, 1, stockStatus);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -203,7 +209,7 @@ export default function AdminProducts() {
   }
 
   function logout() {
-    setPassword(""); setAdminToken(""); setProducts([]); resetForm(); setMessage(""); setError("");
+    setPassword(""); setAdminToken(""); setProducts([]); setInventoryPage(1); setPagination({ page: 1, limit: 24, total: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false }); resetForm(); setMessage(""); setError("");
   }
 
   return (
@@ -223,7 +229,7 @@ export default function AdminProducts() {
         </form>
       ) : (
         <>
-          <div className="catalog-toolbar"><div><strong>{products.length} products</strong><span>{products.filter((p) => p.active).length} active in store</span></div><div className="catalog-toolbar-actions"><button className="catalog-import" onClick={importCuratedProducts} disabled={importing || loading}>{importing ? "Importing…" : "Import 4 branded products"}</button><button className="catalog-logout" onClick={logout}>Logout</button></div></div>
+          <div className="catalog-toolbar"><div><strong>{pagination.total.toLocaleString("en-IN")} products</strong><span>{products.filter((p) => p.active).length} active on this page</span></div><div className="catalog-toolbar-actions"><button className="catalog-import" onClick={importCuratedProducts} disabled={importing || loading}>{importing ? "Importing…" : "Import 4 branded products"}</button><button className="catalog-logout" onClick={logout}>Logout</button></div></div>
           <section className="catalog-editor">
             <div className="catalog-section-title"><div><p>{editingId ? "EDIT LISTING" : "NEW LISTING"}</p><h2>{editingId ? "Update product" : "Add a product"}</h2></div>{editingId && <button className="catalog-cancel" type="button" onClick={resetForm}>Cancel edit</button>}</div>
             <form onSubmit={saveProduct}>
@@ -250,7 +256,7 @@ export default function AdminProducts() {
           {error && <p className="catalog-error" role="alert">{error}</p>}
           {message && <p className="catalog-success" role="status">{message}</p>}
           <section className="catalog-list">
-            <div className="catalog-section-title"><div><p>INVENTORY</p><h2>All products</h2></div><button className="catalog-refresh" onClick={loadProducts} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+            <div className="catalog-section-title"><div><p>INVENTORY</p><h2>All products</h2></div><div className="catalog-inventory-tools"><label className="catalog-stock-filter">Stock status<select value={stockStatus} onChange={(event) => { const next = event.target.value; setStockStatus(next); loadProducts(adminToken, 1, next); }}><option value="all">All inventory</option><option value="in-stock">In stock</option><option value="out-of-stock">Out of stock</option></select></label><button className="catalog-refresh" onClick={() => loadProducts()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div></div>
             {products.length === 0 ? <p className="catalog-empty">No products found. Add your first product above.</p> : products.map((product) => (
               <article className={`catalog-product ${product.active ? "" : "is-archived"}`} key={product._id}>
                 <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
@@ -258,6 +264,11 @@ export default function AdminProducts() {
                 <div className="catalog-product-actions"><button onClick={() => editProduct(product)}>Edit</button>{product.active ? <button className="catalog-hide" onClick={() => archiveProduct(product)}>Hide</button> : <button className="catalog-restore" onClick={() => restoreProduct(product)}>Restore</button>}</div>
               </article>
             ))}
+            {pagination.totalPages > 1 && <nav className="catalog-pagination" aria-label="Inventory pages">
+              <button type="button" onClick={() => loadProducts(adminToken, inventoryPage - 1)} disabled={loading || !pagination.hasPreviousPage}>Previous</button>
+              <span>Page {pagination.page} of {pagination.totalPages} · {pagination.total.toLocaleString("en-IN")} items</span>
+              <button type="button" onClick={() => loadProducts(adminToken, inventoryPage + 1)} disabled={loading || !pagination.hasNextPage}>Next</button>
+            </nav>}
           </section>
         </>
       )}
