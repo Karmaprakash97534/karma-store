@@ -520,6 +520,21 @@ function StoreApp() {
             <div className="marketplace-results">
               <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>Showing {filteredProducts.length} of {products.length} products</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
               <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
+              {(searchTerm.trim() || selectedCategory !== "All" || selectedBrand !== "All" || maxPrice < 50000 || minRating > 0 || inStockOnly || showWishlistOnly) && (
+                <div className="active-filter-bar" aria-label="Active filters">
+                  <div className="active-filter-summary"><strong>Active filters</strong><span>{[searchTerm.trim(), selectedCategory !== "All", selectedBrand !== "All", maxPrice < 50000, minRating > 0, inStockOnly, showWishlistOnly].filter(Boolean).length} applied</span></div>
+                  <div className="active-filter-chips">
+                    {searchTerm.trim() && <button type="button" className="active-filter-chip" onClick={() => setSearchTerm("")}>Search: “{searchTerm.trim()}” <span aria-hidden="true">×</span></button>}
+                    {selectedCategory !== "All" && <button type="button" className="active-filter-chip" onClick={() => setSelectedCategory("All")}>Category: {selectedCategory} <span aria-hidden="true">×</span></button>}
+                    {selectedBrand !== "All" && <button type="button" className="active-filter-chip" onClick={() => setSelectedBrand("All")}>Brand: {selectedBrand} <span aria-hidden="true">×</span></button>}
+                    {maxPrice < 50000 && <button type="button" className="active-filter-chip" onClick={() => setMaxPrice(50000)}>Up to ₹{maxPrice.toLocaleString("en-IN")} <span aria-hidden="true">×</span></button>}
+                    {minRating > 0 && <button type="button" className="active-filter-chip" onClick={() => setMinRating(0)}>{minRating}+ stars <span aria-hidden="true">×</span></button>}
+                    {inStockOnly && <button type="button" className="active-filter-chip" onClick={() => setInStockOnly(false)}>In stock <span aria-hidden="true">×</span></button>}
+                    {showWishlistOnly && <button type="button" className="active-filter-chip" onClick={() => setShowWishlistOnly(false)}>Wishlist <span aria-hidden="true">×</span></button>}
+                  </div>
+                  <button type="button" className="active-filter-clear" onClick={() => { setSearchTerm(""); setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setShowWishlistOnly(false); }}>Clear all filters</button>
+                </div>
+              )}
               {loading && <p className="load-message">Products load ho rahe hain...</p>}
               {!loading && error && <p className="load-message" role="alert">{error}</p>}
               {!loading && !error && products.length === 0 && <p className="load-message">Abhi koi product available nahi hai.</p>}
