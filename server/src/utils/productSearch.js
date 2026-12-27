@@ -22,11 +22,16 @@ class ProductSearchTrie {
     const normalized = normalize(display);
     if (!normalized) return;
 
-    let node = this.root;
-    for (const character of normalized) {
-      if (!node.children.has(character)) node.children.set(character, new TrieNode());
-      node = node.children.get(character);
-      node.words.set(normalized, display);
+    // Index the complete name and each word so "shirt" can find
+    // "Black Slim Fit Shirt", not only names beginning with "shirt".
+    const prefixes = new Set([normalized, ...normalized.split(/\s+/).filter(Boolean)]);
+    for (const prefix of prefixes) {
+      let node = this.root;
+      for (const character of prefix) {
+        if (!node.children.has(character)) node.children.set(character, new TrieNode());
+        node = node.children.get(character);
+        node.words.set(normalized, display);
+      }
     }
   }
 
