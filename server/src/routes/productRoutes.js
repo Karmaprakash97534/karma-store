@@ -18,7 +18,7 @@ async function getSuggestionIndex() {
   if (suggestionIndex && Date.now() - suggestionIndexBuiltAt < SUGGESTION_INDEX_TTL_MS) {
     return suggestionIndex;
   }
-  const products = await Product.find({ active: true }).select("name").lean();
+  const products = await Product.find({ active: true, approvalStatus: { $in: ["approved", null] } }).select("name").lean();
   const index = new ProductSearchTrie();
   for (const product of products) index.insert(product.name);
   suggestionIndex = index;
@@ -99,10 +99,57 @@ router.get("/suggestions", async (req, res, next) => {
 });
 router.get("/", async (req, res, next) => {
   try {
-    const products = await Product.find({ active: true }).sort({ createdAt: -1 }).lean();
+    const products = await Product.find({ active: true, approvalStatus: { $in: ["approved", null] } }).sort({ createdAt: -1 }).lean();
     res.json({ success: true, count: products.length, products });
   } catch (error) {
     next(error);
+  }
+});
+
+// Admin moderation queue contains seller-submitted products awaiting review.
+router.get("/admin/review-queue", requireAdmin, async (req, res, next) => {
+  try {
+    const products = await Product.find({
+      sellerId: { $ne: null },
+      $or: [{ approvalStatus: "pending" }, { approvalStatus: { $exists: false } }],
+    }).sort({ createdAt: 1 }).lean();
+    res.json({ success: true, count: products.length, products });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Admin approves or rejects only seller-owned submissions; decisions are explicit.
+router.patch("/admin/:id/review", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid product ID." });
+  const decision = String(req.body?.decision || "");
+  if (!["approved", "rejected"].includes(decision)) return res.status(400).json({ success: false, message: "Decision must be approved or rejected." });
+  try {
+    const product = await Product.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        sellerId: { $ne: null },
+        $or: [{ approvalStatus: "pending" }, { approvalStatus: { $exists: false } }],
+      },
+      { $set: { approvalStatus: decision, active: decision === "approved" } },
+      { new: true, runValidators: true }
+    );
+    if (!product) {
+      const exists = await Product.exists({ _id: req.params.id, sellerId: { $ne: null } });
+      return res.status(exists ? 409 : 404).json({
+        success: false,
+        message: exists ? "This product has already been reviewed." : "Seller product not found.",
+      });
+    }
+    invalidateSuggestionIndex();
+    res.json({
+      success: true,
+      message: decision === "approved" ? "Seller product approved and published." : "Seller product rejected and kept hidden.",
+      product,
+    });
+  } catch (error) {
+    console.error("Seller product review error:", error.message);
+    res.status(500).json({ success: false, message: "Seller product review failed." });
   }
 });
 
@@ -177,7 +224,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
 router.get("/:id", async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid product ID" });
-    const product = await Product.findOne({ _id: req.params.id, active: true }).lean();
+    const product = await Product.findOne({ _id: req.params.id, active: true, approvalStatus: { $in: ["approved", null] } }).lean();
     if (!product) return res.status(404).json({ success: false, message: "Product not found" });
     res.json({ success: true, product });
   } catch (error) {
