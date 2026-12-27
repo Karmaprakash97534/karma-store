@@ -34,9 +34,9 @@ function buildProductSuggestions(products, question, limit = 4) {
         (total, term) => total + (searchable.includes(term) ? (name.includes(term) ? 4 : 1) : 0),
         0
       );
-      return { product, score };
+      return { product, score, productSearchable: searchable };
     })
-    .filter((item) => terms.length === 0 || item.score > 0)
+    .filter((item) => terms.length === 0 || terms.every((term) => item.productSearchable.includes(term)))
     .sort((a, b) => b.score - a.score || Number(a.product.price) - Number(b.product.price))
     .slice(0, Math.max(1, Math.min(Number(limit) || 4, 4)))
     .map(({ product }) => ({
