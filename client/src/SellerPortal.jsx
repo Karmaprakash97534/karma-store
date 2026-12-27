@@ -91,7 +91,7 @@ export default function SellerPortal() {
   const stats = useMemo(() => ({
     total: products.length,
     live: products.filter((item) => item.active).length,
-    review: products.filter((item) => !item.active).length,
+    review: products.filter((item) => item.approvalStatus === "pending" || (!item.approvalStatus && !item.active)).length,
     stock: products.reduce((sum, item) => sum + Number(item.stock || 0), 0),
   }), [products]);
 
@@ -262,7 +262,7 @@ export default function SellerPortal() {
           <section className="seller-stat-grid" id="overview">
             <article><span>Total listings</span><strong>{stats.total}</strong><small>All submitted products</small></article>
             <article><span>Live listings</span><strong>{stats.live}</strong><small>Visible in the store</small></article>
-            <article><span>Awaiting review</span><strong>{stats.review}</strong><small>Inactive / review required</small></article>
+            <article><span>Awaiting review</span><strong>{stats.review}</strong><small>Waiting for admin decision</small></article>
             <article><span>Units in stock</span><strong>{stats.stock.toLocaleString("en-IN")}</strong><small>Across your listings</small></article>
           </section>
           <section className="seller-panel" id="add-product">
@@ -282,7 +282,7 @@ export default function SellerPortal() {
             <div className="seller-panel-heading"><div><p className="seller-portal-kicker">YOUR CATALOGUE</p><h2>My inventory</h2><p>Only products connected to your seller account appear here.</p></div><span>{products.length} products</span></div>
             {products.length === 0 ? <div className="seller-empty-state"><strong>No products yet</strong><p>Apna first product upar wale form se submit karein.</p></div> : (
               <div className="seller-table-wrap"><table className="seller-inventory-table"><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Listing status</th><th>Action</th></tr></thead><tbody>
-                {products.map((item) => <tr key={item._id}><td><div className="seller-product-cell">{item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="seller-product-placeholder">K</span>}<div><strong>{item.name}</strong><small>{item.category}</small></div></div></td><td>{money(item.price)}</td><td>{Number(item.stock || 0)}</td><td><span className={`seller-status ${item.active ? "live" : "review"}`}>{item.active ? "Live" : "Pending / hidden"}</span></td><td><button className="seller-row-action" disabled={!item.active} onClick={() => archiveProduct(item._id)}>Hide listing</button></td></tr>)}
+                {products.map((item) => <tr key={item._id}><td><div className="seller-product-cell">{item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="seller-product-placeholder">K</span>}<div><strong>{item.name}</strong><small>{item.category}</small></div></div></td><td>{money(item.price)}</td><td>{Number(item.stock || 0)}</td><td><span className={`seller-status ${item.active ? "live" : item.approvalStatus === "rejected" ? "rejected" : "review"}`}>{item.approvalStatus === "rejected" ? "Rejected" : item.approvalStatus === "pending" || (!item.approvalStatus && !item.active) ? "Awaiting review" : item.active ? "Live" : "Hidden by seller"}</span></td><td><button className="seller-row-action" disabled={!item.active} onClick={() => archiveProduct(item._id)}>Hide listing</button></td></tr>)}
               </tbody></table></div>
             )}
           </section>
