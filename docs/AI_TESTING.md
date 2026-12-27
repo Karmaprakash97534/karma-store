@@ -57,3 +57,11 @@ The returned object contains test case IDs, descriptions, sample test data, expe
 4. Persist approved test runs and results separately from customer orders.
 
 Do not expose test execution or internal diagnostics to public seller/customer endpoints. Do not run destructive tests against production data.
+
+## Checkout and stock safety coverage
+
+- Checkout input validation rejects malformed product IDs, invalid sizes/quantities, empty carts, oversized carts, and aggregated quantities beyond JavaScript's safe integer range.
+- Price and shipping calculations use server-loaded product prices; client-submitted prices are not trusted by the order route.
+- Stock reservation tests simulate conditional atomic updates, competing reservations, and rollback after a later item fails.
+- These are isolated unit tests with an in-memory stock simulator, not live MongoDB concurrency tests.
+- The current multi-product reservation flow uses compensating stock updates, not a MongoDB transaction. If a database/network failure occurs during rollback itself, stock reconciliation may require operational review. A replica-set-backed transaction and integration test are a future hardening step.
