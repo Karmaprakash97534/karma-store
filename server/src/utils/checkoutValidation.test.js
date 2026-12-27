@@ -46,6 +46,13 @@ test("rejects duplicate rows whose aggregated quantity exceeds safe integer rang
   assert.match(result.error, /quantity limit/);
 });
 
+test("rejects invalid and overflowing server-side order totals", () => {
+  assert.match(calculateOrderTotals([]).error, /valid products/);
+  assert.match(calculateOrderTotals([{ price: -1, quantity: 1 }]).error, /price|quantity/);
+  assert.match(calculateOrderTotals([{ price: 10, quantity: 1.5 }]).error, /price|quantity/);
+  assert.match(calculateOrderTotals([{ price: Number.MAX_VALUE, quantity: 2 }]).error, /total limit/);
+});
+
 test("calculates totals from server-loaded order item prices", () => {
   // Client-supplied price is intentionally absent: route builds these values from Product records.
   assert.deepEqual(calculateOrderTotals([{ price: 1000, quantity: 2 }]), {
