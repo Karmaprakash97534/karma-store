@@ -40,3 +40,17 @@ test("activation tokens are random and only their hashes are stored", () => {
   assert.notEqual(first.token, second.token);
   assert.notEqual(first.tokenHash, first.token);
 });
+
+
+test("seller token verification fails closed when the JWT secret is missing or weak", () => {
+  const previous = process.env.SELLER_JWT_SECRET;
+  try {
+    delete process.env.SELLER_JWT_SECRET;
+    assert.equal(verifyAccessToken("header.payload.signature"), null);
+    process.env.SELLER_JWT_SECRET = "too-short";
+    assert.equal(verifyAccessToken("header.payload.signature"), null);
+  } finally {
+    if (previous === undefined) delete process.env.SELLER_JWT_SECRET;
+    else process.env.SELLER_JWT_SECRET = previous;
+  }
+});
