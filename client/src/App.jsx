@@ -350,7 +350,8 @@ function StoreApp() {
 
       <header className="navbar">
         <a className="logo" href="#home" aria-label="KARVIO home">
-          KAR<span>V</span>IO<span className="logo-dot">.</span>
+          <span className="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><path d="M8 6h7v12L27 6h9L22 20l14 14H26L15 23v11H8z" fill="currentColor"/><path d="M29 28h7v6h-7z" fill="#ff7a1a"/></svg></span>
+          <span className="brand-word">KARVIO<span className="logo-dot">.</span><small>DISCOVER MORE. SHOP BETTER.</small></span>
         </a>
         <label className="header-search">
           <span className="sr-only">Search the KARVIO catalogue</span>
@@ -640,16 +641,16 @@ function StoreApp() {
         </section>
       </main>
 
-      <footer>
-        <a className="logo" href="#home">
-          KAR<span>V</span>IO<span className="logo-dot">.</span>
-        </a>
-
-        <p>Discover More. Shop Better. Your everyday marketplace for fashion, tech, home and more.</p>
-
-        <small>© {new Date().getFullYear()} KARVIO</small>
-        <a className="footer-track-link" href="/track">Track your order</a>
-        <a className="footer-track-link" href="/sell">Become a seller</a>
+      <footer className="brand-footer">
+        <div className="footer-brand-lockup">
+          <a className="logo" href="#home" aria-label="KARVIO home">
+            <span className="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><path d="M8 6h7v12L27 6h9L22 20l14 14H26L15 23v11H8z" fill="currentColor"/><path d="M29 28h7v6h-7z" fill="#ff7a1a"/></svg></span>
+            <span className="brand-word">KARVIO<span className="logo-dot">.</span><small>DISCOVER MORE. SHOP BETTER.</small></span>
+          </a>
+          <p>One destination for everyday discoveries—fashion, technology, home and more.</p>
+        </div>
+        <div className="footer-links"><strong>SHOP KARVIO</strong><a className="footer-track-link" href="#categories">Explore categories</a><a className="footer-track-link" href="/track">Track your order</a><a className="footer-track-link" href="/sell">Become a seller</a></div>
+        <div className="footer-signoff"><small>© {new Date().getFullYear()} KARVIO. All rights reserved.</small><span>Made for better everyday shopping.</span></div>
       </footer>
 
       {quickViewProduct && (
