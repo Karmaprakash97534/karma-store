@@ -38,3 +38,9 @@ test("rejects missing or oversized business address", () => {
   assert.match(validateApplication({ ...valid, businessAddress: " " }).error, /address/);
   assert.match(validateApplication({ ...valid, businessAddress: "x".repeat(501) }).error, /address/);
 });
+
+test("enforces documented maximum field lengths", () => {
+  assert.match(validateApplication({ ...valid, businessName: "b".repeat(121) }).error, /Business name/);
+  assert.match(validateApplication({ ...valid, ownerName: "o".repeat(101) }).error, /Owner name/);
+  assert.match(validateApplication({ ...valid, email: "a".repeat(245) + "@b.com" }).error, /email/);
+});
