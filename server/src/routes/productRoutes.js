@@ -38,12 +38,12 @@ function validateProduct(body) {
   const image = String(body.image || "").trim();
   const images = Array.isArray(body.images)
     ? body.images.map((url) => String(url).trim()).filter(Boolean)
-    : String(body.images || "").split(/[\\n,]+/).map((url) => url.trim()).filter(Boolean);
+    : String(body.images || "").split(/[\r\n,]+/).map((url) => url.trim()).filter(Boolean);
   const material = String(body.material || "").trim();
   const fit = String(body.fit || "").trim();
   const features = Array.isArray(body.features)
     ? body.features.map((feature) => String(feature).trim()).filter(Boolean)
-    : String(body.features || "").split(/[\\n,]+/).map((feature) => feature.trim()).filter(Boolean);
+    : String(body.features || "").split(/[\r\n,]+/).map((feature) => feature.trim()).filter(Boolean);
   const styleCode = String(body.styleCode || "").trim();
   const sourceUrl = String(body.sourceUrl || "").trim();
   const sizes = Array.isArray(body.sizes)
