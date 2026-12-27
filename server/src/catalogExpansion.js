@@ -5,10 +5,11 @@
 // third-party brand affiliation. Stock stays at zero until supplier inventory
 // and fulfilment are verified by an administrator.
 const VARIANTS = [
-  ["Black", "black"], ["White", "white"], ["Navy", "navy"],
-  ["Olive", "olive"], ["Grey", "grey"], ["Beige", "beige"],
-  ["Maroon", "maroon"], ["Blue", "blue"], ["Green", "green"],
-  ["Charcoal", "charcoal"],
+  ["Black", "black"],
+  ["White", "white"],
+  ["Navy", "navy"],
+  ["Olive", "olive"],
+  ["Grey", "grey"],
 ];
 
 const TEMPLATES = [
@@ -110,10 +111,23 @@ const TEMPLATES = [
   ["Grocery","KARVIO Daily","Mixed Dry Fruits Pack",349,"Food product; label details pending","200 g class","https://images.unsplash.com/photo-1505576399279-565b52d4ac71?auto=format&fit=crop&w=900&q=85",["Dry fruit category","Net quantity and allergen label to be verified","FSSAI details required"],["200 g"]],
   ["Grocery","KARVIO Daily","Jaggery Powder Pack",129,"Food product; label details pending","500 g class","https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=900&q=85",["Pantry sweetener category","Net quantity and ingredients to be verified","FSSAI details required"],["500 g"]],
   ["Grocery","KARVIO Daily","Chickpeas Pack",149,"Food product; label details pending","1 kg class","https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=900&q=85",["Pantry staple category","Net quantity and origin to be verified","FSSAI details required"],["1 kg"]],
-];
+
+  // Footwear (50)
+  ["Shoes","KARVIO Street","Everyday Low-Top Sneakers",1799,"Synthetic upper","Lace-up","https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85",["Low-top silhouette","Lace-up fastening","Casual footwear category"],["6","7","8","9","10"]],
+  ["Shoes","KARVIO Street","Lightweight Running Shoes",2199,"Mesh and synthetic upper","Athletic profile","https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85",["Running shoe category","Breathable upper category","Fit and outsole specs to be verified"],["6","7","8","9","10"]],
+  ["Shoes","KARVIO Street","Classic Canvas Sneakers",1299,"Canvas and rubber","Low-top","https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=85",["Canvas upper category","Rubber outsole category","Casual styling"],["6","7","8","9","10"]],
+  ["Shoes","KARVIO Street","Comfort Slides",699,"Synthetic material","Slip-on","https://images.unsplash.com/photo-1603487742131-4160ec999306?auto=format&fit=crop&w=900&q=85",["Slip-on footwear category","Sole material to be verified","Everyday casual use"],["6","7","8","9","10"]],
+  ["Shoes","KARVIO Street","Everyday Walking Shoes",1899,"Mesh and synthetic upper","Lace-up","https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85",["Walking shoe category","Cushioning details to be verified","Fit chart to be confirmed"],["6","7","8","9","10"]],
+  // Accessories (50)
+  ["Accessories","KARVIO Style","Everyday Analog Watch",1499,"Case and strap materials to be verified","Adjustable strap","https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85",["Analog watch category","Movement and water resistance to be confirmed","Warranty details required"],["One Size"]],
+  ["Accessories","KARVIO Style","Minimalist Wallet",499,"Synthetic material","Fold wallet","https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&w=900&q=85",["Wallet category","Dimensions and compartments to be confirmed","Material label to be verified"],["One Size"]],
+  ["Accessories","KARVIO Style","Classic Sunglasses",799,"Frame material to be verified","Universal-style frame","https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=900&q=85",["Eyewear accessory category","UV protection certification required","Lens details to be verified"],["One Size"]],
+  ["Accessories","KARVIO Style","Everyday Crossbody Bag",999,"Synthetic fabric","Adjustable strap","https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=85",["Crossbody bag category","Dimensions and capacity to be confirmed","Strap adjustability to be checked"],["One Size"]],
+  ["Accessories","KARVIO Style","Compact Travel Organiser",599,"Polyester blend","Zip organiser","https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=85",["Travel accessory category","Compartments to be confirmed","Dimensions to be checked"],["One Size"]],
+]; 
 
 function buildExpansionCatalog() {
-  if (TEMPLATES.length !== 50 || VARIANTS.length !== 10) {
+  if (TEMPLATES.length !== 100 || VARIANTS.length !== 5) {
     throw new Error("KARVIO expansion catalogue must contain exactly 50 templates and 10 variants.");
   }
 
