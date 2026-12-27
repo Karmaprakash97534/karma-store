@@ -73,8 +73,8 @@ export default function AdminProducts() {
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), image: product.image || "",
-      images: (product.images || []).join("\\n"), material: product.material || "",
-      fit: product.fit || "", features: (product.features || []).join("\\n"),
+      images: (product.images || []).join("\n"), material: product.material || "",
+      fit: product.fit || "", features: (product.features || []).join("\n"),
       styleCode: product.styleCode || "", sourceUrl: product.sourceUrl || "",
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
@@ -90,8 +90,8 @@ export default function AdminProducts() {
       price: Number(form.price),
       stock: Number(form.stock),
       sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean),
-      images: form.images.split(/\\n+/).map((url) => url.trim()).filter(Boolean),
-      features: form.features.split(/\\n+/).map((feature) => feature.trim()).filter(Boolean),
+      images: form.images.split(/\r?\n+/).map((url) => url.trim()).filter(Boolean),
+      features: form.features.split(/\r?\n+/).map((feature) => feature.trim()).filter(Boolean),
     };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
