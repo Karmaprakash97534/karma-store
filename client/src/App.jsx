@@ -5,6 +5,7 @@ import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
+import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -86,7 +87,7 @@ function StoreApp() {
       if (!savedCart) return [];
 
       const parsedCart = JSON.parse(savedCart);
-      return Array.isArray(parsedCart) ? parsedCart : [];
+      return normalizeCartItems(parsedCart);
     } catch (err) {
       console.error("Saved cart load nahi hua:", err);
       return [];
@@ -223,77 +224,24 @@ function StoreApp() {
   const grandTotal = cartTotal + shippingFee;
 
   function addToCart(product) {
-    const sizes =
-      Array.isArray(product.sizes) && product.sizes.length > 0
-        ? product.sizes
-        : ["One Size"];
-
+    const sizes = Array.isArray(product.sizes) && product.sizes.length > 0 ? product.sizes : ["One Size"];
     const size = selectedSizes[product._id] || sizes[0];
-    const stock = Number(product.stock || 0);
-    const key = `${product._id}-${size}`;
-    const existingItem = cart.find((item) => item.key === key);
-
-    if (stock <= 0) {
-      alert("Yeh product abhi out of stock hai.");
+    const outcome = addCartItem(cart, { ...product, image: getProductImage(product) }, size, 1);
+    if (!outcome.added) {
+      const message = outcome.reason === "out-of-stock"
+        ? "Yeh product abhi out of stock hai."
+        : outcome.reason === "stock-limit"
+          ? "Stock mein isse zyada quantity available nahi hai."
+          : "Product cart mein add nahi ho saka.";
+      alert(message);
       return;
     }
-
-    if (existingItem && existingItem.quantity >= stock) {
-      alert("Stock mein isse zyada quantity available nahi hai.");
-      return;
-    }
-
-    setCart((currentCart) => {
-      const existing = currentCart.find((item) => item.key === key);
-
-      if (existing) {
-        return currentCart.map((item) =>
-          item.key === key
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-
-      return [
-        ...currentCart,
-        {
-          key,
-          productId: product._id,
-          name: product.name,
-          price: Number(product.price),
-          image: getProductImage(product),
-          size,
-          stock,
-          quantity: 1,
-        },
-      ];
-    });
-
+    setCart(outcome.items);
     setCartOpen(true);
   }
 
   function changeQuantity(item, change) {
-    const newQuantity = item.quantity + change;
-
-    if (newQuantity <= 0) {
-      setCart((currentCart) =>
-        currentCart.filter((cartItem) => cartItem.key !== item.key)
-      );
-      return;
-    }
-
-    if (newQuantity > item.stock) {
-      alert("Itna stock available nahi hai.");
-      return;
-    }
-
-    setCart((currentCart) =>
-      currentCart.map((cartItem) =>
-        cartItem.key === item.key
-          ? { ...cartItem, quantity: newQuantity }
-          : cartItem
-      )
-    );
+    setCart((currentCart) => updateCartQuantity(currentCart, item.key, change));
   }
 
   function removeFromCart(key) {
