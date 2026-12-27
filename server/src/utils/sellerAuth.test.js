@@ -54,3 +54,33 @@ test("seller token verification fails closed when the JWT secret is missing or w
     else process.env.SELLER_JWT_SECRET = previous;
   }
 });
+
+test("seller access token rejects expired tokens and invalid seller claims", () => {
+  const crypto = require("node:crypto");
+  const previous = process.env.SELLER_JWT_SECRET;
+  const secret = "test-only-secret-with-at-least-32-bytes";
+  process.env.SELLER_JWT_SECRET = secret;
+  const makeToken = (payload) => {
+    const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+    const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    const data = header + "." + body;
+    const signature = crypto.createHmac("sha256", secret).update(data).digest("base64url");
+    return data + "." + signature;
+  };
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    assert.equal(verifyAccessToken(makeToken({
+      sub: "507f1f77bcf86cd799439011", role: "seller", iat: now - 90000, exp: now - 1,
+    })), null);
+    assert.equal(verifyAccessToken(makeToken({
+      sub: "not-an-object-id", role: "seller", iat: now, exp: now + 3600,
+    })), null);
+    assert.equal(verifyAccessToken(makeToken({
+      sub: "507f1f77bcf86cd799439011", role: "admin", iat: now, exp: now + 3600,
+    })), null);
+  } finally {
+    if (previous === undefined) delete process.env.SELLER_JWT_SECRET;
+    else process.env.SELLER_JWT_SECRET = previous;
+  }
+});
+
