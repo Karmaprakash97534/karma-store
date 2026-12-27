@@ -15,7 +15,7 @@ const {
 } = require("../utils/sellerAuth");
 
 const router = express.Router();
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;\nconst APPLICATION_WINDOW_MS = 60 * 60 * 1000;\nconst MAX_APPLICATION_ATTEMPTS = 5;
 const MAX_LOGIN_ATTEMPTS = 10;
 const MAX_ACTIVATION_ATTEMPTS = 5;
 const consumeRateLimit = createMongoRateLimiter({ model: RateLimitAttempt });
@@ -42,6 +42,17 @@ function validateApplication(body) {
 
 // Public seller application. Applications remain pending until admin review.
 router.post("/applications", async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  let allowed;
+  try {
+    allowed = await consumeRateLimit({ scope: "seller-application", ip, limit: MAX_APPLICATION_ATTEMPTS, windowMs: APPLICATION_WINDOW_MS });
+  } catch (err) {
+    console.error("Seller application rate-limit error:", err.message);
+    return res.status(503).json({ success: false, message: "Seller applications are temporarily unavailable. Please try again." });
+  }
+  if (!allowed) {
+    return res.status(429).json({ success: false, message: "Too many seller applications from this network. Try again in one hour." });
+  }
   const validation = validateApplication(req.body || {});
   if (validation.error) return res.status(400).json({ success: false, message: validation.error });
   try {
