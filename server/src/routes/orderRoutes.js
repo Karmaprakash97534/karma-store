@@ -176,6 +176,7 @@ router.post("/", async (req, res) => {
         {
           _id: id,
           active: true,
+          approvalStatus: { $in: ["approved", null] },
           stock: { $gte: quantity },
         },
         { $inc: { stock: -quantity } }
