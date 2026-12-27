@@ -99,6 +99,9 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
   if (!/^[a-f\d]{24}$/i.test(id)) return res.status(400).json({ success: false, message: "Invalid application ID." });
   const status = String(req.body?.status || "");
   if (!["approved", "rejected"].includes(status)) return res.status(400).json({ success: false, message: "Status must be approved or rejected." });
+  const rejectionReason = String(req.body?.rejectionReason || "").trim();
+  if (status === "rejected" && !rejectionReason) return res.status(400).json({ success: false, message: "A rejection reason is required." });
+  if (rejectionReason.length > 500) return res.status(400).json({ success: false, message: "Rejection reason must be 500 characters or fewer." });
 
   try {
     const application = await SellerApplication.findById(id);
@@ -167,6 +170,7 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
     }
 
     application.status = status;
+    application.rejectionReason = status === "rejected" ? rejectionReason : "";
     application.reviewedAt = new Date();
     await application.save();
 
