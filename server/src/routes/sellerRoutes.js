@@ -380,7 +380,7 @@ router.get("/me/orders", requireSeller, async (req, res, next) => {
   try {
     const orders = await Order.find({ "sellerOrders.sellerId": req.seller._id })
       .sort({ createdAt: -1 })
-      .select("_id createdAt customer sellerOrders")
+      .select("_id createdAt customer status sellerOrders")
       .lean();
 
     const sellerOrders = orders.flatMap((order) =>
@@ -390,6 +390,7 @@ router.get("/me/orders", requireSeller, async (req, res, next) => {
           orderId: order._id,
           createdAt: order.createdAt,
           customer: order.customer,
+          orderStatus: order.status,
           sellerOrder: entry,
         }))
     );
@@ -423,6 +424,7 @@ router.patch("/me/orders/:orderId/status", requireSeller, async (req, res) => {
   try {
     const order = await Order.findOne({ _id: orderId, "sellerOrders.sellerId": req.seller._id });
     if (!order) return res.status(404).json({ success: false, message: "Order not found in your seller account." });
+    if (order.status === "Cancelled") return res.status(409).json({ success: false, message: "This customer order was cancelled. Fulfillment updates are disabled." });
 
     const sellerOrder = order.sellerOrders.find(
       (entry) => String(entry.sellerId) === String(req.seller._id)
