@@ -96,6 +96,12 @@ test("checkout allocates seller suborders from database ownership and isolates s
 
     const order = await Order.findById(orderId).lean();
     assert.equal(order.sellerOrders.length, 2);
+
+    const tracking = await request(`/api/v1/orders/track/${orderId}?phone=9876543212`);
+    assert.equal(tracking.status, 200);
+    assert.equal(tracking.body.order.sellerOrders.length, 2);
+    assert.ok(tracking.body.order.sellerOrders.every((entry) => typeof entry.sellerId.businessName === "string"));
+    assert.equal(Object.hasOwn(tracking.body.order, "customer"), false, "tracking must not expose customer address or profile fields");
     const groupA = order.sellerOrders.find((entry) => String(entry.sellerId) === String(sellerA._id));
     const groupB = order.sellerOrders.find((entry) => String(entry.sellerId) === String(sellerB._id));
     assert.equal(groupA.items[0].productId.toString(), productA._id.toString());
