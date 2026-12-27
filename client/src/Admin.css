@@ -240,3 +240,151 @@
     padding: 16px;
   }
 }
+
+
+/* KARVIO commerce admin — seller-console visual system */
+.admin-page {
+  background: radial-gradient(circle at 12% 8%, rgba(255,122,26,.12), transparent 28%), #f3f5f9;
+  color: #172033;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+.admin-header {
+  max-width: 1180px;
+  padding: 14px 2px 22px;
+  border-bottom: 1px solid #e1e6ef;
+}
+.admin-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: #f07824 !important;
+  font-size: 11px !important;
+  font-weight: 850;
+  letter-spacing: 2.4px;
+}
+.admin-header h1 {
+  color: #111b2e;
+  font-size: clamp(30px, 4vw, 42px);
+  font-weight: 850;
+  letter-spacing: -1.5px;
+}
+.admin-header > div:first-child > p:last-child {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+.admin-toolbar-actions { align-items: center; }
+.admin-store-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #d7deea;
+  border-radius: 9px;
+  background: #fff;
+  color: #27344a;
+  font-size: 13px;
+  transition: border-color .18s ease, transform .18s ease;
+}
+.admin-store-link:hover { border-color: #ff8a3d; transform: translateY(-1px); }
+.admin-login {
+  position: relative;
+  max-width: 470px;
+  margin: clamp(38px, 8vh, 82px) auto 24px;
+  padding: clamp(24px, 4vw, 38px);
+  overflow: hidden;
+  border: 1px solid #e1e6ef;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 22px 65px rgba(19, 32, 55, .10);
+}
+.admin-login::before {
+  content: "K";
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 22px;
+  border-radius: 13px;
+  background: #111b2e;
+  color: #ff8a3d;
+  font-size: 27px;
+  font-weight: 950;
+  box-shadow: 0 7px 18px rgba(17,27,46,.2);
+}
+.admin-login h2 {
+  margin: 0 0 9px;
+  color: #111b2e;
+  font-size: 25px;
+  font-weight: 850;
+  letter-spacing: -.6px;
+}
+.admin-login > p:not(.admin-error) {
+  margin: 0 0 24px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.admin-login label {
+  margin: 0 0 8px;
+  color: #344158;
+  font-size: 12px;
+  font-weight: 800;
+}
+.admin-login input {
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #cfd7e4;
+  border-radius: 9px;
+  outline: none;
+  font: inherit;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.admin-login input:focus {
+  border-color: #f07824;
+  box-shadow: 0 0 0 3px rgba(240,120,36,.15);
+}
+.admin-login button, .admin-toolbar button {
+  min-height: 46px;
+  border-radius: 9px;
+  background: #ff812e;
+  color: #151d2b;
+  font-weight: 850;
+  transition: transform .18s ease, box-shadow .18s ease, opacity .18s ease;
+}
+.admin-login button:hover:not(:disabled), .admin-toolbar button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(240,120,36,.22);
+}
+.admin-login button:focus-visible, .admin-toolbar button:focus-visible, .admin-store-link:focus-visible,
+.admin-status-controls select:focus-visible {
+  outline: 3px solid rgba(240,120,36,.35);
+  outline-offset: 3px;
+}
+.admin-error {
+  padding: 11px 13px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff5f5;
+  font-size: 13px;
+}
+.admin-toolbar, .admin-empty, .admin-order-card {
+  border-color: #e1e6ef;
+  border-radius: 14px;
+  box-shadow: 0 8px 26px rgba(19,32,55,.045);
+}
+.admin-toolbar { background: #111b2e; color: #fff; }
+.admin-toolbar p { color: #c4cede; }
+.admin-toolbar .admin-logout { background: #fff; color: #26334a; }
+.admin-order-card { padding: 22px; }
+.admin-status-controls select { border: 1px solid #cfd7e4; border-radius: 8px; min-height: 42px; }
+.admin-footer { color: #8994a7; }
+@media (max-width: 700px) {
+  .admin-page { padding: 16px; }
+  .admin-header { gap: 16px; }
+  .admin-header .admin-toolbar-actions { width: 100%; }
+  .admin-header .admin-store-link { flex: 1; font-size: 12px; }
+  .admin-login { margin-top: 34px; }
+}
