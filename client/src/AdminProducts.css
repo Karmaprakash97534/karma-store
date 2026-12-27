@@ -5,3 +5,39 @@
 .catalog-import:disabled{opacity:.55;cursor:not-allowed}
 .catalog-logout:focus-visible,.catalog-import:focus-visible,.catalog-refresh:focus-visible,.catalog-product-actions button:focus-visible{outline:3px solid #fbbf24;outline-offset:3px}
 @media(max-width:650px){.catalog-toolbar{align-items:stretch;flex-direction:column;gap:12px}.catalog-toolbar-actions{width:100%;flex-wrap:wrap}.catalog-toolbar-actions button{flex:1}}
+
+/* Align catalogue sign-in with the KARVIO seller console */
+.catalog-admin {
+  background: radial-gradient(circle at 12% 8%, rgba(255,122,26,.12), transparent 28%), #f3f5f9;
+  color: #172033;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+.catalog-admin-header { border-bottom: 1px solid #e1e6ef; }
+.catalog-brand { color: #111b2e; }
+.catalog-login {
+  max-width: 470px;
+  margin: clamp(38px, 8vh, 82px) auto 24px;
+  padding: clamp(24px, 4vw, 38px);
+  border: 1px solid #e1e6ef;
+  border-radius: 18px;
+  box-shadow: 0 22px 65px rgba(19,32,55,.10);
+}
+.catalog-login::before {
+  content: "K";
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 22px;
+  border-radius: 13px;
+  background: #111b2e;
+  color: #ff8a3d;
+  font-size: 27px;
+  font-weight: 950;
+}
+.catalog-login h2 { color: #111b2e; font-size: 25px; font-weight: 850; }
+.catalog-login label { color: #344158; font-size: 12px; font-weight: 800; }
+.catalog-login input { min-height: 48px; border-color: #cfd7e4; border-radius: 9px; }
+.catalog-login input:focus { outline: none; border-color: #f07824; box-shadow: 0 0 0 3px rgba(240,120,36,.15); }
+.catalog-login button, .catalog-save, .catalog-import { background: #ff812e; color: #151d2b; border-radius: 9px; font-weight: 850; }
+.catalog-login button:focus-visible, .catalog-save:focus-visible, .catalog-import:focus-visible { outline: 3px solid rgba(240,120,36,.35); outline-offset: 3px; }
