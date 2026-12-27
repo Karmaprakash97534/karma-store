@@ -26,7 +26,8 @@ const allowedOrigins = [...new Set([
 ])];
 
 const isAllowedVercelPreview = (origin = "") =>
-  /^https:\/\/karma-store-x45e-[a-z0-9-]+\.vercel\.app$/i.test(origin);
+  /^https:\/\/karma-store-rkr5-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+  /^https:\/\/karma-store-x45e-[a-z0-9-]+-prakash-vishwakarmas-projects\.vercel\.app$/i.test(origin);
 
 app.use(cors({
   origin: (origin, callback) => {
