@@ -139,8 +139,36 @@ router.get("/", async (req, res, next) => {
 // Admin catalogue includes inactive products for restoration and stock management.
 router.get("/admin", requireAdmin, async (req, res, next) => {
   try {
-    const products = await Product.find().sort({ updatedAt: -1 }).lean();
-    res.json({ success: true, count: products.length, products });
+    const pagination = parsePagination(req.query);
+
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
+    if (!pagination.enabled) {
+      const products = await Product.find().sort({ updatedAt: -1 }).lean();
+      return res.json({ success: true, count: products.length, products });
+    }
+
+    const { page, limit, skip } = pagination.value;
+    const [products, total] = await Promise.all([
+      Product.find().sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
+      Product.countDocuments(),
+    ]);
+
+    return res.json({
+      success: true,
+      count: products.length,
+      products,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasNextPage: skip + products.length < total,
+        hasPreviousPage: page > 1,
+      },
+    });
   } catch (error) {
     next(error);
   }
