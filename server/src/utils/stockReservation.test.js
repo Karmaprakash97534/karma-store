@@ -70,3 +70,32 @@ test("rollback is safe to call again after all reservations are restored", async
   await result.rollback();
   assert.equal(inventory.stock.get("A"), 3);
 });
+
+
+test("exposes a retry when a stock restore fails during reservation rollback", async () => {
+  const inventory = makeInventory({ A: 5, B: 5 });
+  let restoreAttempts = 0;
+  await assert.rejects(
+    reserveStock(
+      new Map([["A", 2], ["B", 1]]),
+      async (id, quantity) => {
+        if (id === "B") throw new Error("simulated database failure");
+        return inventory.decrement(id, quantity);
+      },
+      async (id, quantity) => {
+        restoreAttempts += 1;
+        if (restoreAttempts === 1) throw new Error("temporary restore failure");
+        return inventory.restore(id, quantity);
+      }
+    ),
+    async (error) => {
+      assert.match(error.message, /simulated database failure/);
+      assert.match(error.rollbackError.message, /temporary restore failure/);
+      assert.equal(typeof error.rollback, "function");
+      await error.rollback();
+      return true;
+    }
+  );
+  assert.equal(inventory.stock.get("A"), 5);
+  assert.equal(inventory.stock.get("B"), 5);
+});
