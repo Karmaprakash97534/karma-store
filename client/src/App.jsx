@@ -28,7 +28,7 @@ function getProductFallbackImage(category = "") {
 }
 
 const marketplaceCategories = [
-  { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"] },
+  { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "women's fashion", "men's fashion", "t-shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "accessories", "watches", "bags"] },
   { name: "Electronics", icon: "🎧", detail: "Mobiles, audio & gadgets", matches: ["electronics", "mobiles", "audio", "computers", "accessories"] },
   { name: "Home & Kitchen", icon: "🏠", detail: "Home, decor & appliances", matches: ["home & kitchen", "home", "kitchen", "furniture", "appliances", "decor"] },
   { name: "Beauty", icon: "✨", detail: "Skincare & personal care", matches: ["beauty", "skincare", "makeup", "personal care"] },
@@ -37,6 +37,24 @@ const marketplaceCategories = [
   { name: "Books", icon: "📚", detail: "Books & stationery", matches: ["books", "stationery"] },
   { name: "Grocery", icon: "🛒", detail: "Daily essentials", matches: ["grocery", "groceries", "daily essentials"] },
 ];
+
+function getProductRating(product) {
+  const rawRating = product.averageRating ?? product.rating?.average ?? product.rating;
+  const rating = Number(typeof rawRating === "object" ? rawRating?.value : rawRating);
+  const count = Number(product.numReviews ?? product.reviewCount ?? product.rating?.count ?? 0);
+  return Number.isFinite(rating) && rating > 0 && count > 0 ? { value: Math.min(5, rating), count } : null;
+}
+
+function ProductRating({ product }) {
+  const rating = getProductRating(product);
+  if (!rating) return <p className="product-rating-empty">☆ No ratings yet</p>;
+  const rounded = Math.round(rating.value);
+  return <div className="product-rating" aria-label={"Rated " + rating.value.toFixed(1) + " out of 5 from " + rating.count + " reviews"}>
+    <span className="product-rating-stars" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => index < rounded ? "★" : "☆").join("")}</span>
+    <strong>{rating.value.toFixed(1)}</strong>
+    <span>({rating.count.toLocaleString("en-IN")} reviews)</span>
+  </div>;
+}
 
 function StoreApp() {
   const [products, setProducts] = useState([]);
@@ -47,6 +65,10 @@ function StoreApp() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
+  const [maxPrice, setMaxPrice] = useState(50000);
+  const [minRating, setMinRating] = useState(0);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState(null);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -71,7 +93,7 @@ function StoreApp() {
     }
   });
 
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(() => new URLSearchParams(window.location.search).get("cart") === "open");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
@@ -184,10 +206,14 @@ function StoreApp() {
       const matchesSearch = !query || [product.name, product.brand, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
       const matchesBrand = selectedBrand === "All" || String(product.brand || "").trim() === selectedBrand;
+      const matchesPrice = Number(product.price || 0) <= maxPrice;
+      const ratingData = getProductRating(product);
+      const matchesRating = minRating === 0 || (ratingData && ratingData.value >= minRating);
+      const matchesStock = !inStockOnly || Number(product.stock) > 0;
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
-      return matchesSearch && matchesCategory && matchesBrand && matchesWishlist;
+      return matchesSearch && matchesCategory && matchesBrand && matchesWishlist && matchesPrice && matchesRating && matchesStock;
     })
     .sort((a, b) => {
       if (sortBy === "price-low") return Number(a.price) - Number(b.price);
@@ -450,6 +476,45 @@ function StoreApp() {
           </div>
         </section>
 
+        <section className="home-kitchen-discovery" aria-label="Home and kitchen collections">
+          <div className="home-kitchen-heading">
+            <div><p className="eyebrow">MAKE YOUR SPACE YOURS</p><h2>Home & Kitchen</h2><p>Explore useful finds for every corner of your home.</p></div>
+            <button type="button" onClick={() => { setSelectedCategory("Home & Kitchen"); setSearchTerm(""); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>Shop Home & Kitchen →</button>
+          </div>
+          <div className="home-kitchen-tiles">
+            {[
+              { title: "Kitchen & Dining", subtitle: "Cookware, bottles & tableware", icon: "🍳", term: "kitchen" },
+              { title: "Home Decor", subtitle: "Make every room feel special", icon: "🪴", term: "decor" },
+              { title: "Storage & Organisation", subtitle: "Smart everyday organisation", icon: "🧺", term: "storage" },
+              { title: "Furniture & Lighting", subtitle: "Comfort and finishing touches", icon: "💡", term: "furniture" },
+            ].map((tile) => <button type="button" className="home-kitchen-tile" key={tile.title} onClick={() => { setSelectedCategory("Home & Kitchen"); setSearchTerm(tile.term); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>
+              <span className="home-kitchen-icon" aria-hidden="true">{tile.icon}</span><strong>{tile.title}</strong><small>{tile.subtitle}</small><span className="home-kitchen-link">Explore →</span>
+            </button>)}
+          </div>
+        </section>
+
+        <section className="budget-picks" aria-label="Budget friendly products">
+          <div className="budget-picks-heading">
+            <div><p className="eyebrow">SMART FINDS FOR EVERY BUDGET</p><h2>Shop products under ₹299</h2><p>Everyday picks from the products currently available in KARVIO.</p></div>
+            <button type="button" onClick={() => { setSelectedCategory("All"); setMaxPrice(299); setSearchTerm(""); document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }); }}>View all →</button>
+          </div>
+          {products.filter((product) => Number(product.stock) > 0 && Number(product.price) > 0 && Number(product.price) <= 299).length > 0 ? (
+            <div className="budget-picks-grid">
+              {products.filter((product) => Number(product.stock) > 0 && Number(product.price) > 0 && Number(product.price) <= 299).sort((a,b) => Number(a.price)-Number(b.price)).slice(0,4).map((product) => (
+                <a className="budget-pick-card" key={product._id || product.slug} href={`/product/${encodeURIComponent(product.slug || product._id)}`}>
+                  <img src={getProductImage(product)} alt={product.name} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(product.category); }}/>
+                  <span className="budget-pick-category">{product.category || "KARVIO find"}</span>
+                  <strong>{product.name}</strong>
+                  <span className="budget-pick-price">₹{Number(product.price).toLocaleString("en-IN")}</span>
+                  <span className="budget-pick-cta">View product →</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="budget-picks-empty">Under ₹299 products are not available right now. Explore the full catalogue for more choices.</p>
+          )}
+        </section>
+
         <section className="products-section" id="products">
           <div className="section-heading">
             <div>
@@ -478,62 +543,28 @@ function StoreApp() {
             <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length} of {products.length} products</span>
           </div>
 
-          <div className="shop-tools" role="search" aria-label="Find products">
-            <label className="search-field">
-              <span className="sr-only">Search products</span>
-              <input
-                type="search"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Search products, styles..."
-              />
-            </label>
-            <label className="filter-field">
-              <span className="sr-only">Filter by brand</span>
-              <select value={selectedBrand} onChange={(event) => setSelectedBrand(event.target.value)}>
-                <option value="All">All brands</option>
-                {availableBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
-              </select>
-            </label>
-            <label className="filter-field">
-              <span className="sr-only">Filter by category</span>
-              <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
-                {categories.map((category) => <option key={category} value={category}>{category === "All" ? "All categories" : category}</option>)}
-              </select>
-            </label>
-            <label className="filter-field">
-              <span className="sr-only">Sort products</span>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                <option value="featured">Featured</option>
-                <option value="price-low">Price: Low to High</option>
-                <option value="price-high">Price: High to Low</option>
-                <option value="name">Name: A to Z</option>
-              </select>
-            </label>
-          </div>
-
-          {loading && (
-            <p className="load-message">
-              Products load ho rahe hain...
-            </p>
-          )}
-
-          {!loading && error && (
-            <p className="load-message" role="alert">
-              {error}
-            </p>
-          )}
-
-          {!loading && !error && products.length === 0 && (
-            <p className="load-message">
-              Abhi koi product available nahi hai.
-            </p>
-          )}
-
-          {!loading && !error && products.length > 0 && filteredProducts.length === 0 && (
-            <p className="load-message">No products match your search. Try another keyword or category.</p>
-          )}
-
+          <div className="marketplace-layout">
+            <aside className="marketplace-sidebar" aria-label="Filter products">
+              <div className="sidebar-heading"><strong>Filter by</strong><button type="button" onClick={() => { setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setSearchTerm(""); }}>Clear all</button></div>
+              <section className="sidebar-filter"><h3>Category</h3>
+                <button className={selectedCategory === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory("All")}>All products <span>{products.length}</span></button>
+                {marketplaceCategories.map((category) => { const count = products.filter((product) => category.matches.includes(String(product.category || "").toLowerCase()) || category.name.toLowerCase() === String(product.category || "").toLowerCase()).length; return <button key={category.name} className={selectedCategory === category.name ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory(category.name)}>{category.name}<span>{count}</span></button>; })}
+              </section>
+              <section className="sidebar-filter"><h3>Brand</h3>
+                <button className={selectedBrand === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand("All")}>All brands</button>
+                {availableBrands.map((brand) => <button key={brand} className={selectedBrand === brand ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand(brand)}>{brand}</button>)}
+              </section>
+              <section className="sidebar-filter"><h3>Price</h3><label className="price-filter-label">Up to ₹{maxPrice.toLocaleString("en-IN")}</label><input aria-label="Maximum price" type="range" min="100" max="50000" step="100" value={maxPrice} onChange={(event) => setMaxPrice(Number(event.target.value))}/><div className="price-range-labels"><span>₹100</span><span>₹50,000+</span></div></section>
+              <section className="sidebar-filter"><h3>Customer Reviews</h3>{[4,3,2,1].map((rating) => <button key={rating} type="button" className={minRating === rating ? "sidebar-choice active" : "sidebar-choice"} onClick={() => setMinRating(minRating === rating ? 0 : rating)}><span className="sidebar-stars">{"★".repeat(rating)}{"☆".repeat(5-rating)}</span><span>& up</span></button>)}</section>
+              <section className="sidebar-filter"><h3>Availability</h3><label className="sidebar-check"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)}/> In stock only</label></section>
+            </aside>
+            <div className="marketplace-results">
+              <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>Showing {filteredProducts.length} of {products.length} products</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
+              <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
+              {loading && <p className="load-message">Products load ho rahe hain...</p>}
+              {!loading && error && <p className="load-message" role="alert">{error}</p>}
+              {!loading && !error && products.length === 0 && <p className="load-message">Abhi koi product available nahi hai.</p>}
+              {!loading && !error && products.length > 0 && filteredProducts.length === 0 && <p className="load-message">No products match your filters. Try changing the filters or clear all.</p>}
           {!loading && !error && filteredProducts.length > 0 && (
             <div className="product-grid">
               {filteredProducts.map((product) => {
@@ -550,6 +581,7 @@ function StoreApp() {
                   >
                     <div className="product-image">
                       <span className="product-stock-label">{Number(product.stock) <= 0 ? "Out of stock" : Number(product.stock) <= 5 ? `Only ${product.stock} left` : "Available now"}</span>
+                      <button className="product-quick-view" type="button" onClick={() => setQuickViewProduct(product)}>Quick view</button>
                       <button className={wishlist.includes(String(product._id || product.slug)) ? "product-wishlist saved" : "product-wishlist"}
                         type="button" onClick={() => toggleWishlist(product)}
                         aria-label={wishlist.includes(String(product._id || product.slug)) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
@@ -572,6 +604,7 @@ function StoreApp() {
                     <p className="product-category">
                       {product.category}
                     </p>
+                    <ProductRating product={product} />
 
                     <h3><a className="product-title-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>{product.name}</a></h3>
                     <a className="product-details-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>View product details →</a>
@@ -628,6 +661,8 @@ function StoreApp() {
               })}
             </div>
           )}
+            </div>
+          </div>
         </section>
       </main>
 
@@ -642,6 +677,28 @@ function StoreApp() {
         <a className="footer-track-link" href="/track">Track your order</a>
         <a className="footer-track-link" href="/sell">Become a seller</a>
       </footer>
+
+      {quickViewProduct && (
+        <div className="quick-view-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setQuickViewProduct(null); }}>
+          <section className="quick-view-panel" role="dialog" aria-modal="true" aria-labelledby="quick-view-title">
+            <button className="quick-view-close" type="button" onClick={() => setQuickViewProduct(null)} aria-label="Close quick view">×</button>
+            <img src={getProductImage(quickViewProduct)} alt={quickViewProduct.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(quickViewProduct.category); }} />
+            <div className="quick-view-info">
+              <p className="product-category">{quickViewProduct.category || "KARVIO MARKETPLACE"}</p>
+              {quickViewProduct.brand && <p className="product-brand">{quickViewProduct.brand}</p>}
+              <h2 id="quick-view-title">{quickViewProduct.name}</h2>
+              <ProductRating product={quickViewProduct} />
+              <strong className="quick-view-price">₹{Number(quickViewProduct.price || 0).toLocaleString("en-IN")}</strong>
+              <p>{quickViewProduct.description || "Product details are available on the product page."}</p>
+              <p className={Number(quickViewProduct.stock) > 0 ? "quick-view-stock" : "quick-view-stock unavailable"}>{Number(quickViewProduct.stock) > 0 ? `${quickViewProduct.stock} in stock` : "Currently out of stock"}</p>
+              <div className="quick-view-actions">
+                <button type="button" disabled={Number(quickViewProduct.stock) <= 0} onClick={() => { addToCart(quickViewProduct); setQuickViewProduct(null); }}>Add to cart</button>
+                <a href={"/product/" + encodeURIComponent(quickViewProduct.slug || quickViewProduct._id)}>Full details →</a>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Shopping cart modal */}
       {cartOpen && (
@@ -685,10 +742,13 @@ function StoreApp() {
                       key={item.key}
                     >
                       <img
-                        src={
-                          item.image ||
-                          "https://placehold.co/100x120?text=Product"
-                        }
+                        src={(() => {
+                          const linkedProduct = products.find((product) => String(product._id) === String(item.productId));
+                          if (linkedProduct) return getProductImage(linkedProduct);
+                          return item.image && !/placehold\\.co|placeholder\\.com/i.test(item.image)
+                            ? item.image
+                            : getProductFallbackImage("");
+                        })()}
                         alt={item.name}
                       />
 
