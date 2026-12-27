@@ -1,16 +1,15 @@
 const CANCELLED_STATUS = "Cancelled";
 
-async function applyStockDelta(Product, item, delta) {
+async function applyStockDelta(Product, item, delta, { requireActive = true } = {}) {
   const quantity = Number(item.quantity);
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new Error("Order contains an invalid item quantity.");
   }
 
   if (delta < 0) {
-    const result = await Product.updateOne(
-      { _id: item.productId, active: true, stock: { $gte: quantity } },
-      { $inc: { stock: -quantity } }
-    );
+    const filter = { _id: item.productId, stock: { $gte: quantity } };
+    if (requireActive) filter.active = true;
+    const result = await Product.updateOne(filter, { $inc: { stock: -quantity } });
     if (result.modifiedCount !== 1) return false;
     return true;
   }
@@ -27,7 +26,7 @@ async function applyStockDelta(Product, item, delta) {
 
 async function compensateStock(Product, changes) {
   for (const change of [...changes].reverse()) {
-    await applyStockDelta(Product, change.item, -change.delta);
+    await applyStockDelta(Product, change.item, -change.delta, { requireActive: false });
   }
 }
 
