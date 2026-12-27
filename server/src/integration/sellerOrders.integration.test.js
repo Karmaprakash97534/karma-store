@@ -138,6 +138,14 @@ test("checkout allocates seller suborders from database ownership and isolates s
     assert.equal(refreshed.sellerOrders.find((entry) => String(entry.sellerId) === String(sellerB._id)).status, "Pending");
     assert.equal(refreshed.sellerOrders.find((entry) => String(entry.sellerId) === String(sellerA._id)).status, "Confirmed");
 
+    await Order.updateOne({ _id: orderId }, { $set: { status: "Cancelled" } });
+    const cancelledUpdate = await request(`/api/v1/sellers/me/orders/${orderId}/status`, {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${tokenA}` },
+      body: JSON.stringify({ status: "Processing" }),
+    });
+    assert.equal(cancelledUpdate.status, 409, "cancelled parent orders must stop seller fulfillment");
+
     const unauthorized = await request(`/api/v1/sellers/me/orders/${new mongoose.Types.ObjectId()}/status`, {
       method: "PATCH",
       headers: { authorization: `Bearer ${tokenA}` },
