@@ -128,7 +128,7 @@ const TEMPLATES = [
 
 function buildExpansionCatalog() {
   if (TEMPLATES.length !== 100 || VARIANTS.length !== 5) {
-    throw new Error("KARVIO expansion catalogue must contain exactly 50 templates and 10 variants.");
+    throw new Error("KARVIO expansion catalogue must contain exactly 100 templates and 5 variants.");
   }
 
   return TEMPLATES.flatMap((template, templateIndex) => {
