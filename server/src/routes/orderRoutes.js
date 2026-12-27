@@ -209,6 +209,7 @@ router.post("/", async (req, res) => {
       total,
       paymentMethod: "COD",
       status: "Pending",
+      statusHistory: [{ scope: "order", status: "Pending", actorType: "system" }],
     });
 
     res.status(201).json({
@@ -260,8 +261,9 @@ router.get("/track/:id", async (req, res) => {
       _id: id,
       "customer.phone": phone,
     })
-      .select("_id createdAt status items subtotal shippingFee total paymentMethod sellerOrders")
+      .select("_id createdAt status items subtotal shippingFee total paymentMethod sellerOrders statusHistory")
       .populate({ path: "sellerOrders.sellerId", select: "businessName" })
+      .populate({ path: "statusHistory.sellerId", select: "businessName" })
       .lean();
 
     if (!order) {
@@ -354,7 +356,16 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
 
     const order = await Order.findByIdAndUpdate(
       id,
-      { status },
+      {
+        $set: { status },
+        $push: {
+          statusHistory: {
+            scope: "order",
+            status,
+            actorType: "admin",
+          },
+        },
+      },
       { new: true, runValidators: true }
     );
 
