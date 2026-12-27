@@ -692,7 +692,7 @@ function StoreApp() {
                         src={(() => {
                           const linkedProduct = products.find((product) => String(product._id) === String(item.productId));
                           if (linkedProduct) return getProductImage(linkedProduct);
-                          return item.image && !/placehold\\.co|placeholder\\.com/i.test(item.image)
+                          return item.image && !/placehold\.co|placeholder\.com/i.test(item.image)
                             ? item.image
                             : getProductFallbackImage("");
                         })()}
