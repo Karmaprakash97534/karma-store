@@ -47,8 +47,17 @@ function verifyAccessToken(token) {
   if (typeof token !== "string" || token.length > 2048) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
-  const data = parts[0] + "." + parts[1];
-  const expected = crypto.createHmac("sha256", getJwtSecret()).update(data).digest();
+
+  let expected;
+  try {
+    expected = crypto.createHmac("sha256", getJwtSecret())
+      .update(parts[0] + "." + parts[1])
+      .digest();
+  } catch {
+    // Authentication must fail closed when the signing secret is absent or weak.
+    return null;
+  }
+
   let supplied;
   try { supplied = Buffer.from(parts[2], "base64url"); } catch { return null; }
   if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
@@ -56,7 +65,7 @@ function verifyAccessToken(token) {
     const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
-    if (header.alg !== "HS256" || payload.role !== "seller" || typeof payload.sub !== "string" || !/^[a-f\d]{24}$/i.test(payload.sub) || !Number.isFinite(payload.exp) || payload.exp <= now) return null;
+    if (header.alg !== "HS256" || payload.role !== "seller" || typeof payload.sub !== "string" || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isFinite(payload.exp) || payload.exp <= now) return null;
     return payload;
   } catch {
     return null;
