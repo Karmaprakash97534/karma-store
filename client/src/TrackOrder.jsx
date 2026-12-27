@@ -69,6 +69,31 @@ function TrackOrder() {
                 </div>
               ))}
             </div>
+            {(order.sellerOrders || []).length > 0 && (
+              <section className="track-seller-shipments" aria-label="Seller-wise shipment progress">
+                <div className="track-section-heading">
+                  <h3>Seller-wise delivery progress</h3>
+                  <span>{order.sellerOrders.length} {order.sellerOrders.length === 1 ? "shipment" : "shipments"}</span>
+                </div>
+                {order.sellerOrders.map((sellerOrder, index) => (
+                  <article className="track-seller-card" key={sellerOrder._id || `${order._id}-seller-${index}`}>
+                    <div className="track-seller-heading">
+                      <div><strong>{sellerOrder.sellerId?.businessName || "KARVIO seller"}</strong><small>Shipment {index + 1}</small></div>
+                      <span className={`track-status-pill ${sellerOrder.status === "Delivered" ? "is-delivered" : ""}`}>{sellerOrder.status}</span>
+                    </div>
+                    <div className="track-seller-items">
+                      {(sellerOrder.items || []).map((item, itemIndex) => (
+                        <div className="track-item" key={sellerOrder._id || item.productId || itemIndex}>
+                          <span>{item.name} · {item.size} × {item.quantity}</span>
+                          <strong>{money(item.price * item.quantity)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="track-seller-footer"><span>Seller subtotal</span><strong>{money(sellerOrder.subtotal)}</strong></div>
+                  </article>
+                ))}
+              </section>
+            )}
             <div className="track-total">
               <span>Subtotal</span><strong>{money(order.subtotal)}</strong>
               <span>Shipping</span><strong>{money(order.shippingFee)}</strong>
