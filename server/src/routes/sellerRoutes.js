@@ -99,29 +99,63 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
 
     let activationToken = null;
     if (status === "approved") {
-      let seller = await Seller.findOne({ applicationId: application._id }).select("+activationTokenHash +passwordHash");
-      if (!seller) {
-        const existingEmail = await Seller.findOne({ email: application.email }).select("_id");
-        if (existingEmail) return res.status(409).json({ success: false, message: "A seller account already exists for this email." });
-        seller = new Seller({
-          applicationId: application._id,
-          businessName: application.businessName,
-          ownerName: application.ownerName,
-          email: application.email,
-          phone: application.phone,
-          status: "pending_activation",
-        });
+      const now = new Date();
+      const activation = createActivationToken();
+      const activationExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      let seller;
+
+      // Atomically issue a token only when no usable activation token exists.
+      // A concurrent approval that loses the race reads the winning seller and
+      // cannot return its own token because its hash was never persisted.
+      try {
+        seller = await Seller.findOneAndUpdate(
+          {
+            applicationId: application._id,
+            $or: [
+              { status: "suspended" },
+              {
+                status: "pending_activation",
+                $or: [
+                  { activationTokenHash: null },
+                  { activationTokenHash: { $exists: false } },
+                  { activationExpiresAt: { $lte: now } },
+                ],
+              },
+            ],
+          },
+          {
+            $set: {
+              businessName: application.businessName,
+              ownerName: application.ownerName,
+              email: application.email,
+              phone: application.phone,
+              status: "pending_activation",
+              activationTokenHash: activation.tokenHash,
+              activationExpiresAt,
+            },
+            $setOnInsert: { applicationId: application._id },
+          },
+          { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        ).select("+activationTokenHash");
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        // A parallel approval may have inserted the unique application/email.
+        seller = await Seller.findOne({ applicationId: application._id }).select("+activationTokenHash");
+        if (!seller) {
+          const existingEmail = await Seller.findOne({ email: application.email }).select("_id");
+          if (existingEmail) return res.status(409).json({ success: false, message: "A seller account already exists for this email." });
+          throw error;
+        }
       }
-      if (seller.status !== "active") {
-        const activation = createActivationToken();
-        seller.activationTokenHash = activation.tokenHash;
-        seller.activationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        seller.status = "pending_activation";
+
+      if (seller && seller.status === "pending_activation" && seller.activationTokenHash === activation.tokenHash) {
         activationToken = activation.token;
-        await seller.save();
       }
     } else {
-      await Seller.updateOne({ applicationId: application._id }, { $set: { status: "suspended", activationTokenHash: null, activationExpiresAt: null } });
+      await Seller.updateOne(
+        { applicationId: application._id },
+        { $set: { status: "suspended", activationTokenHash: null, activationExpiresAt: null } }
+      );
     }
 
     application.status = status;
@@ -135,7 +169,7 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
     };
     if (activationToken) {
       response.activationToken = activationToken;
-      response.activationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      response.activationExpiresAt = activationExpiresAt;
       response.activationNotice = "Share this one-time token with the approved seller through a trusted private channel. It is shown only in this response.";
     }
     res.json(response);
