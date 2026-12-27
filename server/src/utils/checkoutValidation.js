@@ -29,12 +29,35 @@ function validateAndAggregateCartItems(items, isValidObjectId) {
 }
 
 function calculateOrderTotals(orderItems) {
-  const subtotal = orderItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
+  if (!Array.isArray(orderItems) || orderItems.length === 0) {
+    return { error: "Order mein valid products hona zaroori hai." };
+  }
+
+  let subtotal = 0;
+  for (const item of orderItems) {
+    if (
+      !item ||
+      !Number.isFinite(item.price) ||
+      item.price < 0 ||
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity < 1
+    ) {
+      return { error: "Order price ya quantity valid nahi hai." };
+    }
+
+    const lineTotal = item.price * item.quantity;
+    if (!Number.isFinite(lineTotal) || !Number.isFinite(subtotal + lineTotal)) {
+      return { error: "Order total limit se zyada hai." };
+    }
+    subtotal += lineTotal;
+  }
+
   const shippingFee = subtotal >= 1999 ? 0 : 99;
-  return { subtotal, shippingFee, total: subtotal + shippingFee };
+  const total = subtotal + shippingFee;
+  if (!Number.isFinite(total)) {
+    return { error: "Order total limit se zyada hai." };
+  }
+  return { subtotal, shippingFee, total };
 }
 
 module.exports = { validateAndAggregateCartItems, calculateOrderTotals };
