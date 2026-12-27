@@ -981,3 +981,28 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .footer-links{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.footer-links>strong{margin-bottom:4px;color:#ffad70;font-size:10px;letter-spacing:1.5px}.footer-links .footer-track-link{color:#e5e7eb;text-decoration:none;font-size:12px}.footer-links .footer-track-link:hover{color:#ffad70}
 .footer-signoff{display:flex;flex-direction:column;align-items:flex-end;gap:10px;color:#cbd5e1;font-size:11px;text-align:right}.footer-signoff span{color:#9ca3af}
 @media(max-width:700px){.brand-footer{grid-template-columns:1fr 1fr;gap:26px 18px;padding:32px 18px 22px}.footer-brand-lockup{grid-column:1/-1}.footer-signoff{grid-column:1/-1;align-items:flex-start;text-align:left}.brand-word{font-size:22px}.brand-symbol{width:36px;height:36px;flex-basis:36px}.brand-symbol svg{width:28px;height:28px}}
+
+
+/* KARVIO signature accents and accessible interaction polish */
+:root{--karvio-orange:#ff7a1a;--karvio-navy:#111827;--karvio-blue:#2874f0}
+.eyebrow,.category-ribbon a:last-child{color:var(--karvio-orange)}
+.shopping-benefits>div>span{background:#fff1e7;color:#d85d08}
+.hero::before{background:linear-gradient(90deg,rgba(17,24,39,.94),rgba(17,24,39,.76) 48%,rgba(17,24,39,.14))}
+.hero-content .eyebrow{color:#ffad70}
+.shop-button{background:var(--karvio-orange);color:#fff;box-shadow:0 8px 20px rgba(255,122,26,.22)}
+.shop-button:hover{background:#e9650c;color:#fff;box-shadow:0 10px 24px rgba(255,122,26,.3)}
+.market-category.active{border-color:var(--karvio-orange);background:#fff6ef;box-shadow:inset 0 0 0 1px var(--karvio-orange)}
+.market-category:hover{border-color:#ffbd91;box-shadow:0 8px 20px rgba(255,122,26,.1)}
+.market-category>span{background:#fff3e9}
+.brand-chip:hover,.brand-chip.active{border-color:var(--karvio-orange);background:#fff3e9;color:#b84b05}
+.active-filter-chip{border-color:#ffd0b2;background:#fff7f1;color:#9a3c00}
+.active-filter-chip:hover{border-color:var(--karvio-orange);background:#ffeadb}
+.promo-card{transition:transform .28s ease,box-shadow .28s ease,filter .28s ease}
+.promo-card:hover{filter:saturate(1.08)}
+.product-card{transition:transform .22s ease,box-shadow .22s ease}
+.product-card:hover{transform:translateY(-3px)}
+.navbar .logo,.brand-footer .logo{transition:opacity .2s ease}
+.navbar .logo:hover,.brand-footer .logo:hover{opacity:.86}
+:where(button,a,input,select,textarea):focus-visible{outline:3px solid rgba(255,122,26,.72);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media(max-width:760px){.hero{border-radius:10px}.hero::before{background:linear-gradient(90deg,rgba(17,24,39,.92),rgba(17,24,39,.68))}}
