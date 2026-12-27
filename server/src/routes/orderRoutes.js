@@ -340,6 +340,13 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
+    if (transition.kind === "invalid-transition") {
+      return res.status(409).json({
+        success: false,
+        message: "Shipped/delivered orders ko direct cancel nahi kar sakte. Cancelled orders ko fulfilment se pehle Pending ya Confirmed karein.",
+      });
+    }
+
     const order = transition.order;
 
     res.json({
