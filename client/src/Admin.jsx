@@ -12,13 +12,17 @@ const API_ROOT = `${API_BASE_URL}/api/v1`;
 const ORDERS_URL = `${API_ROOT}/orders`;
 const LOGIN_URL = `${API_ROOT}/admin/login`;
 
-const statuses = [
-  "Pending",
-  "Confirmed",
-  "Shipped",
-  "Delivered",
-  "Cancelled",
-];
+const statusTransitions = {
+  Pending: ["Pending", "Confirmed", "Cancelled"],
+  Confirmed: ["Confirmed", "Shipped", "Cancelled"],
+  Shipped: ["Shipped", "Delivered"],
+  Delivered: ["Delivered"],
+  Cancelled: ["Cancelled", "Pending", "Confirmed"],
+};
+
+function availableStatuses(currentStatus) {
+  return statusTransitions[currentStatus] || [currentStatus];
+}
 
 function money(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -277,7 +281,7 @@ function Admin() {
                         updateStatus(order._id, event.target.value)
                       }
                     >
-                      {statuses.map((status) => (
+                      {availableStatuses(order.status).map((status) => (
                         <option key={status} value={status}>
                           {status}
                         </option>
