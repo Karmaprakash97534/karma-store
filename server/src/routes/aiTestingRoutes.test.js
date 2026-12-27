@@ -1,6 +1,6 @@
 "use strict";
 
-const test = require("node:test");
+const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const express = require("express");
@@ -73,7 +73,7 @@ test("AI testing plans validate input and never claim execution", async () => {
   });
 });
 
-test("restore test environment secret", () => {
+after(() => {
   if (originalSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
   else process.env.ADMIN_JWT_SECRET = originalSecret;
 });
