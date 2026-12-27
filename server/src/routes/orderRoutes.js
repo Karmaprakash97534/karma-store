@@ -220,6 +220,7 @@ router.post("/", async (req, res) => {
 });
 
 const requireAdmin = require("../middleware/requireAdmin");
+const { transitionOrderStatus } = require("../utils/orderInventory");
 
 
 // Customer order tracking: order ID + checkout mobile number are required.
@@ -311,18 +312,42 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
+    const transition = await transitionOrderStatus({
+      Order,
+      Product,
+      orderId: id,
+      status,
+    });
 
-    if (!order) {
+    if (transition.kind === "not-found") {
       return res.status(404).json({
         success: false,
         message: "Order nahi mila.",
       });
     }
+
+    if (transition.kind === "stock-conflict") {
+      return res.status(409).json({
+        success: false,
+        message: "Cancelled order reopen nahi ho sakta: required stock available nahi hai.",
+      });
+    }
+
+    if (transition.kind === "status-conflict") {
+      return res.status(409).json({
+        success: false,
+        message: "Order status kisi aur admin ne update kar diya. Orders refresh karein.",
+      });
+    }
+
+    if (transition.kind === "invalid-transition") {
+      return res.status(409).json({
+        success: false,
+        message: "Shipped/delivered orders ko direct cancel nahi kar sakte. Cancelled orders ko fulfilment se pehle Pending ya Confirmed karein.",
+      });
+    }
+
+    const order = transition.order;
 
     res.json({
       success: true,
