@@ -20,6 +20,8 @@ jobs:
         run: npm ci
       - name: Build React storefront
         run: npm run build
+      - name: Lint React storefront
+        run: npm run lint
       - name: Test product image resolver
         run: node --test client/src/productImages.test.js
       - name: Test product detail API and stock logic

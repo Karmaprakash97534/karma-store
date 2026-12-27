@@ -11,6 +11,7 @@ const API_BASE_URL = (
 const API_ROOT = `${API_BASE_URL}/api/v1`;
 const ORDERS_URL = `${API_ROOT}/orders`;
 const LOGIN_URL = `${API_ROOT}/admin/login`;
+const AI_TESTING_URL = `${API_ROOT}/ai-testing`;
 
 const statuses = [
   "Pending",
@@ -32,6 +33,10 @@ function Admin() {
   const [updatingId, setUpdatingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [selectedTestModule, setSelectedTestModule] = useState("product");
+  const [testPlan, setTestPlan] = useState(null);
+  const [testPlanLoading, setTestPlanLoading] = useState(false);
+  const [testPlanError, setTestPlanError] = useState("");
 
   async function apiRequest(url, options = {}, token = adminToken) {
     const response = await fetch(url, {
@@ -57,6 +62,23 @@ function Admin() {
     }
 
     return result;
+  }
+
+  async function generateTestPlan() {
+    setTestPlanLoading(true);
+    setTestPlanError("");
+    setTestPlan(null);
+    try {
+      const result = await apiRequest(`${AI_TESTING_URL}/plans`, {
+        method: "POST",
+        body: JSON.stringify({ module: selectedTestModule, limit: 50 }),
+      });
+      setTestPlan(result.plan || null);
+    } catch (err) {
+      setTestPlanError(err.message || "Test plan generate nahi hua.");
+    } finally {
+      setTestPlanLoading(false);
+    }
   }
 
   async function loadOrders(token = adminToken) {
@@ -201,6 +223,57 @@ function Admin() {
                 Logout
               </button>
             </div>
+          </section>
+
+          <section className="admin-ai-testing">
+            <div className="admin-ai-testing-heading">
+              <div>
+                <p className="admin-eyebrow">KARVIO QUALITY CENTER</p>
+                <h2>AI-assisted Testing</h2>
+                <p>Marketplace module select karke reviewable test scenarios generate karein.</p>
+              </div>
+              <div className="admin-ai-testing-controls">
+                <label htmlFor="ai-test-module">Testing module</label>
+                <select
+                  id="ai-test-module"
+                  value={selectedTestModule}
+                  onChange={(event) => setSelectedTestModule(event.target.value)}
+                >
+                  <option value="product">Product</option>
+                  <option value="seller">Seller</option>
+                  <option value="cart">Cart</option>
+                  <option value="order">Orders & Checkout</option>
+                  <option value="security">Security & API</option>
+                </select>
+                <button type="button" onClick={generateTestPlan} disabled={testPlanLoading}>
+                  {testPlanLoading ? "Generating..." : "Generate Test Plan"}
+                </button>
+              </div>
+            </div>
+            <p className="admin-ai-testing-note">Planning only: this action does not execute live tests or change customer/order data.</p>
+            {testPlanError && <p className="admin-error" role="alert">{testPlanError}</p>}
+            {testPlan && (
+              <div className="admin-test-plan" aria-live="polite">
+                <div className="admin-test-plan-summary">
+                  <strong>{testPlan.total} test scenarios</strong>
+                  <span>Module: {testPlan.module}</span>
+                  <span>Status: Not run</span>
+                </div>
+                <div className="admin-test-case-list">
+                  {testPlan.testCases.map((testCase) => (
+                    <article className="admin-test-case" key={testCase.id}>
+                      <div className="admin-test-case-title">
+                        <strong>{testCase.id} · {testCase.title}</strong>
+                        <span className={`admin-test-priority priority-${testCase.priority}`}>{testCase.priority}</span>
+                      </div>
+                      <p><strong>Test data:</strong> {testCase.testData}</p>
+                      <p><strong>Expected:</strong> {testCase.expectedResult}</p>
+                      <span className="admin-test-not-run">Not run</span>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {error && <p className="admin-error" role="alert">{error}</p>}

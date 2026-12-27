@@ -3,22 +3,16 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const {
+  validateAndAggregateCartItems,
+  calculateOrderTotals,
+} = require("../utils/checkoutValidation");
+const { reserveStock } = require("../utils/stockReservation");
 
 const router = express.Router();
 
 router.post("/", async (req, res) => {
-  const decremented = [];
-
-  // Zaroorat padne par stock ko wapas restore karein.
-  async function restoreStock() {
-    for (const item of decremented) {
-      await Product.updateOne(
-        { _id: item.id },
-        { $inc: { stock: item.quantity } }
-      );
-    }
-    decremented.length = 0;
-  }
+  let rollbackReservedStock = async () => {};
 
   try {
     const {
@@ -59,37 +53,19 @@ router.post("/", async (req, res) => {
       });
     }
 
-    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    const cartValidation = validateAndAggregateCartItems(
+      items,
+      mongoose.isValidObjectId
+    );
+
+    if (cartValidation.error) {
       return res.status(400).json({
         success: false,
-        message: "Cart mein valid products add karein.",
+        message: cartValidation.error,
       });
     }
 
-    // Customer se aayi hui price par bharosa na karein.
-    // Price aur stock hamesha MongoDB se liye jayenge.
-    const stockTotals = new Map();
-
-    for (const item of items) {
-      if (
-        !mongoose.isValidObjectId(item.productId) ||
-        !Number.isInteger(item.quantity) ||
-        item.quantity < 1 ||
-        typeof item.size !== "string" ||
-        !item.size.trim()
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Cart mein kisi product ki details galat hain.",
-        });
-      }
-
-      const id = String(item.productId);
-      stockTotals.set(
-        id,
-        (stockTotals.get(id) || 0) + item.quantity
-      );
-    }
+    const { stockTotals } = cartValidation;
 
     const productIds = [...stockTotals.keys()];
     const products = await Product.find({
@@ -143,36 +119,42 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const subtotal = orderItems.reduce(
-      (sum, item) => sum + item.price * item.quantity,
-      0
-    );
+    const totals = calculateOrderTotals(orderItems);
+    if (totals.error) {
+      return res.status(400).json({ success: false, message: totals.error });
+    }
+    const { subtotal, shippingFee, total } = totals;
 
-    // ₹1,999 ya usse zyada par free shipping.
-    const shippingFee = subtotal >= 1999 ? 0 : 99;
-    const total = subtotal + shippingFee;
-
-    // Stock ko atomically per product update karein.
-    for (const [id, quantity] of stockTotals) {
-      const result = await Product.updateOne(
-        {
-          _id: id,
-          active: true,
-          stock: { $gte: quantity },
-        },
-        { $inc: { stock: -quantity } }
-      );
-
-      if (result.modifiedCount !== 1) {
-        await restoreStock();
-
-        return res.status(409).json({
-          success: false,
-          message: "Stock badal gaya hai. Cart dobara check karein.",
-        });
+    // Har product ka stock conditional atomic update se reserve karein.
+    const reservation = await reserveStock(
+      stockTotals,
+      (id, quantity) =>
+        Product.updateOne(
+          {
+            _id: id,
+            active: true,
+            stock: { $gte: quantity },
+          },
+          { $inc: { stock: -quantity } }
+        ),
+      async (id, quantity) => {
+        const result = await Product.updateOne(
+          { _id: id },
+          { $inc: { stock: quantity } }
+        );
+        if (result.modifiedCount !== 1) {
+          throw new Error(`Unable to restore reserved stock for product ${id}`);
+        }
+        return result;
       }
+    );
+    rollbackReservedStock = reservation.rollback;
 
-      decremented.push({ id, quantity });
+    if (!reservation.success) {
+      return res.status(409).json({
+        success: false,
+        message: "Stock badal gaya hai. Cart dobara check karein.",
+      });
     }
 
     const order = await Order.create({
@@ -205,11 +187,21 @@ router.post("/", async (req, res) => {
     });
   } catch (error) {
     try {
-      await restoreStock();
+      await rollbackReservedStock();
     } catch (rollbackError) {
       console.error("Stock restore error:", rollbackError.message);
     }
 
+    if (typeof error.rollback === "function") {
+      try {
+        await error.rollback();
+        console.error("Stock rollback recovered after retry.");
+      } catch (rollbackRetryError) {
+        console.error("Stock rollback retry failed; manual stock reconciliation may be required:", rollbackRetryError.message);
+      }
+    } else if (error.rollbackError) {
+      console.error("Stock rollback failed; manual stock reconciliation may be required:", error.rollbackError.message);
+    }
     console.error("Order creation error:", error.message);
 
     res.status(500).json({
