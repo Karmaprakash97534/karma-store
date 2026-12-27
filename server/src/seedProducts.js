@@ -450,6 +450,25 @@ const products = [
     stock: 0,
     active: true,
   },
+
+  {
+    name: "adidas PrimeLift Graphic 1/4 Zip",
+    slug: "adidas-primelift-graphic-quarter-zip",
+    category: "Sweatshirts",
+    brand: "adidas",
+    description: "Official adidas India Performance sweatshirt listing. Quarter-zip training layer in grey; listed at ₹2,000 against ₹4,999 MRP when checked. adidas category filters identify recycled polyester for this product group; exact garment composition and fit should be confirmed on the product label before sale. Official listing indicates no exchange or returns on the offer.",
+    price: 2000,
+    image: "https://assets.adidas.com/images/w_383,h_383,f_auto,q_auto,fl_lossy,c_fill,g_auto/8e31385b880640f092fcc5a36a4d45e0_9366/PrimeLift_Graphic_1-4_Zip_Grey_JX1800_000_plp_model.jpg",
+    images: ["https://assets.adidas.com/images/w_383,h_383,f_auto,q_auto,fl_lossy,c_fill,g_auto/8e31385b880640f092fcc5a36a4d45e0_9366/PrimeLift_Graphic_1-4_Zip_Grey_JX1800_000_plp_model.jpg"],
+    material: "Recycled polyester is shown in the adidas category material filter; exact product composition not confirmed.",
+    fit: "Fit details not confirmed on the accessible product listing.",
+    features: ["Men's Performance collection", "Quarter-zip neckline", "Grey colour", "Training / gym layering"],
+    styleCode: "JX1800",
+    sourceUrl: "https://www.adidas.co.in/primelift-graphic-1-4-zip/JX1800.html",
+    sizes: ["XS", "S", "M", "L", "XL", "2XL"],
+    stock: 0,
+    active: true,
+  },
 ];
 
 async function seedProducts() {
