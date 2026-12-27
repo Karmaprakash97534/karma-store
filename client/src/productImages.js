@@ -39,10 +39,11 @@ function fallbackImage(category = "") {
 }
 
 export function getProductImage(product = {}) {
-  const existing = product.image || product.imageUrl || "";
+  const safeProduct = product && typeof product === "object" ? product : {};
+  const existing = safeProduct.image || safeProduct.imageUrl || "";
   const isPlaceholder = /placehold\.co|placeholder\.com|via\.placeholder/i.test(existing);
   if (isPlaceholder || !existing) {
-    return productImageBySlug[String(product.slug || "").toLowerCase()] || fallbackImage(product.category);
+    return productImageBySlug[String(safeProduct.slug || "").toLowerCase()] || fallbackImage(safeProduct.category);
   }
   return existing;
 }
