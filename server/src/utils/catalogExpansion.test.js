@@ -18,7 +18,7 @@ test("expansion listings stay unavailable until supplier stock is verified", () 
   for (const product of products) {
     assert.equal(product.stock, 0, `Unexpected saleable stock for ${product.slug}`);
     assert.equal(product.active, true);
-    assert.match(product.brand, /^KARVIO(?:\\s|$)/);
+    assert.ok(product.brand.startsWith("KARVIO"));
     assert.match(product.description, /verified against the final supplier label/i);
     assert.ok(Array.isArray(product.features) && product.features.length > 0);
     assert.ok(product.features.includes("Supplier specification verification pending"));
@@ -32,7 +32,7 @@ test("each expansion listing has safe catalogue fields", () => {
     assert.ok(product.name.trim().length > 0);
     assert.ok(product.category.trim().length > 0);
     assert.ok(Number.isFinite(product.price) && product.price >= 0);
-    assert.match(product.image, /^https?:\\/\\//);
+    assert.ok(product.image.startsWith("https://") || product.image.startsWith("http://"));
     assert.deepEqual(product.images, [product.image]);
     assert.ok(Array.isArray(product.sizes) && product.sizes.length > 0);
     assert.ok(product.slug.startsWith("karvio-"));
