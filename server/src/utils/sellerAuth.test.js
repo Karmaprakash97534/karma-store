@@ -40,3 +40,28 @@ test("activation tokens are random and only their hashes are stored", () => {
   assert.notEqual(first.token, second.token);
   assert.notEqual(first.tokenHash, first.token);
 });
+
+
+test("activation filter only matches pending sellers with a future expiry and hashed token", () => {
+  const { buildActivationFilter } = require("./sellerAuth");
+  const now = new Date("2026-12-27T12:00:00.000Z");
+  const token = "a".repeat(64);
+  assert.deepEqual(buildActivationFilter(token, now), {
+    activationTokenHash: hashToken(token),
+    status: "pending_activation",
+    activationExpiresAt: { $gt: now },
+  });
+  assert.notEqual(buildActivationFilter(token, now).activationTokenHash, token);
+});
+
+test("activation update activates seller and clears the one-time token", () => {
+  const { buildActivationUpdate } = require("./sellerAuth");
+  assert.deepEqual(buildActivationUpdate("scrypt$hashed-password"), {
+    $set: {
+      passwordHash: "scrypt$hashed-password",
+      activationTokenHash: null,
+      activationExpiresAt: null,
+      status: "active",
+    },
+  });
+});
