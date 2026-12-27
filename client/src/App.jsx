@@ -376,6 +376,7 @@ function StoreApp() {
           <a href="#categories" onClick={() => setMobileMenuOpen(false)}>Categories</a>
           <a href="#products" onClick={() => setMobileMenuOpen(false)}>Deals</a>
           <a href="/sell" onClick={() => setMobileMenuOpen(false)}>Become a seller</a>
+          <a href="/seller" onClick={() => setMobileMenuOpen(false)}>Seller login</a>
         </nav>
         <div className="nav-actions">
           <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
@@ -401,6 +402,7 @@ function StoreApp() {
           }}>{category.name}</button>
         ))}
         <a href="/sell">Sell on KARVIO</a>
+        <a href="/seller">Seller login</a>
       </div>
 
       <main>
@@ -650,7 +652,7 @@ function StoreApp() {
           </a>
           <p>One destination for everyday discoveries—fashion, technology, home and more.</p>
         </div>
-        <div className="footer-links"><strong>SHOP KARVIO</strong><a className="footer-track-link" href="#categories">Explore categories</a><a className="footer-track-link" href="/track">Track your order</a><a className="footer-track-link" href="/sell">Become a seller</a></div>
+        <div className="footer-links"><strong>SHOP KARVIO</strong><a className="footer-track-link" href="#categories">Explore categories</a><a className="footer-track-link" href="/track">Track your order</a><a className="footer-track-link" href="/sell">Become a seller</a><a className="footer-track-link" href="/seller">Seller login</a></div>
         <div className="footer-signoff"><small>© {new Date().getFullYear()} KARVIO. All rights reserved.</small><span>Made for better everyday shopping.</span></div>
       </footer>
 
