@@ -24,7 +24,17 @@ const allowedOrigins = [...new Set([
   "http://127.0.0.1:5180",
 ])];
 
-app.use(cors({ origin: allowedOrigins }));
+const isAllowedVercelPreview = (origin = "") =>
+  /^https:\/\/karma-store-rkr5-[a-z0-9-]+\.vercel\.app$/i.test(origin);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || isAllowedVercelPreview(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+}));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/v1/health", (req, res) => {
