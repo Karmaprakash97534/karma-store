@@ -327,6 +327,7 @@ router.post("/me/products", requireSeller, async (req, res) => {
       slug,
       sellerId: req.seller._id,
       active: false,
+      approvalStatus: "pending",
     });
     res.status(201).json({ success: true, message: "Product submitted for admin review. It is not visible in the store yet.", product });
   } catch (error) {
@@ -347,7 +348,7 @@ router.patch("/me/products/:id", requireSeller, async (req, res) => {
     let slug = baseSlug;
     let suffix = 2;
     while (await Product.exists({ slug, _id: { $ne: product._id } })) slug = baseSlug + "-" + suffix++;
-    Object.assign(product, validation.value, { slug, active: false });
+    Object.assign(product, validation.value, { slug, active: false, approvalStatus: "pending" });
     await product.save();
     res.json({ success: true, message: "Product details updated and sent for admin review. The listing stays hidden until KARVIO approves it again.", product });
   } catch (error) {
