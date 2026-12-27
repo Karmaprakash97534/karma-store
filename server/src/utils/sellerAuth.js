@@ -32,11 +32,12 @@ function getJwtSecret() {
 
 function signAccessToken(sellerId) {
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
   const payload = Buffer.from(JSON.stringify({
     sub: String(sellerId),
     role: "seller",
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+    iat: now,
+    exp: now + TOKEN_TTL_SECONDS,
   })).toString("base64url");
   const data = header + "." + payload;
   const signature = crypto.createHmac("sha256", getJwtSecret()).update(data).digest("base64url");
@@ -65,7 +66,19 @@ function verifyAccessToken(token) {
     const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
-    if (header.alg !== "HS256" || payload.role !== "seller" || typeof payload.sub !== "string" || !/^[a-f0-9]{24}$/i.test(payload.sub) || !Number.isFinite(payload.exp) || payload.exp <= now) return null;
+    if (
+      header.alg !== "HS256" ||
+      header.typ !== "JWT" ||
+      payload.role !== "seller" ||
+      typeof payload.sub !== "string" ||
+      !/^[a-f0-9]{24}$/i.test(payload.sub) ||
+      !Number.isSafeInteger(payload.iat) ||
+      payload.iat > now + 60 ||
+      !Number.isSafeInteger(payload.exp) ||
+      payload.exp <= now ||
+      payload.exp <= payload.iat ||
+      payload.exp - payload.iat > TOKEN_TTL_SECONDS
+    ) return null;
     return payload;
   } catch {
     return null;

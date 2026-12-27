@@ -78,6 +78,15 @@ test("seller access token rejects expired tokens and invalid seller claims", () 
     assert.equal(verifyAccessToken(makeToken({
       sub: "507f1f77bcf86cd799439011", role: "admin", iat: now, exp: now + 3600,
     })), null);
+    assert.equal(verifyAccessToken(makeToken({
+      sub: "507f1f77bcf86cd799439011", role: "seller", exp: now + 3600,
+    })), null);
+    assert.equal(verifyAccessToken(makeToken({
+      sub: "507f1f77bcf86cd799439011", role: "seller", iat: now + 120, exp: now + 3600,
+    })), null);
+    assert.equal(verifyAccessToken(makeToken({
+      sub: "507f1f77bcf86cd799439011", role: "seller", iat: now, exp: now + 28801,
+    })), null);
   } finally {
     if (previous === undefined) delete process.env.SELLER_JWT_SECRET;
     else process.env.SELLER_JWT_SECRET = previous;
