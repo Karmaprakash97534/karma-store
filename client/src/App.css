@@ -880,3 +880,56 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .product-card,.promo-card,.home-kitchen-tile,.market-category { animation:none!important; transition:none!important; }
   .product-card:hover,.promo-card:hover,.home-kitchen-tile:hover,.market-category:hover { transform:none!important; }
 }
+
+
+/* Accessible mobile navigation */
+.mobile-menu-toggle {
+  display:none;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:40px;
+  padding:0 11px;
+  border:1px solid #e4e8ef;
+  border-radius:8px;
+  background:#fff;
+  color:#263349;
+  font-size:12px;
+  font-weight:800;
+  cursor:pointer;
+}
+.mobile-menu-toggle > span:first-child { font-size:18px; line-height:1; }
+.mobile-menu-toggle:focus-visible,
+.primary-nav a:focus-visible {
+  outline:3px solid rgba(244,119,33,.38);
+  outline-offset:3px;
+}
+@media(max-width:760px) {
+  .mobile-menu-toggle { display:inline-flex; order:2; }
+  .navbar .nav-actions { order:2; }
+  .navbar .primary-nav { display:none; }
+  .navbar .primary-nav.is-open {
+    display:flex;
+    order:4;
+    flex:0 0 100%;
+    align-items:stretch;
+    gap:0;
+    margin:2px 0 0;
+    padding:8px 0 2px;
+    border-top:1px solid #edf0f4;
+  }
+  .navbar .primary-nav.is-open a {
+    display:flex;
+    align-items:center;
+    min-height:43px;
+    padding:0 5px;
+    border-bottom:1px solid #f0f2f5;
+    color:#344054;
+    font-size:13px;
+  }
+  .navbar .primary-nav.is-open a:last-child { border-bottom:0; }
+}
+@media(max-width:380px) {
+  .mobile-menu-toggle { min-height:36px; padding:0 8px; gap:5px; }
+  .mobile-menu-label { font-size:10px; }
+}
