@@ -58,7 +58,15 @@ function ProductDetail() {
         const response = await fetch(PRODUCTS_URL);
         if (!response.ok) throw new Error(`Product service returned ${response.status}`);
         const result = await response.json();
-        const list = Array.isArray(result) ? result : (result.products || result.data?.products || []);
+        const list = Array.isArray(result)
+          ? result
+          : Array.isArray(result.products)
+            ? result.products
+            : Array.isArray(result.data)
+              ? result.data
+              : Array.isArray(result.data?.products)
+                ? result.data.products
+                : [];
         const found = list.find((item) => String(item.slug || item._id) === slug || String(item._id) === slug);
         if (!found) throw new Error("This product is not available or may have been removed.");
         if (!cancelled) {
@@ -102,6 +110,8 @@ function ProductDetail() {
   }
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
+  const availableStock = Number(product?.stock);
+  const hasStock = Number.isFinite(availableStock) && availableStock > 0;
   const productImages = product ? [...new Set([...(Array.isArray(product.images) ? product.images : []).map((entry) => typeof entry === "string" ? entry : entry?.url || entry?.src).filter((url) => typeof url === "string" && url.trim() && !/placehold\.co|placeholder\.com/i.test(url)), getProductImage(product)].filter(Boolean))] : [];
   const image = selectedImage || productImages[0] || getProductImage(product);
 
@@ -126,7 +136,7 @@ function ProductDetail() {
                     <img src={image} alt={product.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
                   </button>
                   <span className="product-detail-zoom-hint">Click image to zoom</span>
-                  {Number(product.stock) <= 0 && <span className="product-detail-out">Out of stock</span>}
+                  {!hasStock && <span className="product-detail-out">Out of stock</span>}
                 </div>
                 {productImages.length > 1 && <div className="product-detail-thumbnails" aria-label="More product images">{productImages.map((photo, index) => <button type="button" key={photo} className={image === photo ? "active" : ""} onClick={() => setSelectedImage(photo)} aria-label={"Show product image " + (index + 1)} aria-pressed={image === photo}><img src={photo} alt="" loading="lazy" /></button>)}</div>}
               </div>
@@ -136,8 +146,8 @@ function ProductDetail() {
                 <h1>{product.name}</h1>
                 <ProductRating product={product} />
                 <div className="product-detail-price">₹{Number(product.price || 0).toLocaleString("en-IN")}</div>
-                <p className={Number(product.stock) > 0 ? "product-detail-stock in-stock" : "product-detail-stock out-stock"}>
-                  {Number(product.stock) > 0 ? `✓ In stock · ${product.stock} available` : "Currently out of stock"}
+                <p className={hasStock ? "product-detail-stock in-stock" : "product-detail-stock out-stock"}>
+                  {hasStock ? `✓ In stock · ${product.stock} available` : "Currently out of stock"}
                 </p>
                 <p className="product-detail-description">{product.description || "Explore this product from the KARVIO marketplace."}</p>
                 <div className="product-detail-divider" />
@@ -149,10 +159,10 @@ function ProductDetail() {
                 <div className="product-quantity-picker">
                   <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Decrease quantity">−</button>
                   <output id="detail-quantity">{quantity}</output>
-                  <button type="button" onClick={() => setQuantity((value) => Math.min(Number(product.stock) || 1, value + 1))} aria-label="Increase quantity" disabled={quantity >= Number(product.stock)}>+</button>
+                  <button type="button" onClick={() => setQuantity((value) => Math.min(availableStock || 1, value + 1))} aria-label="Increase quantity" disabled={!hasStock || quantity >= availableStock}>+</button>
                 </div>
                 <div className="product-detail-actions">
-                  <button type="button" className="detail-add-button" disabled={Number(product.stock) <= 0} onClick={() => addToCart(false)}>Add to cart</button>
+                  <button type="button" className="detail-add-button" disabled={!hasStock} onClick={() => addToCart(false)}>Add to cart</button>
                   <button type="button" className="detail-buy-button" disabled={Number(product.stock) <= 0} onClick={() => addToCart(true)}>Buy now</button>
                 </div>
                 {notice && <p className="product-detail-notice" role="status">{notice}</p>}
@@ -166,7 +176,7 @@ function ProductDetail() {
             <section className="product-detail-description-panel">
               <p className="product-detail-kicker">PRODUCT INFORMATION</p><h2>About this product</h2>
               <p>{product.description || "No additional description has been provided for this product yet."}</p>
-              <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{Number(product.stock) > 0 ? "In stock" : "Out of stock"}</dd></div></dl>
+              <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{hasStock ? "In stock" : "Out of stock"}</dd></div></dl>
             </section>
             {related.length > 0 && <section className="related-products"><div className="related-heading"><div><p className="product-detail-kicker">MORE TO DISCOVER</p><h2>Similar products</h2></div><a href="/#products">View all products →</a></div><div className="related-product-grid">{related.map((item) => <a className="related-product-card" key={item._id} href={`/product/${encodeURIComponent(item.slug || item._id)}`}><img src={getProductImage(item)} alt={item.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(item.category); }} /><span>{item.category}</span><strong>{item.name}</strong><b>₹{Number(item.price || 0).toLocaleString("en-IN")}</b></a>)}</div></section>}
           </>
