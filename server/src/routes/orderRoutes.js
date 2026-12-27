@@ -137,11 +137,16 @@ router.post("/", async (req, res) => {
           },
           { $inc: { stock: -quantity } }
         ),
-      (id, quantity) =>
-        Product.updateOne(
+      async (id, quantity) => {
+        const result = await Product.updateOne(
           { _id: id },
           { $inc: { stock: quantity } }
-        )
+        );
+        if (result.modifiedCount !== 1) {
+          throw new Error(`Unable to restore reserved stock for product ${id}`);
+        }
+        return result;
+      }
     );
     rollbackReservedStock = reservation.rollback;
 
