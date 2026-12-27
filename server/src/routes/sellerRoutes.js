@@ -228,7 +228,7 @@ router.post("/activate", async (req, res) => {
   }
 });
 
-// Seller login. Attempts are throttled per IP in this process.
+// Seller login. Attempts are throttled per client IP across backend instances.
 router.post("/login", async (req, res) => {
   const rateLimitKey = await checkSellerRateLimit(
     req, res, "seller-login", MAX_LOGIN_ATTEMPTS,
