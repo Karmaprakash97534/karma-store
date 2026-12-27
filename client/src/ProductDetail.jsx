@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import "./ProductDetail.css";
+import { getProductImage } from "./productImages";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -96,7 +97,7 @@ function ProductDetail() {
           productId: product._id,
           name: product.name,
           price: Number(product.price),
-          image: product.image || "",
+          image: getProductImage(product),
           size: selectedSize,
           stock,
           quantity,
