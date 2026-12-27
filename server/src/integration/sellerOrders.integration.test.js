@@ -139,6 +139,12 @@ test("checkout allocates seller suborders from database ownership and isolates s
     assert.equal(advanceA.status, 200);
     assert.equal(advanceA.body.sellerOrder.status, "Confirmed");
 
+    const trackingAfterSellerUpdate = await request(`/api/v1/orders/track/${orderId}?phone=9876543212`);
+    assert.equal(trackingAfterSellerUpdate.status, 200);
+    assert.ok(trackingAfterSellerUpdate.body.order.statusHistory.some(
+      (event) => event.scope === "seller" && event.status === "Confirmed" && event.sellerId.businessName === "Seller A Order Test"
+    ));
+
     const refreshed = await Order.findById(orderId).lean();
     assert.equal(refreshed.status, "Pending", "seller must not change parent order/payment status");
     assert.equal(refreshed.sellerOrders.find((entry) => String(entry.sellerId) === String(sellerB._id)).status, "Pending");
