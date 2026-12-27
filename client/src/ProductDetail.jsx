@@ -169,6 +169,18 @@ function ProductDetail() {
             <section className="product-detail-description-panel">
               <p className="product-detail-kicker">PRODUCT INFORMATION</p><h2>About this product</h2>
               <p>{product.description || "No additional description has been provided for this product yet."}</p>
+              {(product.material || product.fit || (Array.isArray(product.features) && product.features.length > 0)) && (
+                <section className="product-quality-specs" aria-label="Product quality and specifications">
+                  <h3>Quality & specifications</h3>
+                  {product.material && <p><strong>Material:</strong> {product.material}</p>}
+                  {product.fit && <p><strong>Fit:</strong> {product.fit}</p>}
+                  {Array.isArray(product.features) && product.features.length > 0 && (
+                    <ul>{product.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
+                  )}
+                  {product.styleCode && <p><strong>Style code:</strong> {product.styleCode}</p>}
+                  {product.sourceUrl && <a href={product.sourceUrl} target="_blank" rel="noreferrer">View brand product listing ↗</a>}
+                </section>
+              )}
               <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{hasStock ? "In stock" : "Out of stock"}</dd></div></dl>
             </section>
             {related.length > 0 && <section className="related-products"><div className="related-heading"><div><p className="product-detail-kicker">MORE TO DISCOVER</p><h2>Similar products</h2></div><a href="/#products">View all products →</a></div><div className="related-product-grid">{related.map((item) => <a className="related-product-card" key={item._id} href={`/product/${encodeURIComponent(item.slug || item._id)}`}><img src={getProductImage(item)} alt={item.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(item.category); }} /><span>{item.category}</span><strong>{item.name}</strong><b>₹{Number(item.price || 0).toLocaleString("en-IN")}</b></a>)}</div></section>}
