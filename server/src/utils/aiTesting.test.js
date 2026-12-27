@@ -68,3 +68,21 @@ test("does not claim generated test cases were executed", () => {
     assert.ok(result.testCases.every((item) => item.status === "not-run"));
   }
 });
+
+test("uses unique test case IDs across all marketplace modules", () => {
+  const ids = VALID_MODULES.flatMap((module) =>
+    generateTestPlan({ module }).testCases.map((item) => item.id)
+  );
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("returns consistent module and priority metadata for every case", () => {
+  for (const module of VALID_MODULES) {
+    const result = generateTestPlan({ module });
+    assert.equal(result.total, result.testCases.length);
+    assert.ok(result.testCases.every((item) =>
+      item.module === module &&
+      ["critical", "high", "medium"].includes(item.priority)
+    ));
+  }
+});
