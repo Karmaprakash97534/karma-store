@@ -1,4 +1,3 @@
-const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
@@ -36,13 +35,6 @@ function validateApplication(body) {
   if (value.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value.gstin)) return { error: "Enter a valid GSTIN or leave it blank." };
   if (!value.businessAddress || value.businessAddress.length > 500) return { error: "Business address is required (max 500 characters)." };
   return { value };
-}
-
-function sameHash(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = Buffer.from(a, "hex");
-  const right = Buffer.from(b, "hex");
-  return left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);
 }
 
 function getAttemptState(key) {
