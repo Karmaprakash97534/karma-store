@@ -65,3 +65,14 @@ The catalogue generator described in PR #51 creates 500 demo variants from 100 t
 - [ ] Production deployment and mobile browser QA are completed.
 
 Last reviewed: 27 December 2026. Re-check pull request and deployment state before acting on this plan.
+
+## Follow-up verification (2026-12-27)
+
+- PR #62 seller MongoDB rate-limit constants syntax was corrected in commit `50c69d12f821ead14b5374876b5ab51b55561f63`; its GitHub Actions run #309 completed successfully. The run built the React storefront and Angular admin portal, ran backend utility tests, and checked backend JavaScript syntax.
+- PR #63 seller activation guard/integration test workflow run #292 completed successfully. It initialized a MongoDB 7 service, built both frontends, and ran backend utility plus MongoDB integration tests. PR #63 remains open and is not deployed.
+- PR #62 is stacked on PR #61, which is stacked on PR #60; PR #60 itself targets the single-use activation branch from PR #58. Preserve this dependency order during review and integration.
+- PR #63 is a separate test-focused branch based on `main` and contains overlapping seller security/test coverage. Compare its final integration state against the stacked PRs before merging to avoid duplicate or conflicting changes.
+- PR #66 is based on PR #65, which follows PR #64; PR #67 is based on PR #66. The intended seller UI/admin/moderation/order integration order remains #64 → #65 → #66 → #67.
+- PR #57 pagination and PR #55 500-catalogue guardrails are still open; verify their latest head CI before integration. The 500 demo listings must remain non-saleable (stock zero) until supplier inventory, prices, specifications, and image rights are verified.
+
+No feature PR was merged and no production deployment or production data change was performed during this follow-up.
