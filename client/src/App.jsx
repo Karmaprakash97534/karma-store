@@ -70,6 +70,7 @@ function StoreApp() {
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -358,10 +359,21 @@ function StoreApp() {
             placeholder="Search for products, brands and more" />
           <span aria-hidden="true">⌕</span>
         </label>
-        <nav>
-          <a href="#categories">Categories</a>
-          <a href="#products">Deals</a>
-          <a href="/sell">Become a seller</a>
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="primary-navigation"
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          <span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span>
+          <span className="mobile-menu-label">{mobileMenuOpen ? "Close" : "Menu"}</span>
+        </button>
+        <nav id="primary-navigation" className={mobileMenuOpen ? "primary-nav is-open" : "primary-nav"}>
+          <a href="#categories" onClick={() => setMobileMenuOpen(false)}>Categories</a>
+          <a href="#products" onClick={() => setMobileMenuOpen(false)}>Deals</a>
+          <a href="/sell" onClick={() => setMobileMenuOpen(false)}>Become a seller</a>
         </nav>
         <div className="nav-actions">
           <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
