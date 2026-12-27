@@ -359,6 +359,30 @@ function Admin() {
                     </div>
                   </div>
 
+                  {(order.sellerOrders || []).length > 0 && (
+                    <section className="admin-seller-fulfillment">
+                      <div className="admin-seller-fulfillment-heading">
+                        <h3>Seller-wise fulfillment</h3>
+                        <span>{order.sellerOrders.length} seller {order.sellerOrders.length === 1 ? "order" : "orders"}</span>
+                      </div>
+                      {order.sellerOrders.map((sellerOrder, index) => (
+                        <div className="admin-seller-fulfillment-row" key={sellerOrder._id || `${order._id}-seller-${index}`}>
+                          <div>
+                            <strong>{sellerOrder.sellerId?.businessName || "Seller account"}</strong>
+                            <small>{sellerOrder.sellerId?.email || ""}</small>
+                            {(sellerOrder.items || []).map((item, itemIndex) => (
+                              <small key={`${sellerOrder._id}-item-${itemIndex}`}>{item.name} · {item.size} × {item.quantity}</small>
+                            ))}
+                          </div>
+                          <div className="admin-seller-fulfillment-meta">
+                            <span className="admin-status">{sellerOrder.status}</span>
+                            <strong>{money(sellerOrder.subtotal)}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                  )}
+
                   <div className="admin-status-controls">
                     <label htmlFor={`status-${order._id}`}>
                       Update Order Status
