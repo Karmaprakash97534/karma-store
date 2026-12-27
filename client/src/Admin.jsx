@@ -28,6 +28,9 @@ function Admin() {
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [reviewingId, setReviewingId] = useState("");
+  const [activationDetails, setActivationDetails] = useState(null);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
   const [message, setMessage] = useState("");
@@ -52,6 +55,7 @@ function Admin() {
       if (response.status === 401) {
         setAdminToken("");
         setOrders([]);
+        setApplications([]);
       }
       throw new Error(result.message || `Request failed (HTTP ${response.status}).`);
     }
@@ -72,6 +76,52 @@ function Admin() {
       setError(err.message || "Orders load nahi hue.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadApplications(token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/applications`, {}, token);
+      setApplications(Array.isArray(result.applications) ? result.applications : []);
+    } catch (err) {
+      setError(err.message || "Seller applications load nahi hui.");
+    }
+  }
+
+  async function reviewApplication(applicationId, status) {
+    if (status === "rejected" && !window.confirm("Is seller application ko reject karna hai?")) return;
+    setReviewingId(applicationId);
+    setError("");
+    setMessage("");
+    setActivationDetails(null);
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/applications/${applicationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setApplications((current) => current.map((item) =>
+        item._id === applicationId ? { ...item, status: result.application?.status || status, reviewedAt: result.application?.reviewedAt || new Date().toISOString() } : item
+      ));
+      if (result.activationToken) {
+        setActivationDetails({ email: result.application?.email || "", token: result.activationToken, expiresAt: result.activationExpiresAt || "" });
+        setMessage("Application approved. One-time activation token is shown below; share it privately with the verified seller only.");
+      } else {
+        setMessage(`Seller application ${status}.`);
+      }
+    } catch (err) {
+      setError(err.message || "Seller application update nahi hui.");
+    } finally {
+      setReviewingId("");
+    }
+  }
+
+  async function copyActivationToken() {
+    if (!activationDetails?.token) return;
+    try {
+      await navigator.clipboard.writeText(activationDetails.token);
+      setMessage("Activation token copied. Send it only to the approved seller through a private channel.");
+    } catch {
+      setMessage("Clipboard access unavailable. Token ko manually select karke copy karein.");
     }
   }
 
@@ -99,7 +149,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await loadOrders(token);
+      await Promise.all([loadOrders(token), loadApplications(token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -138,6 +188,8 @@ function Admin() {
     setPassword("");
     setAdminToken("");
     setOrders([]);
+    setApplications([]);
+    setActivationDetails(null);
     setError("");
     setMessage("");
   }
@@ -205,6 +257,49 @@ function Admin() {
 
           {error && <p className="admin-error" role="alert">{error}</p>}
           {message && <p className="admin-message" role="status">{message}</p>}
+
+          <section className="admin-seller-applications">
+            <div className="admin-seller-heading">
+              <div><p className="admin-eyebrow">PARTNER ONBOARDING</p><h2>Seller Applications</h2><p>Review business details before granting seller access.</p></div>
+              <span>{applications.filter((item) => item.status === "pending").length} pending</span>
+            </div>
+            {activationDetails && (
+              <div className="admin-activation-token" role="status">
+                <strong>One-time seller activation token</strong>
+                <p>Approved seller: {activationDetails.email}</p>
+                <code>{activationDetails.token}</code>
+                <button type="button" onClick={copyActivationToken}>Copy token</button>
+                <small>Show this token only to the approved seller via a trusted private channel. It expires {activationDetails.expiresAt ? new Date(activationDetails.expiresAt).toLocaleString("en-IN") : "in 24 hours"} and is displayed only in this response. Do not post it publicly.</small>
+              </div>
+            )}
+            {applications.length === 0 ? (
+              <div className="admin-seller-empty">No seller applications found.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {applications.map((application) => (
+                  <article className="admin-seller-card" key={application._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{application.businessName}</h3><span>{application.status || "pending"}</span></div>
+                      <small>{application.createdAt ? new Date(application.createdAt).toLocaleString("en-IN") : ""}</small>
+                    </div>
+                    <div className="admin-seller-details">
+                      <p><strong>Owner:</strong> {application.ownerName}</p>
+                      <p><strong>Email:</strong> {application.email}</p>
+                      <p><strong>Phone:</strong> {application.phone}</p>
+                      <p><strong>GSTIN:</strong> {application.gstin || "Not provided"}</p>
+                      <p><strong>Address:</strong> {application.businessAddress}</p>
+                    </div>
+                    {application.status === "pending" ? (
+                      <div className="admin-seller-actions">
+                        <button type="button" disabled={reviewingId === application._id} onClick={() => reviewApplication(application._id, "approved")}>{reviewingId === application._id ? "Saving..." : "Approve & issue token"}</button>
+                        <button type="button" className="admin-seller-reject" disabled={reviewingId === application._id} onClick={() => reviewApplication(application._id, "rejected")}>Reject</button>
+                      </div>
+                    ) : <p className="admin-seller-reviewed">Reviewed: {application.reviewedAt ? new Date(application.reviewedAt).toLocaleString("en-IN") : application.status}</p>}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
 
           {orders.length === 0 ? (
             <section className="admin-empty">
