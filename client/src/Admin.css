@@ -300,3 +300,5 @@
   .admin-seller-details { grid-template-columns:1fr; }
   .admin-seller-card-top { flex-direction:column; }
 }
+
+.admin-seller-fulfillment{margin:18px 0;padding:16px;background:#f8f9f5;border:1px solid #e5e8dd}.admin-seller-fulfillment-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.admin-seller-fulfillment-heading h3{margin:0;font-size:14px}.admin-seller-fulfillment-heading>span{font-size:11px;color:#72786b}.admin-seller-fulfillment-row{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:12px 0;border-top:1px solid #e6e9df}.admin-seller-fulfillment-row>div:first-child{display:grid;gap:5px;min-width:0}.admin-seller-fulfillment-row strong{font-size:12px}.admin-seller-fulfillment-row small{font-size:11px;color:#72786b;overflow-wrap:anywhere}.admin-seller-fulfillment-meta{display:grid;justify-items:end;gap:8px;white-space:nowrap}.admin-seller-fulfillment-meta>strong{font-size:12px}@media(max-width:560px){.admin-seller-fulfillment-row{gap:8px}.admin-seller-fulfillment-meta{white-space:normal;text-align:right}}

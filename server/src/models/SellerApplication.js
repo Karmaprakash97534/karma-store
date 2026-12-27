@@ -9,6 +9,7 @@ const sellerApplicationSchema = new mongoose.Schema(
     gstin: { type: String, trim: true, uppercase: true, default: "" },
     businessAddress: { type: String, required: true, trim: true, maxlength: 500 },
     status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending", index: true },
+    rejectionReason: { type: String, trim: true, maxlength: 500, default: "" },
     reviewedAt: { type: Date, default: null },
   },
   { timestamps: true }

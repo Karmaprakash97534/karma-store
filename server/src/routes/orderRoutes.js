@@ -95,6 +95,7 @@ router.post("/", async (req, res) => {
     const products = await Product.find({
       _id: { $in: productIds },
       active: true,
+      approvalStatus: { $in: ["approved", null] },
     });
 
     const productMap = new Map(
@@ -143,6 +144,23 @@ router.post("/", async (req, res) => {
       });
     }
 
+    // Build seller-specific fulfillment groups from trusted Product.sellerId values.
+    // Platform-owned catalogue products remain in the parent order only.
+    const sellerGroups = new Map();
+    for (const item of orderItems) {
+      const product = productMap.get(String(item.productId));
+      if (!product.sellerId) continue;
+      const sellerId = String(product.sellerId);
+      if (!sellerGroups.has(sellerId)) sellerGroups.set(sellerId, []);
+      sellerGroups.get(sellerId).push(item);
+    }
+    const sellerOrders = [...sellerGroups.entries()].map(([sellerId, sellerItems]) => ({
+      sellerId,
+      items: sellerItems,
+      subtotal: sellerItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      status: "Pending",
+    }));
+
     const subtotal = orderItems.reduce(
       (sum, item) => sum + item.price * item.quantity,
       0
@@ -158,6 +176,7 @@ router.post("/", async (req, res) => {
         {
           _id: id,
           active: true,
+          approvalStatus: { $in: ["approved", null] },
           stock: { $gte: quantity },
         },
         { $inc: { stock: -quantity } }
@@ -185,11 +204,13 @@ router.post("/", async (req, res) => {
         pincode: String(pincode).trim(),
       },
       items: orderItems,
+      sellerOrders,
       subtotal,
       shippingFee,
       total,
       paymentMethod: "COD",
       status: "Pending",
+      statusHistory: [{ scope: "order", status: "Pending", actorType: "system" }],
     });
 
     res.status(201).json({
@@ -198,6 +219,7 @@ router.post("/", async (req, res) => {
       order: {
         id: order._id,
         status: order.status,
+        sellerOrderCount: order.sellerOrders.length,
         subtotal: order.subtotal,
         shippingFee: order.shippingFee,
         total: order.total,
@@ -240,7 +262,9 @@ router.get("/track/:id", async (req, res) => {
       _id: id,
       "customer.phone": phone,
     })
-      .select("_id createdAt status items subtotal shippingFee total paymentMethod")
+      .select("_id createdAt status items subtotal shippingFee total paymentMethod sellerOrders statusHistory")
+      .populate({ path: "sellerOrders.sellerId", select: "businessName" })
+      .populate({ path: "statusHistory.sellerId", select: "businessName" })
       .lean();
 
     if (!order) {
@@ -266,6 +290,7 @@ router.get("/", requireAdmin, async (req, res) => {
     const orders = await Order.find()
       .sort({ createdAt: -1 })
       .limit(100)
+      .populate({ path: "sellerOrders.sellerId", select: "businessName email" })
       .lean();
 
     res.json({
@@ -311,16 +336,60 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { status },
+    const currentOrder = await Order.findById(id).select("status sellerOrders").lean();
+    if (!currentOrder) {
+      return res.status(404).json({ success: false, message: "Order nahi mila." });
+    }
+
+    const sellerFulfillment = currentOrder.sellerOrders || [];
+    if (status === "Shipped" && sellerFulfillment.some((entry) => !["Shipped", "Delivered"].includes(entry.status))) {
+      return res.status(409).json({
+        success: false,
+        message: "Sabhi seller orders Shipped hone ke baad hi parent order Shipped mark kar sakte hain.",
+      });
+    }
+    if (status === "Delivered" && sellerFulfillment.some((entry) => entry.status !== "Delivered")) {
+      return res.status(409).json({
+        success: false,
+        message: "Sabhi seller orders Delivered hone ke baad hi parent order Delivered mark kar sakte hain.",
+      });
+    }
+
+    // Compare-and-set the parent status so concurrent admin updates cannot
+    // overwrite a newer status (for example, a cancellation).
+    const updateFilter = { _id: id, status: currentOrder.status };
+
+    // Re-check seller fulfillment in the same atomic write. A seller may
+    // update a suborder after the read above, so the pre-check alone is unsafe.
+    if (status === "Shipped") {
+      updateFilter.sellerOrders = {
+        $not: { $elemMatch: { status: { $nin: ["Shipped", "Delivered"] } } },
+      };
+    } else if (status === "Delivered") {
+      updateFilter.sellerOrders = {
+        $not: { $elemMatch: { status: { $ne: "Delivered" } } },
+      };
+    }
+
+    const order = await Order.findOneAndUpdate(
+      updateFilter,
+      {
+        $set: { status },
+        $push: {
+          statusHistory: {
+            scope: "order",
+            status,
+            actorType: "admin",
+          },
+        },
+      },
       { new: true, runValidators: true }
     );
 
     if (!order) {
-      return res.status(404).json({
+      return res.status(409).json({
         success: false,
-        message: "Order nahi mila.",
+        message: "Order ya seller fulfillment status badal gaya hai. Refresh karke dobara try karein.",
       });
     }
 

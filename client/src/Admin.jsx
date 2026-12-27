@@ -89,7 +89,14 @@ function Admin() {
   }
 
   async function reviewApplication(applicationId, status) {
-    if (status === "rejected" && !window.confirm("Is seller application ko reject karna hai?")) return;
+    const rejectionReason = status === "rejected"
+      ? window.prompt("Seller ko rejection reason batayein (required, max 500 characters):")
+      : "";
+    if (status === "rejected" && (!rejectionReason || !rejectionReason.trim())) return;
+    if (rejectionReason && rejectionReason.trim().length > 500) {
+      setError("Rejection reason 500 characters se chhota hona chahiye.");
+      return;
+    }
     setReviewingId(applicationId);
     setError("");
     setMessage("");
@@ -97,10 +104,10 @@ function Admin() {
     try {
       const result = await apiRequest(`${API_ROOT}/sellers/applications/${applicationId}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...(status === "rejected" ? { rejectionReason: rejectionReason.trim() } : {}) }),
       });
       setApplications((current) => current.map((item) =>
-        item._id === applicationId ? { ...item, status: result.application?.status || status, reviewedAt: result.application?.reviewedAt || new Date().toISOString() } : item
+        item._id === applicationId ? { ...item, status: result.application?.status || status, rejectionReason: result.application?.rejectionReason || "", reviewedAt: result.application?.reviewedAt || new Date().toISOString() } : item
       ));
       if (result.activationToken) {
         setActivationDetails({ email: result.application?.email || "", token: result.activationToken, expiresAt: result.activationExpiresAt || "" });
@@ -294,7 +301,7 @@ function Admin() {
                         <button type="button" disabled={reviewingId === application._id} onClick={() => reviewApplication(application._id, "approved")}>{reviewingId === application._id ? "Saving..." : "Approve & issue token"}</button>
                         <button type="button" className="admin-seller-reject" disabled={reviewingId === application._id} onClick={() => reviewApplication(application._id, "rejected")}>Reject</button>
                       </div>
-                    ) : <p className="admin-seller-reviewed">Reviewed: {application.reviewedAt ? new Date(application.reviewedAt).toLocaleString("en-IN") : application.status}</p>}
+                    ) : <><p className="admin-seller-reviewed">Reviewed: {application.reviewedAt ? new Date(application.reviewedAt).toLocaleString("en-IN") : application.status}</p>{application.status === "rejected" && application.rejectionReason && <p className="admin-seller-reviewed"><strong>Rejection reason:</strong> {application.rejectionReason}</p>}</>}
                   </article>
                 ))}
               </div>
@@ -358,6 +365,30 @@ function Admin() {
                       <p>Payment: {order.paymentMethod || "COD"}</p>
                     </div>
                   </div>
+
+                  {(order.sellerOrders || []).length > 0 && (
+                    <section className="admin-seller-fulfillment">
+                      <div className="admin-seller-fulfillment-heading">
+                        <h3>Seller-wise fulfillment</h3>
+                        <span>{order.sellerOrders.length} seller {order.sellerOrders.length === 1 ? "order" : "orders"}</span>
+                      </div>
+                      {order.sellerOrders.map((sellerOrder, index) => (
+                        <div className="admin-seller-fulfillment-row" key={sellerOrder._id || `${order._id}-seller-${index}`}>
+                          <div>
+                            <strong>{sellerOrder.sellerId?.businessName || "Seller account"}</strong>
+                            <small>{sellerOrder.sellerId?.email || ""}</small>
+                            {(sellerOrder.items || []).map((item, itemIndex) => (
+                              <small key={`${sellerOrder._id}-item-${itemIndex}`}>{item.name} · {item.size} × {item.quantity}</small>
+                            ))}
+                          </div>
+                          <div className="admin-seller-fulfillment-meta">
+                            <span className="admin-status">{sellerOrder.status}</span>
+                            <strong>{money(sellerOrder.subtotal)}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                  )}
 
                   <div className="admin-status-controls">
                     <label htmlFor={`status-${order._id}`}>

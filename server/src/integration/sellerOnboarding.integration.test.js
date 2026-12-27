@@ -22,6 +22,7 @@ test("seller onboarding works from public application through admin approval, ac
 
   const email = `seller-onboarding-${process.pid}-${Date.now()}@example.test`;
   let applicationId;
+  let rejectedApplicationId;
   let server;
 
   try {
@@ -86,6 +87,34 @@ test("seller onboarding works from public application through admin approval, ac
     });
     assert.equal(privateWithAdmin.status, 200);
     assert.ok(privateWithAdmin.body.applications.some((item) => item._id === applicationId));
+
+    // 3. Rejections require a clear reason and persist it for admin follow-up.
+    const rejectedSubmission = await request("/api/v1/sellers/applications", {
+      method: "POST",
+      body: JSON.stringify({
+        businessName: "Rejected Onboarding Test Shop",
+        ownerName: "KARVIO CI Rejection",
+        email: `seller-rejected-${process.pid}-${Date.now()}@example.test`,
+        phone: "9876543211",
+        gstin: "",
+        businessAddress: "Hyderabad, Telangana",
+      }),
+    });
+    assert.equal(rejectedSubmission.status, 201);
+    rejectedApplicationId = rejectedSubmission.body.applicationId;
+    const rejectionPath = `/api/v1/sellers/applications/${rejectedApplicationId}/status`;
+    const missingReason = await request(rejectionPath, {
+      method: "PATCH", headers: adminAuthorization,
+      body: JSON.stringify({ status: "rejected" }),
+    });
+    assert.equal(missingReason.status, 400);
+    const rejected = await request(rejectionPath, {
+      method: "PATCH", headers: adminAuthorization,
+      body: JSON.stringify({ status: "rejected", rejectionReason: "Please provide a valid business registration detail." }),
+    });
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.body.application.status, "rejected");
+    assert.equal(rejected.body.application.rejectionReason, "Please provide a valid business registration detail.");
 
     // 3. Admin approval creates a pending seller and returns a one-time token.
     const approvalPath = `/api/v1/sellers/applications/${applicationId}/status`;
@@ -161,6 +190,7 @@ test("seller onboarding works from public application through admin approval, ac
         await Seller.deleteOne({ applicationId });
         await SellerApplication.deleteOne({ _id: applicationId });
       }
+      if (rejectedApplicationId) await SellerApplication.deleteOne({ _id: rejectedApplicationId });
       await mongoose.disconnect();
     }
     for (const [key, value] of Object.entries(previousEnv)) {

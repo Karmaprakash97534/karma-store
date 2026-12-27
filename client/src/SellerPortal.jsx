@@ -21,6 +21,7 @@ const EMPTY_PRODUCT = {
 };
 
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+const NEXT_ORDER_STATUS = { Pending: "Confirmed", Confirmed: "Processing", Processing: "Shipped", Shipped: "Delivered" };
 
 async function request(path, { token, ...options } = {}) {
   const response = await fetch(`${API_ROOT}${path}`, {
@@ -42,6 +43,7 @@ export default function SellerPortal() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || "");
   const [seller, setSeller] = useState(null);
   const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [login, setLogin] = useState({ email: "", password: "" });
   const [activation, setActivation] = useState({ token: "", password: "" });
   const [product, setProduct] = useState(EMPTY_PRODUCT);
@@ -52,12 +54,14 @@ export default function SellerPortal() {
   const [showActivation, setShowActivation] = useState(false);
 
   const loadDashboard = useCallback(async (accessToken) => {
-    const [profileResult, productResult] = await Promise.all([
+    const [profileResult, productResult, orderResult] = await Promise.all([
       request("/me", { token: accessToken }),
       request("/me/products", { token: accessToken }),
+      request("/me/orders", { token: accessToken }),
     ]);
     setSeller(profileResult.seller);
     setProducts(Array.isArray(productResult.products) ? productResult.products : []);
+    setOrders(Array.isArray(orderResult.orders) ? orderResult.orders : []);
   }, []);
 
   useEffect(() => {
@@ -67,11 +71,13 @@ export default function SellerPortal() {
     Promise.all([
       request("/me", { token }),
       request("/me/products", { token }),
+      request("/me/orders", { token }),
     ])
-      .then(([profileResult, productResult]) => {
+      .then(([profileResult, productResult, orderResult]) => {
         if (cancelled) return;
         setSeller(profileResult.seller);
         setProducts(Array.isArray(productResult.products) ? productResult.products : []);
+        setOrders(Array.isArray(orderResult.orders) ? orderResult.orders : []);
         setError("");
       })
       .catch((err) => {
@@ -80,6 +86,7 @@ export default function SellerPortal() {
         setToken("");
         setSeller(null);
         setProducts([]);
+        setOrders([]);
         setError(err.message || "Seller session expired. Please log in again.");
       })
       .finally(() => {
@@ -164,6 +171,25 @@ export default function SellerPortal() {
     }
   }
 
+  async function updateOrderStatus(orderId, status) {
+    setError("");
+    setNotice("");
+    try {
+      const result = await request(`/me/orders/${orderId}/status`, {
+        token,
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setOrders((current) => current.map((entry) => {
+        if (String(entry.orderId) !== String(orderId)) return entry;
+        return { ...entry, sellerOrder: { ...entry.sellerOrder, ...result.sellerOrder } };
+      }));
+      setNotice(result.message || "Order status updated.");
+    } catch (err) {
+      setError(err.message || "Order status update nahi hua.");
+    }
+  }
+
   async function archiveProduct(productId) {
     if (!window.confirm("Is product ko storefront se hide karna hai?")) return;
     setError("");
@@ -187,6 +213,7 @@ export default function SellerPortal() {
     setToken("");
     setSeller(null);
     setProducts([]);
+    setOrders([]);
     setNotice("Aap logout ho gaye.");
     setError("");
   }
@@ -248,7 +275,7 @@ export default function SellerPortal() {
           <p className="seller-portal-kicker">PARTNER SPACE</p>
           <h2>{seller?.businessName || "Seller dashboard"}</h2>
           <p>{seller?.email || "Loading account..."}</p>
-          <a href="#overview">Overview</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
+          <a href="#overview">Overview</a><a href="#orders">My orders</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
           <a href="/">Visit storefront ↗</a>
         </aside>
         <section className="seller-main">
@@ -264,6 +291,24 @@ export default function SellerPortal() {
             <article><span>Live listings</span><strong>{stats.live}</strong><small>Visible in the store</small></article>
             <article><span>Awaiting review</span><strong>{stats.review}</strong><small>Waiting for admin decision</small></article>
             <article><span>Units in stock</span><strong>{stats.stock.toLocaleString("en-IN")}</strong><small>Across your listings</small></article>
+          </section>
+          <section className="seller-panel" id="orders">
+            <div className="seller-panel-heading"><div><p className="seller-portal-kicker">FULFILLMENT</p><h2>My orders</h2><p>Only order items assigned to your seller account are shown.</p></div><span>{orders.length} orders</span></div>
+            {orders.length === 0 ? <div className="seller-empty-state"><strong>No seller orders yet</strong><p>Approved products ke orders yahan automatically dikhne lagenge.</p></div> : (
+              <div className="seller-order-list">
+                {orders.map(({ orderId, createdAt, customer, orderStatus, sellerOrder }) => {
+                  const nextStatus = NEXT_ORDER_STATUS[sellerOrder.status];
+                  return <article className="seller-order-card" key={`${orderId}-${sellerOrder._id || sellerOrder.sellerId}`}>
+                    <div className="seller-order-head"><div><small>ORDER #{String(orderId).slice(-8).toUpperCase()}</small><strong>{new Date(createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</strong></div><span className={`seller-status ${sellerOrder.status === "Delivered" ? "live" : "review"}`}>{sellerOrder.status}</span></div>
+                    <div className="seller-order-body">
+                      <div><b>Customer</b><span>{customer?.name || "Customer"}</span><span>{customer?.phone || ""}</span><small>{[customer?.address, customer?.city, customer?.state, customer?.pincode].filter(Boolean).join(", ")}</small></div>
+                      <div><b>Your items</b>{sellerOrder.items.map((item, index) => <span key={`${item.productId}-${index}`}>{item.name} · {item.size} × {item.quantity} · {money(item.price * item.quantity)}</span>)}<strong>Seller subtotal: {money(sellerOrder.subtotal)}</strong></div>
+                    </div>
+                    {orderStatus === "Cancelled" ? <div className="seller-order-actions"><small>This customer order was cancelled by admin. Fulfillment is stopped.</small></div> : nextStatus && <div className="seller-order-actions"><small>Next step: {nextStatus}</small><button className="seller-primary-button" onClick={() => updateOrderStatus(orderId, nextStatus)}>Mark as {nextStatus}</button></div>}
+                  </article>;
+                })}
+              </div>
+            )}
           </section>
           <section className="seller-panel" id="add-product">
             <div className="seller-panel-heading"><div><p className="seller-portal-kicker">NEW LISTING</p><h2>Submit a product</h2><p>New and edited listings admin approval tak storefront par live nahi hongi.</p></div></div>
@@ -286,7 +331,7 @@ export default function SellerPortal() {
               </tbody></table></div>
             )}
           </section>
-          <p className="seller-dashboard-footnote">Order management is not enabled in this seller portal yet. KARVIO will show seller-specific orders after order-to-seller allocation is implemented and verified.</p>
+
         </section>
       </div>
     </main>
