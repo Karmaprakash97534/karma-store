@@ -67,6 +67,8 @@ export default function AdminProducts() {
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
   const [products, setProducts] = useState([]);
+  const [reviewQueue, setReviewQueue] = useState([]);
+  const [reviewingId, setReviewingId] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState("");
   const [loading, setLoading] = useState(false);
@@ -85,6 +87,7 @@ export default function AdminProducts() {
       if (response.status === 401) {
         setAdminToken("");
         setProducts([]);
+        setReviewQueue([]);
       }
       throw new Error(result.message || "Request failed.");
     }
@@ -94,11 +97,32 @@ export default function AdminProducts() {
   async function loadProducts(token = adminToken) {
     setLoading(true); setError("");
     try {
-      const result = await request(`${API}/admin`, {}, token);
+      const [result, moderation] = await Promise.all([
+        request(`${API}/admin`, {}, token),
+        request(`${API}/admin/review-queue`, {}, token),
+      ]);
       setProducts(result.products || []);
+      setReviewQueue(moderation.products || []);
     } catch (err) {
       setError(err.message);
     } finally { setLoading(false); }
+  }
+
+  async function reviewSellerProduct(product, decision) {
+    if (decision === "rejected" && !window.confirm(`Reject "${product.name}" and keep it hidden from shoppers?`)) return;
+    setReviewingId(product._id); setError(""); setMessage("");
+    try {
+      const result = await request(`${API}/admin/${product._id}/review`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision }),
+      });
+      setMessage(result.message);
+      await loadProducts();
+    } catch (err) {
+      setError(err.message || "Seller product review failed.");
+    } finally {
+      setReviewingId("");
+    }
   }
 
   async function signIn(event) {
@@ -249,6 +273,31 @@ export default function AdminProducts() {
 
           {error && <p className="catalog-error" role="alert">{error}</p>}
           {message && <p className="catalog-success" role="status">{message}</p>}
+          <section className="catalog-review-queue">
+            <div className="catalog-section-title">
+              <div><p>SELLER QUALITY CONTROL</p><h2>Pending seller products</h2><small>New seller listings remain hidden until an admin approves them.</small></div>
+              <strong>{reviewQueue.length} pending</strong>
+            </div>
+            {reviewQueue.length === 0 ? (
+              <p className="catalog-empty">No seller products waiting for review.</p>
+            ) : reviewQueue.map((product) => (
+              <article className="catalog-review-card" key={product._id}>
+                <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
+                <div className="catalog-review-info">
+                  <strong>{product.name}</strong>
+                  <span>{[product.brand, product.category].filter(Boolean).join(" · ") || "Uncategorised"} · {money(product.price)} · Stock: {product.stock}</span>
+                  <small>Seller ID: {product.sellerId}</small>
+                  <small>{product.description || "No description provided."}</small>
+                  <small>Submitted: {product.createdAt ? new Date(product.createdAt).toLocaleString("en-IN") : "Date unavailable"}</small>
+                </div>
+                <div className="catalog-review-actions">
+                  <button disabled={reviewingId === product._id} onClick={() => reviewSellerProduct(product, "approved")}>{reviewingId === product._id ? "Saving…" : "Approve & publish"}</button>
+                  <button className="catalog-review-reject" disabled={reviewingId === product._id} onClick={() => reviewSellerProduct(product, "rejected")}>Reject</button>
+                </div>
+              </article>
+            ))}
+          </section>
+
           <section className="catalog-list">
             <div className="catalog-section-title"><div><p>INVENTORY</p><h2>All products</h2></div><button className="catalog-refresh" onClick={loadProducts} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
             {products.length === 0 ? <p className="catalog-empty">No products found. Add your first product above.</p> : products.map((product) => (
