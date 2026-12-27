@@ -443,6 +443,7 @@ router.patch("/me/orders/:orderId/status", requireSeller, async (req, res) => {
     const updated = await Order.findOneAndUpdate(
       {
         _id: orderId,
+        status: { $ne: "Cancelled" },
         sellerOrders: { $elemMatch: { sellerId: req.seller._id, status: sellerOrder.status } },
       },
       { $set: { "sellerOrders.$.status": status } },
