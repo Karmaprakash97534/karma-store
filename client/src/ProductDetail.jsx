@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
+import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
 import { addCartItem, normalizeCartItems } from "./cart";
 
 const API_BASE_URL = (
@@ -58,15 +59,7 @@ function ProductDetail() {
         const response = await fetch(PRODUCTS_URL);
         if (!response.ok) throw new Error(`Product service returned ${response.status}`);
         const result = await response.json();
-        const list = Array.isArray(result)
-          ? result
-          : Array.isArray(result.products)
-            ? result.products
-            : Array.isArray(result.data)
-              ? result.data
-              : Array.isArray(result.data?.products)
-                ? result.data.products
-                : [];
+        const list = parseProductList(result);
         const found = list.find((item) => String(item.slug || item._id) === slug || String(item._id) === slug);
         if (!found) throw new Error("This product is not available or may have been removed.");
         if (!cancelled) {
@@ -110,8 +103,8 @@ function ProductDetail() {
   }
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
-  const availableStock = Number(product?.stock);
-  const hasStock = Number.isFinite(availableStock) && availableStock > 0;
+  const availableStock = getAvailableStock(product);
+  const hasStock = hasAvailableStock(product);
   const productImages = product ? [...new Set([...(Array.isArray(product.images) ? product.images : []).map((entry) => typeof entry === "string" ? entry : entry?.url || entry?.src).filter((url) => typeof url === "string" && url.trim() && !/placehold\.co|placeholder\.com/i.test(url)), getProductImage(product)].filter(Boolean))] : [];
   const image = selectedImage || productImages[0] || getProductImage(product);
 
