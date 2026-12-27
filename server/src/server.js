@@ -9,6 +9,7 @@ const productRoutes = require("./routes/productRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const assistantRoutes = require("./routes/assistantRoutes");
 
 const app = express();
 const configuredOrigins = (process.env.CLIENT_URL || "")
@@ -51,6 +52,7 @@ app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/assistant", assistantRoutes);
 
 app.use((req, res) => res.status(404).json({ success: false, message: "API route not found" }));
 app.use((err, req, res, next) => {

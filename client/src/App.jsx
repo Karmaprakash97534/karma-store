@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
+import ShoppingAssistant from "./ShoppingAssistant";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
@@ -652,6 +653,8 @@ function StoreApp() {
         <div className="footer-links"><strong>SHOP KARVIO</strong><a className="footer-track-link" href="#categories">Explore categories</a><a className="footer-track-link" href="/track">Track your order</a><a className="footer-track-link" href="/sell">Become a seller</a></div>
         <div className="footer-signoff"><small>© {new Date().getFullYear()} KARVIO. All rights reserved.</small><span>Made for better everyday shopping.</span></div>
       </footer>
+
+      <ShoppingAssistant apiBaseUrl={API_BASE_URL} onFindProduct={(name) => { setSearchTerm(name); setSelectedCategory("All"); setSelectedBrand("All"); setShowWishlistOnly(false); setTimeout(() => document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }} />
 
       {quickViewProduct && (
         <div className="quick-view-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setQuickViewProduct(null); }}>
