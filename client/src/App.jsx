@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
+import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
@@ -992,6 +993,10 @@ function App() {
 
   if (path === "/sell") {
     return <SellerApply />;
+  }
+
+  if (path === "/seller") {
+    return <SellerPortal />;
   }
 
   if (path === "/admin/products") {
