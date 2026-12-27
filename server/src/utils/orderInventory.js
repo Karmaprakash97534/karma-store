@@ -66,6 +66,17 @@ async function transitionOrderStatus({ Order, Product, orderId, status }) {
       const reactivating = previousStatus === CANCELLED_STATUS && status !== CANCELLED_STATUS;
       const cancelling = previousStatus !== CANCELLED_STATUS && status === CANCELLED_STATUS;
 
+      // A shipped or delivered order must use a return/refund workflow; it
+      // must not be treated as an ordinary cancellation and restocked.
+      if (cancelling && !["Pending", "Confirmed"].includes(previousStatus)) {
+        throw new TransitionAbort("invalid-transition");
+      }
+      // Reopen a cancelled order only into a pre-shipment state so stock is
+      // reserved before fulfilment can continue.
+      if (reactivating && !["Pending", "Confirmed"].includes(status)) {
+        throw new TransitionAbort("invalid-transition");
+      }
+
       if (reactivating) {
         for (const item of order.items) {
           const reserved = await applyStockDelta(Product, item, -1, session);
