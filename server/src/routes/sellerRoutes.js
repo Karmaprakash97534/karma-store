@@ -4,6 +4,7 @@ const Product = require("../models/Product");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const requireSeller = require("../middleware/requireSeller");
+const { createRateLimiter } = require("../utils/sharedRateLimiter");
 const {
   hashToken,
   hashPassword,
@@ -13,11 +14,8 @@ const {
 } = require("../utils/sellerAuth");
 
 const router = express.Router();
-const loginAttempts = new Map();
-const activationAttempts = new Map();
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_LOGIN_ATTEMPTS = 10;
-const MAX_ACTIVATION_ATTEMPTS = 5;
+const limitSellerLogin = createRateLimiter({ scope: "seller-login", limit: 10, windowMs: 15 * 60 * 1000 });
+const limitSellerActivation = createRateLimiter({ scope: "seller-activation", limit: 5, windowMs: 15 * 60 * 1000 });
 
 const requireAdmin = require("../middleware/requireAdmin");
 
@@ -37,21 +35,6 @@ function validateApplication(body) {
   if (value.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value.gstin)) return { error: "Enter a valid GSTIN or leave it blank." };
   if (!value.businessAddress || value.businessAddress.length > 500) return { error: "Business address is required (max 500 characters)." };
   return { value };
-}
-
-function getAttemptState(key, store = loginAttempts) {
-  const now = Date.now();
-  if (store.size > 10000) {
-    for (const [entryKey, entry] of store) {
-      if (now - entry.startedAt >= LOGIN_WINDOW_MS) store.delete(entryKey);
-    }
-  }
-  let state = store.get(key);
-  if (!state || now - state.startedAt >= LOGIN_WINDOW_MS) {
-    state = { count: 0, startedAt: now };
-    store.set(key, state);
-  }
-  return state;
 }
 
 // Public seller application. Applications remain pending until admin review.
@@ -146,18 +129,11 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
 });
 
 // Seller activates the approved account using the one-time admin-issued token.
-router.post("/activate", async (req, res) => {
+router.post("/activate", limitSellerActivation, async (req, res) => {
   const token = String(req.body?.token || "").trim();
   const password = String(req.body?.password || "");
   if (!/^[a-f\d]{64}$/i.test(token)) return res.status(400).json({ success: false, message: "A valid activation token is required." });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ success: false, message: "Password must be 12 to 128 characters." });
-
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
-  const attempts = getAttemptState(ip, activationAttempts);
-  if (attempts.count >= MAX_ACTIVATION_ATTEMPTS) {
-    return res.status(429).json({ success: false, message: "Too many activation attempts. Try again in 15 minutes." });
-  }
-  attempts.count += 1;
 
   try {
     const tokenHash = hashToken(token);
@@ -187,7 +163,6 @@ router.post("/activate", async (req, res) => {
       return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
 
-    activationAttempts.delete(ip);
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);
@@ -196,14 +171,7 @@ router.post("/activate", async (req, res) => {
 });
 
 // Seller login. Attempts are throttled per IP in this process.
-router.post("/login", async (req, res) => {
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
-  const attempts = getAttemptState(ip);
-  if (attempts.count >= MAX_LOGIN_ATTEMPTS) {
-    return res.status(429).json({ success: false, message: "Too many login attempts. Try again in 15 minutes." });
-  }
-  attempts.count += 1;
-
+router.post("/login", limitSellerLogin, async (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 1 || password.length > 128) {
@@ -214,7 +182,6 @@ router.post("/login", async (req, res) => {
     const seller = await Seller.findOne({ email }).select("+passwordHash");
     const valid = seller && seller.status === "active" && await verifyPassword(password, seller.passwordHash);
     if (!valid) return res.status(401).json({ success: false, message: "Email or password is incorrect, or the account is not active." });
-    loginAttempts.delete(ip);
     let accessToken;
     try { accessToken = signAccessToken(seller._id); }
     catch (error) {
