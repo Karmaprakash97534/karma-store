@@ -88,13 +88,24 @@ test("seller onboarding works from public application through admin approval, ac
     assert.ok(privateWithAdmin.body.applications.some((item) => item._id === applicationId));
 
     // 3. Admin approval creates a pending seller and returns a one-time token.
-    const approved = await request(`/api/v1/sellers/applications/${applicationId}/status`, {
-      method: "PATCH",
-      headers: adminAuthorization,
-      body: JSON.stringify({ status: "approved" }),
-    });
-    assert.equal(approved.status, 200);
-    assert.equal(approved.body.application.status, "approved");
+    const approvalPath = `/api/v1/sellers/applications/${applicationId}/status`;
+    const approvalResponses = await Promise.all([
+      request(approvalPath, {
+        method: "PATCH",
+        headers: adminAuthorization,
+        body: JSON.stringify({ status: "approved" }),
+      }),
+      request(approvalPath, {
+        method: "PATCH",
+        headers: adminAuthorization,
+        body: JSON.stringify({ status: "approved" }),
+      }),
+    ]);
+    assert.ok(approvalResponses.every((response) => response.status === 200));
+    assert.ok(approvalResponses.every((response) => response.body.application.status === "approved"));
+    const tokenResponses = approvalResponses.filter((response) => response.body.activationToken);
+    assert.equal(tokenResponses.length, 1, "concurrent approvals must issue exactly one activation token");
+    const approved = tokenResponses[0];
     assert.match(approved.body.activationToken, /^[a-f0-9]{64}$/);
     assert.ok(approved.body.activationExpiresAt);
 
