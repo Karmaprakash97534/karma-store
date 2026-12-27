@@ -1,4 +1,3 @@
-const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
@@ -15,8 +14,10 @@ const {
 
 const router = express.Router();
 const loginAttempts = new Map();
+const activationAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
+const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
 
@@ -38,19 +39,17 @@ function validateApplication(body) {
   return { value };
 }
 
-function sameHash(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = Buffer.from(a, "hex");
-  const right = Buffer.from(b, "hex");
-  return left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);
-}
-
-function getAttemptState(key) {
+function getAttemptState(key, store = loginAttempts) {
   const now = Date.now();
-  let state = loginAttempts.get(key);
+  if (store.size > 10000) {
+    for (const [entryKey, entry] of store) {
+      if (now - entry.startedAt >= LOGIN_WINDOW_MS) store.delete(entryKey);
+    }
+  }
+  let state = store.get(key);
   if (!state || now - state.startedAt >= LOGIN_WINDOW_MS) {
     state = { count: 0, startedAt: now };
-    loginAttempts.set(key, state);
+    store.set(key, state);
   }
   return state;
 }
@@ -153,17 +152,42 @@ router.post("/activate", async (req, res) => {
   if (!/^[a-f\d]{64}$/i.test(token)) return res.status(400).json({ success: false, message: "A valid activation token is required." });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ success: false, message: "Password must be 12 to 128 characters." });
 
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const attempts = getAttemptState(ip, activationAttempts);
+  if (attempts.count >= MAX_ACTIVATION_ATTEMPTS) {
+    return res.status(429).json({ success: false, message: "Too many activation attempts. Try again in 15 minutes." });
+  }
+  attempts.count += 1;
+
   try {
     const tokenHash = hashToken(token);
-    const seller = await Seller.findOne({ activationTokenHash: tokenHash, status: "pending_activation", activationExpiresAt: { $gt: new Date() } }).select("+activationTokenHash +passwordHash");
-    if (!seller || !sameHash(seller.activationTokenHash, tokenHash)) {
-      return res.status(400).json({ success: false, message: "Activation token is invalid or expired. Contact KARVIO support." });
+    const passwordHash = await hashPassword(password);
+
+    // Consume the one-time token atomically. A read-then-save sequence allows
+    // two concurrent requests to activate the same account; this conditional
+    // update guarantees that only one request can move pending_activation to active.
+    const seller = await Seller.findOneAndUpdate(
+      {
+        activationTokenHash: tokenHash,
+        status: "pending_activation",
+        activationExpiresAt: { $gt: new Date() },
+      },
+      {
+        $set: {
+          passwordHash,
+          activationTokenHash: null,
+          activationExpiresAt: null,
+          status: "active",
+        },
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!seller) {
+      return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
-    seller.passwordHash = await hashPassword(password);
-    seller.activationTokenHash = null;
-    seller.activationExpiresAt = null;
-    seller.status = "active";
-    await seller.save();
+
+    activationAttempts.delete(ip);
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);

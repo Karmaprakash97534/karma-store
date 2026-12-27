@@ -8,6 +8,8 @@
    - `MONGODB_URI`: MongoDB Atlas connection string for your database. Create a database user with only the permissions needed for this app and allow the Render service to connect in Atlas Network Access.
    - `CLIENT_URL`: the exact Vercel storefront origin, e.g. `https://karma-store-8u29.vercel.app` (no trailing slash).
    - `ADMIN_PASSWORD`: a long, unique password. Do not reuse a password from a chat, screenshot, or committed file.
+   - `ADMIN_JWT_SECRET`: a cryptographically random secret of at least 32 bytes, used only for admin access tokens.
+   - `SELLER_JWT_SECRET`: a different cryptographically random secret of at least 32 bytes, used only for seller access tokens.
 4. Deploy and wait for a successful health check at `https://YOUR-API.onrender.com/api/v1/health`. A healthy response includes `success: true`; `database` should be `connected`.
 5. Optional: seed the demo catalogue locally after setting `server/.env`, using `npm run seed`. Review demo names, prices, stock and image URLs before production use.
 
