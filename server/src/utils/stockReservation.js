@@ -24,6 +24,8 @@ async function reserveStock(stockTotals, decrementStock, restoreStock) {
       await rollback();
     } catch (rollbackError) {
       error.rollbackError = rollbackError;
+      // Preserve the retryable rollback closure for the route-level recovery path.
+      error.rollback = rollback;
     }
     throw error;
   }
