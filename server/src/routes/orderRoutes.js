@@ -3,6 +3,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const {
+  validateAndAggregateCartItems,
+  calculateOrderTotals,
+} = require("../utils/checkoutValidation");
 
 const router = express.Router();
 
@@ -59,37 +63,19 @@ router.post("/", async (req, res) => {
       });
     }
 
-    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    const cartValidation = validateAndAggregateCartItems(
+      items,
+      mongoose.isValidObjectId
+    );
+
+    if (cartValidation.error) {
       return res.status(400).json({
         success: false,
-        message: "Cart mein valid products add karein.",
+        message: cartValidation.error,
       });
     }
 
-    // Customer se aayi hui price par bharosa na karein.
-    // Price aur stock hamesha MongoDB se liye jayenge.
-    const stockTotals = new Map();
-
-    for (const item of items) {
-      if (
-        !mongoose.isValidObjectId(item.productId) ||
-        !Number.isInteger(item.quantity) ||
-        item.quantity < 1 ||
-        typeof item.size !== "string" ||
-        !item.size.trim()
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Cart mein kisi product ki details galat hain.",
-        });
-      }
-
-      const id = String(item.productId);
-      stockTotals.set(
-        id,
-        (stockTotals.get(id) || 0) + item.quantity
-      );
-    }
+    const { stockTotals } = cartValidation;
 
     const productIds = [...stockTotals.keys()];
     const products = await Product.find({
@@ -143,14 +129,7 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const subtotal = orderItems.reduce(
-      (sum, item) => sum + item.price * item.quantity,
-      0
-    );
-
-    // ₹1,999 ya usse zyada par free shipping.
-    const shippingFee = subtotal >= 1999 ? 0 : 99;
-    const total = subtotal + shippingFee;
+    const { subtotal, shippingFee, total } = calculateOrderTotals(orderItems);
 
     // Stock ko atomically per product update karein.
     for (const [id, quantity] of stockTotals) {
