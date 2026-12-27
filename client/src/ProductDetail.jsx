@@ -163,7 +163,7 @@ function ProductDetail() {
                 </div>
                 <div className="product-detail-actions">
                   <button type="button" className="detail-add-button" disabled={!hasStock} onClick={() => addToCart(false)}>Add to cart</button>
-                  <button type="button" className="detail-buy-button" disabled={Number(product.stock) <= 0} onClick={() => addToCart(true)}>Buy now</button>
+                  <button type="button" className="detail-buy-button" disabled={!hasStock} onClick={() => addToCart(true)}>Buy now</button>
                 </div>
                 {notice && <p className="product-detail-notice" role="status">{notice}</p>}
                 <div className="product-detail-promises">
