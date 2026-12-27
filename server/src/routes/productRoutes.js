@@ -36,6 +36,16 @@ function validateProduct(body) {
   const price = Number(body.price);
   const stock = Number(body.stock);
   const image = String(body.image || "").trim();
+  const images = Array.isArray(body.images)
+    ? body.images.map((url) => String(url).trim()).filter(Boolean)
+    : String(body.images || "").split(/[\\n,]+/).map((url) => url.trim()).filter(Boolean);
+  const material = String(body.material || "").trim();
+  const fit = String(body.fit || "").trim();
+  const features = Array.isArray(body.features)
+    ? body.features.map((feature) => String(feature).trim()).filter(Boolean)
+    : String(body.features || "").split(/[\\n,]+/).map((feature) => feature.trim()).filter(Boolean);
+  const styleCode = String(body.styleCode || "").trim();
+  const sourceUrl = String(body.sourceUrl || "").trim();
   const sizes = Array.isArray(body.sizes)
     ? body.sizes.map((size) => String(size).trim()).filter(Boolean)
     : String(body.sizes || "").split(",").map((size) => size.trim()).filter(Boolean);
@@ -54,12 +64,23 @@ function validateProduct(body) {
     }
   }
   if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };
+  if (material.length > 160 || fit.length > 80 || styleCode.length > 60) return { error: "Please check the product quality details." };
+  if (features.length > 20 || features.some((feature) => feature.length > 160)) return { error: "Please check the product feature list." };
+  if (images.length > 12) return { error: "A product can have up to 12 gallery images." };
+  for (const url of [...images, sourceUrl].filter(Boolean)) {
+    try {
+      const parsed = new URL(url);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
+    } catch {
+      return { error: "Product image and source links must be valid HTTP or HTTPS URLs." };
+    }
+  }
 
   const slug = name.toLowerCase().normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-  return { value: { name, slug, category, brand, description, price, stock, image, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
+  return { value: { name, slug, category, brand, description, price, stock, image, images, material, fit, features, styleCode, sourceUrl, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
 }
 
 // Public catalogue: only active products are visible to shoppers.
