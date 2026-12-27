@@ -14,10 +14,10 @@ function validateCheckoutCustomer(input = {}) {
   if (customerName.length > 100 || shippingAddress.length > 300 || city.length > 80 || state.length > 80) {
     return { error: "Customer details ki maximum length cross ho gayi hai." };
   }
-  if (!/^[6-9]\\d{9}$/.test(phone)) {
+  if (!/^[6-9][0-9]{9}$/.test(phone)) {
     return { error: "Sahi 10-digit Indian mobile number enter karein." };
   }
-  if (!/^\\d{6}$/.test(pincode)) {
+  if (!/^[0-9]{6}$/.test(pincode)) {
     return { error: "Sahi 6-digit PIN code enter karein." };
   }
 
