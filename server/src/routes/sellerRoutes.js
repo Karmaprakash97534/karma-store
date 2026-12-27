@@ -12,15 +12,36 @@ const {
   buildActivationFilter,
   buildActivationUpdate,
 } = require("../utils/sellerAuth");
+const { createRateLimitKey, consumeRateLimit, clearRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
-const loginAttempts = new Map();
-const activationAttempts = new Map();
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
 const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
+
+async function checkSellerRateLimit(req, res, bucket, limit, message) {
+  const key = createRateLimitKey(bucket, req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const result = await consumeRateLimit({
+      collection: mongoose.connection.collection("seller_rate_limits"),
+      key,
+      limit,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (!result.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({ success: false, message });
+      return null;
+    }
+    return key;
+  } catch (error) {
+    console.error("Seller rate-limit storage error:", error.message);
+    res.status(503).json({ success: false, message: "Seller authentication protection is temporarily unavailable. Try again shortly." });
+    return null;
+  }
+}
 
 function validateApplication(body) {
   const value = {
@@ -38,21 +59,6 @@ function validateApplication(body) {
   if (value.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value.gstin)) return { error: "Enter a valid GSTIN or leave it blank." };
   if (!value.businessAddress || value.businessAddress.length > 500) return { error: "Business address is required (max 500 characters)." };
   return { value };
-}
-
-function getAttemptState(key, store = loginAttempts) {
-  const now = Date.now();
-  if (store.size > 10000) {
-    for (const [entryKey, entry] of store) {
-      if (now - entry.startedAt >= LOGIN_WINDOW_MS) store.delete(entryKey);
-    }
-  }
-  let state = store.get(key);
-  if (!state || now - state.startedAt >= LOGIN_WINDOW_MS) {
-    state = { count: 0, startedAt: now };
-    store.set(key, state);
-  }
-  return state;
 }
 
 // Public seller application. Applications remain pending until admin review.
@@ -188,12 +194,11 @@ router.post("/activate", async (req, res) => {
   if (!/^[a-f\d]{64}$/i.test(token)) return res.status(400).json({ success: false, message: "A valid activation token is required." });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ success: false, message: "Password must be 12 to 128 characters." });
 
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
-  const attempts = getAttemptState(ip, activationAttempts);
-  if (attempts.count >= MAX_ACTIVATION_ATTEMPTS) {
-    return res.status(429).json({ success: false, message: "Too many activation attempts. Try again in 15 minutes." });
-  }
-  attempts.count += 1;
+  const rateLimitKey = await checkSellerRateLimit(
+    req, res, "seller-activation", MAX_ACTIVATION_ATTEMPTS,
+    "Too many activation attempts. Try again in 15 minutes."
+  );
+  if (!rateLimitKey) return;
 
   try {
     const passwordHash = await hashPassword(password);
@@ -211,7 +216,7 @@ router.post("/activate", async (req, res) => {
       return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
 
-    activationAttempts.delete(ip);
+    await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);
@@ -221,12 +226,11 @@ router.post("/activate", async (req, res) => {
 
 // Seller login. Attempts are throttled per IP in this process.
 router.post("/login", async (req, res) => {
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
-  const attempts = getAttemptState(ip);
-  if (attempts.count >= MAX_LOGIN_ATTEMPTS) {
-    return res.status(429).json({ success: false, message: "Too many login attempts. Try again in 15 minutes." });
-  }
-  attempts.count += 1;
+  const rateLimitKey = await checkSellerRateLimit(
+    req, res, "seller-login", MAX_LOGIN_ATTEMPTS,
+    "Too many login attempts. Try again in 15 minutes."
+  );
+  if (!rateLimitKey) return;
 
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
@@ -238,7 +242,7 @@ router.post("/login", async (req, res) => {
     const seller = await Seller.findOne({ email }).select("+passwordHash");
     const valid = seller && seller.status === "active" && await verifyPassword(password, seller.passwordHash);
     if (!valid) return res.status(401).json({ success: false, message: "Email or password is incorrect, or the account is not active." });
-    loginAttempts.delete(ip);
+    await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
     let accessToken;
     try { accessToken = signAccessToken(seller._id); }
     catch (error) {
