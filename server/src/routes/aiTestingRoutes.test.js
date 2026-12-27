@@ -77,3 +77,49 @@ test("restore test environment secret", () => {
   if (originalSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
   else process.env.ADMIN_JWT_SECRET = originalSecret;
 });
+
+test("AI testing routes reject an invalid admin token", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/modules`, {
+      headers: { Authorization: "Bearer invalid.token.value" }
+    });
+    assert.equal(response.status, 401);
+    const body = await response.json();
+    assert.equal(body.success, false);
+    assert.match(body.message, /invalid or expired/i);
+  });
+});
+
+test("AI testing plans reject unsupported module names", async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/plans`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${signAdminToken()}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ module: "payments" })
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(body.success, false);
+    assert.match(body.message, /Unsupported module/i);
+  });
+});
+
+test("AI testing plans reject non-integer and below-range limits", async () => {
+  await withServer(async (baseUrl) => {
+    const headers = {
+      Authorization: `Bearer ${signAdminToken()}`,
+      "Content-Type": "application/json"
+    };
+    for (const limit of [0, -1, 1.5, "5"]) {
+      const response = await fetch(`${baseUrl}/plans`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ module: "product", limit })
+      });
+      assert.equal(response.status, 400, `Expected limit ${JSON.stringify(limit)} to be rejected`);
+    }
+  });
+});
