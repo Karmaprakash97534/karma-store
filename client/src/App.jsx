@@ -3,6 +3,8 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
+import ProductDetail from "./ProductDetail";
+import { getProductImage } from "./productImages";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -234,7 +236,7 @@ function StoreApp() {
           productId: product._id,
           name: product.name,
           price: Number(product.price),
-          image: product.image || "",
+          image: getProductImage(product),
           size,
           stock,
           quantity: 1,
@@ -555,7 +557,7 @@ function StoreApp() {
                         {wishlist.includes(String(product._id || product.slug)) ? "♥" : "♡"}
                       </button>
                       <img
-                        src={product.image || product.imageUrl || getProductFallbackImage(product.category)}
+                        src={getProductImage(product)}
                         alt={product.name}
                         loading="lazy"
                         decoding="async"
@@ -571,7 +573,8 @@ function StoreApp() {
                       {product.category}
                     </p>
 
-                    <h3>{product.name}</h3>
+                    <h3><a className="product-title-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>{product.name}</a></h3>
+                    <a className="product-details-link" href={`/product/${encodeURIComponent(product.slug || product._id)}`}>View product details →</a>
 
                     <p className="product-description">{product.description}</p>
                     <p className="product-availability">
@@ -939,6 +942,10 @@ function StoreApp() {
 
 function App() {
   const path = window.location.pathname.replace(/\/+$/, "");
+
+  if (path.startsWith("/product/")) {
+    return <ProductDetail />;
+  }
 
   if (path === "/admin") {
     return <Admin />;
