@@ -51,3 +51,41 @@ test("Mongo rate limiter rejects invalid limits before querying", async () => {
   );
   assert.equal(queried, false);
 });
+
+test("Mongo rate limiter retries a concurrent unique-key upsert as an update", async () => {
+  let calls = 0;
+  const model = {
+    async init() {},
+    async findOneAndUpdate(filter, update, options) {
+      calls += 1;
+      if (calls === 1) {
+        const error = new Error("duplicate key");
+        error.code = 11000;
+        throw error;
+      }
+      assert.equal(options.upsert, false);
+      return { count: 2 };
+    },
+  };
+  const limiter = createMongoRateLimiter({ model });
+  assert.equal(await limiter({ scope: "seller-login", ip: "203.0.113.9", limit: 10 }), true);
+  assert.equal(calls, 2);
+});
+
+test("Mongo rate limiter retries index initialization after a transient failure", async () => {
+  let initCalls = 0;
+  const model = {
+    async init() {
+      initCalls += 1;
+      if (initCalls === 1) throw new Error("temporary database outage");
+    },
+    async findOneAndUpdate() { return { count: 1 }; },
+  };
+  const limiter = createMongoRateLimiter({ model });
+  await assert.rejects(
+    limiter({ scope: "seller-login", ip: "127.0.0.1", limit: 10 }),
+    /temporary database outage/
+  );
+  assert.equal(await limiter({ scope: "seller-login", ip: "127.0.0.1", limit: 10 }), true);
+  assert.equal(initCalls, 2);
+});
