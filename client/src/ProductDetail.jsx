@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
+import { addCartItem, normalizeCartItems } from "./cart";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -76,33 +77,26 @@ function ProductDetail() {
   }, [slug]);
 
   function addToCart(redirectToCart = false) {
-    if (!product || Number(product.stock) <= 0) return;
-    const stock = Number(product.stock);
-    const key = `${product._id}-${selectedSize}`;
-    let current = [];
-    try {
-      const saved = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
-      current = Array.isArray(saved) ? saved : [];
-    } catch { current = []; }
-    const existing = current.find((item) => item.key === key);
-    const currentQuantity = Number(existing?.quantity || 0);
-    if (currentQuantity + quantity > stock) {
-      setNotice(`Only ${stock} item(s) are currently available.`);
+    if (!product) return;
+    const saved = (() => {
+      try { return normalizeCartItems(JSON.parse(localStorage.getItem(CART_KEY) || "[]")); }
+      catch { return []; }
+    })();
+    const outcome = addCartItem(saved, { ...product, image: getProductImage(product) }, selectedSize, quantity);
+    if (!outcome.added) {
+      setNotice(outcome.reason === "out-of-stock"
+        ? "This product is currently out of stock."
+        : outcome.reason === "stock-limit"
+          ? `Only ${Number(product.stock)} item(s) are currently available.`
+          : "This product could not be added to your cart.");
       return;
     }
-    const next = existing
-      ? current.map((item) => item.key === key ? { ...item, quantity: currentQuantity + quantity } : item)
-      : [...current, {
-          key,
-          productId: product._id,
-          name: product.name,
-          price: Number(product.price),
-          image: getProductImage(product),
-          size: selectedSize,
-          stock,
-          quantity,
-        }];
-    localStorage.setItem(CART_KEY, JSON.stringify(next));
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(outcome.items));
+    } catch {
+      setNotice("Your cart could not be saved. Please check browser storage and try again.");
+      return;
+    }
     setNotice(`${product.name} added to your cart.`);
     if (redirectToCart) window.location.href = "/?cart=open";
   }
