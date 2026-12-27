@@ -119,7 +119,11 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const { subtotal, shippingFee, total } = calculateOrderTotals(orderItems);
+    const totals = calculateOrderTotals(orderItems);
+    if (totals.error) {
+      return res.status(400).json({ success: false, message: totals.error });
+    }
+    const { subtotal, shippingFee, total } = totals;
 
     // Har product ka stock conditional atomic update se reserve karein.
     const reservation = await reserveStock(
