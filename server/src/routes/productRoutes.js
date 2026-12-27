@@ -125,14 +125,22 @@ router.patch("/admin/:id/review", requireAdmin, async (req, res) => {
   const decision = String(req.body?.decision || "");
   if (!["approved", "rejected"].includes(decision)) return res.status(400).json({ success: false, message: "Decision must be approved or rejected." });
   try {
-    const product = await Product.findOne({ _id: req.params.id, sellerId: { $ne: null } });
-    if (!product) return res.status(404).json({ success: false, message: "Seller product not found." });
-    if (product.approvalStatus !== "pending" && product.approvalStatus !== undefined) {
-      return res.status(409).json({ success: false, message: "This product has already been reviewed." });
+    const product = await Product.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        sellerId: { $ne: null },
+        $or: [{ approvalStatus: "pending" }, { approvalStatus: { $exists: false } }],
+      },
+      { $set: { approvalStatus: decision, active: decision === "approved" } },
+      { new: true, runValidators: true }
+    );
+    if (!product) {
+      const exists = await Product.exists({ _id: req.params.id, sellerId: { $ne: null } });
+      return res.status(exists ? 409 : 404).json({
+        success: false,
+        message: exists ? "This product has already been reviewed." : "Seller product not found.",
+      });
     }
-    product.approvalStatus = decision;
-    product.active = decision === "approved";
-    await product.save();
     invalidateSuggestionIndex();
     res.json({
       success: true,
