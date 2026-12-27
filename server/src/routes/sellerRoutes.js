@@ -5,7 +5,6 @@ const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const requireSeller = require("../middleware/requireSeller");
 const {
-  hashToken,
   hashPassword,
   verifyPassword,
   signAccessToken,
@@ -162,7 +161,6 @@ router.post("/activate", async (req, res) => {
   attempts.count += 1;
 
   try {
-    const tokenHash = hashToken(token);
     const passwordHash = await hashPassword(password);
 
     // Consume the one-time token atomically. A read-then-save sequence allows
