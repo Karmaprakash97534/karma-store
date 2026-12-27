@@ -11,7 +11,12 @@ function createMongoRateLimiter({ model, clock = () => Date.now() }) {
 
   let indexesReady;
   async function ensureIndexes() {
-    if (!indexesReady) indexesReady = model.init();
+    if (!indexesReady) {
+      indexesReady = model.init().catch((error) => {
+        indexesReady = null;
+        throw error;
+      });
+    }
     await indexesReady;
   }
 
@@ -33,23 +38,38 @@ function createMongoRateLimiter({ model, clock = () => Date.now() }) {
       ],
     };
 
-    const result = await model.findOneAndUpdate(
-      { key },
-      [{
-        $set: {
-          count: {
-            $cond: [windowExpired, 1, { $add: [{ $ifNull: ["$count", 0] }, 1] }],
-          },
-          windowStartedAt: {
-            $cond: [windowExpired, now, "$windowStartedAt"],
-          },
-          expiresAt: {
-            $cond: [windowExpired, expiresAt, "$expiresAt"],
-          },
+    const filter = { key };
+    const update = [{
+      $set: {
+        count: {
+          $cond: [windowExpired, 1, { $add: [{ $ifNull: ["$count", 0] }, 1] }],
         },
-      }],
-      { upsert: true, new: true, returnDocument: "after" }
-    );
+        windowStartedAt: {
+          $cond: [windowExpired, now, "$windowStartedAt"],
+        },
+        expiresAt: {
+          $cond: [windowExpired, expiresAt, "$expiresAt"],
+        },
+      },
+    }];
+
+    let result;
+    try {
+      result = await model.findOneAndUpdate(
+        filter,
+        update,
+        { upsert: true, new: true, returnDocument: "after" }
+      );
+    } catch (error) {
+      // Two first requests can race to create the unique key. The winner inserts;
+      // the loser retries as an update so both requests are counted atomically.
+      if (error.code !== 11000) throw error;
+      result = await model.findOneAndUpdate(
+        filter,
+        update,
+        { upsert: false, new: true, returnDocument: "after" }
+      );
+    }
 
     const record = result?.value || result;
     if (!record || !Number.isInteger(record.count)) {
