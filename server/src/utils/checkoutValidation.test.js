@@ -71,3 +71,39 @@ test("free shipping begins exactly at 1999", () => {
     subtotal: 1999, shippingFee: 0, total: 1999,
   });
 });
+
+test("rejects a single cart quantity outside the safe integer range", () => {
+  const result = validateAndAggregateCartItems([
+    { productId: idA, quantity: Number.MAX_SAFE_INTEGER + 1, size: "M" },
+  ], validId);
+  assert.match(result.error, /quantity limit/i);
+});
+
+test("aggregates duplicate product IDs regardless of selected size", () => {
+  const result = validateAndAggregateCartItems([
+    { productId: idA, quantity: 2, size: "M" },
+    { productId: idA, quantity: 1, size: "L" },
+  ], validId);
+  assert.equal(result.error, undefined);
+  assert.equal(result.stockTotals.get(idA), 3);
+  assert.equal(result.stockTotals.size, 1);
+});
+
+test("rejects whitespace-only sizes and non-string sizes", () => {
+  for (const size of ["   ", 42, null]) {
+    const result = validateAndAggregateCartItems([
+      { productId: idA, quantity: 1, size },
+    ], validId);
+    assert.match(result.error, /details galat/i);
+  }
+});
+
+test("enforces the maximum cart row count boundary", () => {
+  const fiftyItems = Array.from({ length: 50 }, (_, index) => ({
+    productId: index % 2 === 0 ? idA : idB,
+    quantity: 1,
+    size: "M",
+  }));
+  assert.equal(validateAndAggregateCartItems(fiftyItems, validId).error, undefined);
+  assert.match(validateAndAggregateCartItems([...fiftyItems, fiftyItems[0]], validId).error, /valid products/i);
+});
