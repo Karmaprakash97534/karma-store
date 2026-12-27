@@ -373,4 +373,96 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
   }
 });
 
+
+// Seller order inbox. Each seller sees only their own fulfillment groups.
+router.get("/me/orders", requireSeller, async (req, res, next) => {
+  try {
+    const orders = await Order.find({ "sellerOrders.sellerId": req.seller._id })
+      .sort({ createdAt: -1 })
+      .select("_id createdAt customer sellerOrders")
+      .lean();
+
+    const sellerOrders = orders.flatMap((order) =>
+      (order.sellerOrders || [])
+        .filter((entry) => String(entry.sellerId) === String(req.seller._id))
+        .map((entry) => ({
+          orderId: order._id,
+          createdAt: order.createdAt,
+          customer: order.customer,
+          sellerOrder: entry,
+        }))
+    );
+
+    res.json({ success: true, count: sellerOrders.length, orders: sellerOrders });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Sellers may advance only their own suborder through the fulfillment lifecycle.
+// Parent order/payment status remains controlled by the admin.
+router.patch("/me/orders/:orderId/status", requireSeller, async (req, res) => {
+  const { orderId } = req.params;
+  const status = String(req.body?.status || "");
+  const transitions = {
+    Pending: "Confirmed",
+    Confirmed: "Processing",
+    Processing: "Shipped",
+    Shipped: "Delivered",
+  };
+
+  if (!mongoose.isValidObjectId(orderId)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+
+  if (!Object.values(transitions).includes(status)) {
+    return res.status(400).json({ success: false, message: "Seller status must be Confirmed, Processing, Shipped, or Delivered." });
+  }
+
+  try {
+    const order = await Order.findOne({ _id: orderId, "sellerOrders.sellerId": req.seller._id });
+    if (!order) return res.status(404).json({ success: false, message: "Order not found in your seller account." });
+
+    const sellerOrder = order.sellerOrders.find(
+      (entry) => String(entry.sellerId) === String(req.seller._id)
+    );
+    if (!sellerOrder) return res.status(404).json({ success: false, message: "Seller order not found." });
+
+    if (transitions[sellerOrder.status] !== status) {
+      return res.status(409).json({
+        success: false,
+        message: `Invalid status transition. Current status is ${sellerOrder.status}; next allowed status is ${transitions[sellerOrder.status] || "none"}.`,
+      });
+    }
+
+    // Conditional positional update prevents stale concurrent updates and cannot
+    // modify another seller's suborder within the same customer checkout.
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        sellerOrders: { $elemMatch: { sellerId: req.seller._id, status: sellerOrder.status } },
+      },
+      { $set: { "sellerOrders.$.status": status } },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (!updated) {
+      return res.status(409).json({ success: false, message: "Order status changed. Refresh your orders and try again." });
+    }
+
+    const updatedSellerOrder = updated.sellerOrders.find(
+      (entry) => String(entry.sellerId) === String(req.seller._id)
+    );
+    return res.json({
+      success: true,
+      message: "Seller order status updated.",
+      orderId: updated._id,
+      sellerOrder: updatedSellerOrder,
+    });
+  } catch (error) {
+    console.error("Seller order status update error:", error.message);
+    return res.status(500).json({ success: false, message: "Seller order status could not be updated." });
+  }
+});
+
 module.exports = router;
