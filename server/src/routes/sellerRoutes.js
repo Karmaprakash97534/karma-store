@@ -1,4 +1,3 @@
-const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
@@ -6,19 +5,43 @@ const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const requireSeller = require("../middleware/requireSeller");
 const {
-  hashToken,
   hashPassword,
   verifyPassword,
   signAccessToken,
   createActivationToken,
+  buildActivationFilter,
+  buildActivationUpdate,
 } = require("../utils/sellerAuth");
+const { createRateLimitKey, consumeRateLimit, clearRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
-const loginAttempts = new Map();
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
+const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
+
+async function checkSellerRateLimit(req, res, bucket, limit, message) {
+  const key = createRateLimitKey(bucket, req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const result = await consumeRateLimit({
+      collection: mongoose.connection.collection("seller_rate_limits"),
+      key,
+      limit,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (!result.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({ success: false, message });
+      return null;
+    }
+    return key;
+  } catch (error) {
+    console.error("Seller rate-limit storage error:", error.message);
+    res.status(503).json({ success: false, message: "Seller authentication protection is temporarily unavailable. Try again shortly." });
+    return null;
+  }
+}
 
 function validateApplication(body) {
   const value = {
@@ -36,23 +59,6 @@ function validateApplication(body) {
   if (value.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value.gstin)) return { error: "Enter a valid GSTIN or leave it blank." };
   if (!value.businessAddress || value.businessAddress.length > 500) return { error: "Business address is required (max 500 characters)." };
   return { value };
-}
-
-function sameHash(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = Buffer.from(a, "hex");
-  const right = Buffer.from(b, "hex");
-  return left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);
-}
-
-function getAttemptState(key) {
-  const now = Date.now();
-  let state = loginAttempts.get(key);
-  if (!state || now - state.startedAt >= LOGIN_WINDOW_MS) {
-    state = { count: 0, startedAt: now };
-    loginAttempts.set(key, state);
-  }
-  return state;
 }
 
 // Public seller application. Applications remain pending until admin review.
@@ -98,30 +104,65 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
     if (!application) return res.status(404).json({ success: false, message: "Seller application not found." });
 
     let activationToken = null;
+    let activationExpiresAt = null;
     if (status === "approved") {
-      let seller = await Seller.findOne({ applicationId: application._id }).select("+activationTokenHash +passwordHash");
-      if (!seller) {
-        const existingEmail = await Seller.findOne({ email: application.email }).select("_id");
-        if (existingEmail) return res.status(409).json({ success: false, message: "A seller account already exists for this email." });
-        seller = new Seller({
-          applicationId: application._id,
-          businessName: application.businessName,
-          ownerName: application.ownerName,
-          email: application.email,
-          phone: application.phone,
-          status: "pending_activation",
-        });
+      const now = new Date();
+      const activation = createActivationToken();
+      activationExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      let seller;
+
+      // Atomically issue a token only when no usable activation token exists.
+      // A concurrent approval that loses the race reads the winning seller and
+      // cannot return its own token because its hash was never persisted.
+      try {
+        seller = await Seller.findOneAndUpdate(
+          {
+            applicationId: application._id,
+            $or: [
+              { status: "suspended" },
+              {
+                status: "pending_activation",
+                $or: [
+                  { activationTokenHash: null },
+                  { activationTokenHash: { $exists: false } },
+                  { activationExpiresAt: { $lte: now } },
+                ],
+              },
+            ],
+          },
+          {
+            $set: {
+              businessName: application.businessName,
+              ownerName: application.ownerName,
+              email: application.email,
+              phone: application.phone,
+              status: "pending_activation",
+              activationTokenHash: activation.tokenHash,
+              activationExpiresAt,
+            },
+            $setOnInsert: { applicationId: application._id },
+          },
+          { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        ).select("+activationTokenHash");
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        // A parallel approval may have inserted the unique application/email.
+        seller = await Seller.findOne({ applicationId: application._id }).select("+activationTokenHash");
+        if (!seller) {
+          const existingEmail = await Seller.findOne({ email: application.email }).select("_id");
+          if (existingEmail) return res.status(409).json({ success: false, message: "A seller account already exists for this email." });
+          throw error;
+        }
       }
-      if (seller.status !== "active") {
-        const activation = createActivationToken();
-        seller.activationTokenHash = activation.tokenHash;
-        seller.activationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        seller.status = "pending_activation";
+
+      if (seller && seller.status === "pending_activation" && seller.activationTokenHash === activation.tokenHash) {
         activationToken = activation.token;
-        await seller.save();
       }
     } else {
-      await Seller.updateOne({ applicationId: application._id }, { $set: { status: "suspended", activationTokenHash: null, activationExpiresAt: null } });
+      await Seller.updateOne(
+        { applicationId: application._id },
+        { $set: { status: "suspended", activationTokenHash: null, activationExpiresAt: null } }
+      );
     }
 
     application.status = status;
@@ -135,7 +176,7 @@ router.patch("/applications/:id/status", requireAdmin, async (req, res) => {
     };
     if (activationToken) {
       response.activationToken = activationToken;
-      response.activationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      response.activationExpiresAt = activationExpiresAt;
       response.activationNotice = "Share this one-time token with the approved seller through a trusted private channel. It is shown only in this response.";
     }
     res.json(response);
@@ -153,17 +194,33 @@ router.post("/activate", async (req, res) => {
   if (!/^[a-f\d]{64}$/i.test(token)) return res.status(400).json({ success: false, message: "A valid activation token is required." });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ success: false, message: "Password must be 12 to 128 characters." });
 
+  const rateLimitKey = await checkSellerRateLimit(
+    req, res, "seller-activation", MAX_ACTIVATION_ATTEMPTS,
+    "Too many activation attempts. Try again in 15 minutes."
+  );
+  if (!rateLimitKey) return;
+
   try {
-    const tokenHash = hashToken(token);
-    const seller = await Seller.findOne({ activationTokenHash: tokenHash, status: "pending_activation", activationExpiresAt: { $gt: new Date() } }).select("+activationTokenHash +passwordHash");
-    if (!seller || !sameHash(seller.activationTokenHash, tokenHash)) {
-      return res.status(400).json({ success: false, message: "Activation token is invalid or expired. Contact KARVIO support." });
+    const passwordHash = await hashPassword(password);
+
+    // Consume the one-time token atomically. A read-then-save sequence allows
+    // two concurrent requests to activate the same account; this conditional
+    // update guarantees that only one request can move pending_activation to active.
+    const seller = await Seller.findOneAndUpdate(
+      buildActivationFilter(token, new Date()),
+      buildActivationUpdate(passwordHash),
+      { new: true, runValidators: true }
+    );
+
+    if (!seller) {
+      return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
-    seller.passwordHash = await hashPassword(password);
-    seller.activationTokenHash = null;
-    seller.activationExpiresAt = null;
-    seller.status = "active";
-    await seller.save();
+
+    try {
+      await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
+    } catch (rateLimitError) {
+      console.error("Could not clear seller activation rate limit:", rateLimitError.message);
+    }
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);
@@ -171,14 +228,13 @@ router.post("/activate", async (req, res) => {
   }
 });
 
-// Seller login. Attempts are throttled per IP in this process.
+// Seller login. Attempts are throttled per client IP across backend instances.
 router.post("/login", async (req, res) => {
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
-  const attempts = getAttemptState(ip);
-  if (attempts.count >= MAX_LOGIN_ATTEMPTS) {
-    return res.status(429).json({ success: false, message: "Too many login attempts. Try again in 15 minutes." });
-  }
-  attempts.count += 1;
+  const rateLimitKey = await checkSellerRateLimit(
+    req, res, "seller-login", MAX_LOGIN_ATTEMPTS,
+    "Too many login attempts. Try again in 15 minutes."
+  );
+  if (!rateLimitKey) return;
 
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
@@ -190,7 +246,11 @@ router.post("/login", async (req, res) => {
     const seller = await Seller.findOne({ email }).select("+passwordHash");
     const valid = seller && seller.status === "active" && await verifyPassword(password, seller.passwordHash);
     if (!valid) return res.status(401).json({ success: false, message: "Email or password is incorrect, or the account is not active." });
-    loginAttempts.delete(ip);
+    try {
+      await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
+    } catch (rateLimitError) {
+      console.error("Could not clear seller login rate limit:", rateLimitError.message);
+    }
     let accessToken;
     try { accessToken = signAccessToken(seller._id); }
     catch (error) {

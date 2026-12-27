@@ -8,7 +8,7 @@
     "dev": "nodemon src/server.js",
     "seed": "node src/seedProducts.js",
     "update:product-images": "node src/updateProductImages.js",
-    "test": "node --test src/utils/*.test.js"
+    "test": "node --test src/utils/*.test.js src/integration/*.test.js"
   },
   "keywords": [],
   "author": "",
