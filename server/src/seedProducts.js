@@ -394,6 +394,19 @@ const products = [
     "stock": 40,
     "active": true
   }
+
+  {
+    name: "PUMA Class Men's Full-Zip Fleece Hoodie",
+    slug: "puma-class-mens-full-zip-fleece-hoodie",
+    category: "Hoodies",
+    brand: "PUMA",
+    description: "Official PUMA India listing. Fleece main material; regular fit; adjustable drawcord hood; full-zip front; kangaroo pocket; ribbed cuffs and hem. PUMA states the product is made with at least 50% recycled materials. Price checked on the official PUMA India product page; verify current price and size availability before purchase.",
+    price: 2599,
+    image: "https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/694709/01/mod01/fnd/IND/fmt/png/PUMA-Class-Men's-Full-Zip-Fleece-Hoodie",
+    sizes: ["S", "M", "L", "XL"],
+    stock: 0,
+    active: true,
+  },
 ];
 
 async function seedProducts() {
