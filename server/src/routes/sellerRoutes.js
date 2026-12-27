@@ -216,7 +216,11 @@ router.post("/activate", async (req, res) => {
       return res.status(400).json({ success: false, message: "Activation token is invalid, expired, or already used. Contact KARVIO support." });
     }
 
-    await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
+    try {
+      await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
+    } catch (rateLimitError) {
+      console.error("Could not clear seller activation rate limit:", rateLimitError.message);
+    }
     res.status(200).json({ success: true, message: "Seller account activated. You can now log in." });
   } catch (err) {
     console.error("Seller activation error:", err.message);
@@ -242,7 +246,11 @@ router.post("/login", async (req, res) => {
     const seller = await Seller.findOne({ email }).select("+passwordHash");
     const valid = seller && seller.status === "active" && await verifyPassword(password, seller.passwordHash);
     if (!valid) return res.status(401).json({ success: false, message: "Email or password is incorrect, or the account is not active." });
-    await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
+    try {
+      await clearRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key: rateLimitKey });
+    } catch (rateLimitError) {
+      console.error("Could not clear seller login rate limit:", rateLimitError.message);
+    }
     let accessToken;
     try { accessToken = signAccessToken(seller._id); }
     catch (error) {
