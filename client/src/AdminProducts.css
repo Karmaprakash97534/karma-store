@@ -5,3 +5,17 @@
 .catalog-import:disabled{opacity:.55;cursor:not-allowed}
 .catalog-logout:focus-visible,.catalog-import:focus-visible,.catalog-refresh:focus-visible,.catalog-product-actions button:focus-visible{outline:3px solid #fbbf24;outline-offset:3px}
 @media(max-width:650px){.catalog-toolbar{align-items:stretch;flex-direction:column;gap:12px}.catalog-toolbar-actions{width:100%;flex-wrap:wrap}.catalog-toolbar-actions button{flex:1}}
+
+
+.catalog-review-queue{max-width:1120px;margin:0 auto 22px;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:24px;box-shadow:0 8px 28px rgba(15,23,42,.04)}
+.catalog-review-queue .catalog-section-title small{display:block;color:#64748b;margin-top:7px;font-size:12px}
+.catalog-review-queue .catalog-section-title>strong{padding:8px 12px;background:#fff7ed;color:#9a3412;border-radius:20px;font-size:12px;white-space:nowrap}
+.catalog-review-card{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid #edf0f4}
+.catalog-review-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}
+.catalog-review-info strong{font-size:14px}
+.catalog-review-info span,.catalog-review-info small{font-size:12px;color:#64748b;overflow-wrap:anywhere}
+.catalog-review-actions{display:flex;gap:8px;flex-wrap:wrap}
+.catalog-review-actions button{border:0;border-radius:8px;background:#166534;color:#fff;padding:10px 12px;font-size:12px;font-weight:800;cursor:pointer}
+.catalog-review-actions button:disabled{opacity:.55;cursor:wait}
+.catalog-review-actions .catalog-review-reject{background:#fff1f2;color:#be123c}
+@media(max-width:650px){.catalog-review-queue{padding:17px}.catalog-review-card{align-items:flex-start;flex-wrap:wrap}.catalog-review-info{min-width:calc(100% - 82px)}.catalog-review-actions{width:100%;padding-left:80px}}
