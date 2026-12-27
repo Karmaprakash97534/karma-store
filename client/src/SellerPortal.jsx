@@ -296,7 +296,7 @@ export default function SellerPortal() {
             <div className="seller-panel-heading"><div><p className="seller-portal-kicker">FULFILLMENT</p><h2>My orders</h2><p>Only order items assigned to your seller account are shown.</p></div><span>{orders.length} orders</span></div>
             {orders.length === 0 ? <div className="seller-empty-state"><strong>No seller orders yet</strong><p>Approved products ke orders yahan automatically dikhne lagenge.</p></div> : (
               <div className="seller-order-list">
-                {orders.map(({ orderId, createdAt, customer, sellerOrder }) => {
+                {orders.map(({ orderId, createdAt, customer, orderStatus, sellerOrder }) => {
                   const nextStatus = NEXT_ORDER_STATUS[sellerOrder.status];
                   return <article className="seller-order-card" key={`${orderId}-${sellerOrder._id || sellerOrder.sellerId}`}>
                     <div className="seller-order-head"><div><small>ORDER #{String(orderId).slice(-8).toUpperCase()}</small><strong>{new Date(createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</strong></div><span className={`seller-status ${sellerOrder.status === "Delivered" ? "live" : "review"}`}>{sellerOrder.status}</span></div>
@@ -304,7 +304,7 @@ export default function SellerPortal() {
                       <div><b>Customer</b><span>{customer?.name || "Customer"}</span><span>{customer?.phone || ""}</span><small>{[customer?.address, customer?.city, customer?.state, customer?.pincode].filter(Boolean).join(", ")}</small></div>
                       <div><b>Your items</b>{sellerOrder.items.map((item, index) => <span key={`${item.productId}-${index}`}>{item.name} · {item.size} × {item.quantity} · {money(item.price * item.quantity)}</span>)}<strong>Seller subtotal: {money(sellerOrder.subtotal)}</strong></div>
                     </div>
-                    {nextStatus && <div className="seller-order-actions"><small>Next step: {nextStatus}</small><button className="seller-primary-button" onClick={() => updateOrderStatus(orderId, nextStatus)}>Mark as {nextStatus}</button></div>}
+                    {orderStatus === "Cancelled" ? <div className="seller-order-actions"><small>This customer order was cancelled by admin. Fulfillment is stopped.</small></div> : nextStatus && <div className="seller-order-actions"><small>Next step: {nextStatus}</small><button className="seller-primary-button" onClick={() => updateOrderStatus(orderId, nextStatus)}>Mark as {nextStatus}</button></div>}
                   </article>;
                 })}
               </div>
