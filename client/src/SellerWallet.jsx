@@ -37,7 +37,7 @@ export default function SellerWallet({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { loadWallet(); }, [loadWallet]);
+  useEffect(() => { Promise.resolve().then(loadWallet); }, [loadWallet]);
 
   async function requestPayout(event) {
     event.preventDefault();
