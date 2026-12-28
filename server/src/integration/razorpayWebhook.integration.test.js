@@ -103,6 +103,17 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     });
     assert.equal(malformedResponse.status, 400, "signed malformed JSON must be rejected");
 
+    const missingSignatureResponse = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": "evt-missing-signature",
+      },
+      body: malformedBody,
+    });
+    assert.equal(missingSignatureResponse.status, 400, "missing signature must be rejected");
+
+
     const unknownPayload = Buffer.from(JSON.stringify({
       event: "payment.captured",
       payload: { payment: { entity: {
