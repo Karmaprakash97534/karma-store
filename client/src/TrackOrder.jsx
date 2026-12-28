@@ -26,6 +26,9 @@ function TrackOrder() {
     setLoading(true);
     setError("");
     setOrder(null);
+    setReturnItemIndex(null);
+    setReturnError("");
+    setReturnNotice("");
     try {
       const id = orderId.trim();
       if (!/^[a-fA-F0-9]{24}$/.test(id)) throw new Error("Complete 24-character Order ID enter karein.");
