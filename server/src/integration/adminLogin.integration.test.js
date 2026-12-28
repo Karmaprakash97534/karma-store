@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const express = require("express");
 const mongoose = require("mongoose");
 const adminRoutes = require("../routes/adminRoutes");
-const { createRateLimitKey, clearRateLimit } = require("./sellerRateLimit");
+const { createRateLimitKey, clearRateLimit } = require("../utils/sellerRateLimit");
 
 test("admin login rate limit is shared in MongoDB, returns Retry-After, and clears on success", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;

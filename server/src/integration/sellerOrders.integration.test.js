@@ -133,7 +133,9 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     assert.equal(adminDenied.status, 401);
     const adminAccounts = await adminRequest("/api/v1/sellers/admin/accounts");
     assert.equal(adminAccounts.status, 200);
-    assert.equal(adminAccounts.body.count, 2);
+    const visibleTestSellers = adminAccounts.body.sellers.filter((seller) => emails.includes(seller.email));
+    assert.equal(visibleTestSellers.length, 2, "both sellers created by this test should be visible");
+    assert.ok(adminAccounts.body.count >= 2, "admin account listing should include this test's sellers");
 
     const commissionSaved = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
       method: "PATCH",

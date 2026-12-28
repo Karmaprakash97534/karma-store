@@ -41,7 +41,7 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
   };
 
   async function placeOrder() {
-    const response = await fetch(baseUrl + "/", {
+    const response = await fetch(baseUrl + "/api/v1/orders/", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
