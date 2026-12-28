@@ -159,11 +159,11 @@ export default function AdminProducts() {
       const existingNames = new Set(products.map((product) => String(product.name || "").trim().toLowerCase()));
       for (const product of curatedBrandProducts) {
         if (existingNames.has(product.name.toLowerCase())) { skipped += 1; continue; }
-        await request(API, { method: "POST", body: JSON.stringify(product) });
+        await request(API, { method: "POST", body: JSON.stringify({ ...product, active: false }) });
         imported += 1;
         existingNames.add(product.name.toLowerCase());
       }
-      setMessage("Brand catalogue import complete: " + imported + " added, " + skipped + " already present. Stock stays at 0 until inventory is confirmed.");
+      setMessage("Brand catalogue import complete: " + imported + " added, " + skipped + " already present. Imported listings remain hidden until supplier inventory is verified and you activate them.");
       await loadProducts();
     } catch (err) {
       setError("Import stopped after " + imported + " product(s): " + err.message);
