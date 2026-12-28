@@ -3,10 +3,11 @@
 const express = require("express");
 const requireAdmin = require("../middleware/requireAdmin");
 const { generateTestPlan, VALID_MODULES } = require("../utils/aiTesting");
+const { checkOllamaHealth, generateTestSuggestions } = require("../utils/ollama");
 
 const router = express.Router();
 
-// All test-planning endpoints are restricted to authenticated administrators.
+// All AI-testing endpoints are restricted to authenticated administrators.
 router.use(requireAdmin);
 
 router.get("/modules", (req, res) => {
@@ -16,6 +17,34 @@ router.get("/modules", (req, res) => {
     executionEnabled: false,
     message: "Choose a module to generate a reviewable test plan."
   });
+});
+
+router.get("/ollama/status", async (req, res) => {
+  try {
+    const status = await checkOllamaHealth();
+    return res.json({ success: true, ...status });
+  } catch (error) {
+    return res.status(503).json({ success: false, available: false, message: error.message });
+  }
+});
+
+router.post("/ollama/test-suggestions", async (req, res) => {
+  try {
+    const { module, requirement } = req.body || {};
+    const plan = await generateTestSuggestions({ module, requirement });
+    return res.json({
+      success: true,
+      plan,
+      notice: "AI suggestions are unverified. No tests were executed and no marketplace data was changed."
+    });
+  } catch (error) {
+    const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
+    if (statusCode >= 500) console.error("KARVIO Ollama suggestion error:", error.message);
+    return res.status(statusCode).json({
+      success: false,
+      message: statusCode === 500 ? "Could not generate AI test suggestions." : error.message
+    });
+  }
 });
 
 router.post("/plans", (req, res) => {
