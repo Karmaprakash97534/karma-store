@@ -119,6 +119,28 @@ test("Razorpay verify confirms only payable orders and reconciles late captures"
     assert.equal(paidOrder.paymentStatus, "PAID");
     assert.equal(paidOrder.status, "Confirmed");
 
+    // A previously captured attempt must still authenticate every duplicate
+    // callback, and it must never accept a different payment reference.
+    const forgedDuplicate = await postJson(url, {
+      razorpay_order_id: liveAttempt.razorpayOrderId,
+      razorpay_payment_id: `pay_forged_${suffix}`,
+      razorpay_signature: "0".repeat(64),
+    });
+    assert.equal(forgedDuplicate.status, 400);
+    assert.equal((await PaymentAttempt.findById(liveAttempt._id)).razorpayPaymentId, livePaymentId);
+
+    const differentPaymentId = `pay_other_${suffix}`;
+    const differentPaymentSignature = createCheckoutSignature({
+      orderId: liveAttempt.razorpayOrderId, paymentId: differentPaymentId, keySecret,
+    });
+    const conflictingDuplicate = await postJson(url, {
+      razorpay_order_id: liveAttempt.razorpayOrderId,
+      razorpay_payment_id: differentPaymentId,
+      razorpay_signature: differentPaymentSignature,
+    });
+    assert.equal(conflictingDuplicate.status, 409);
+    assert.equal((await PaymentAttempt.findById(liveAttempt._id)).razorpayPaymentId, livePaymentId);
+
     const lateOrder = await Order.create({
       customer, items: orderItems, subtotal: 125, shippingFee: 0, total: 125,
       paymentMethod: "Razorpay", paymentStatus: "FAILED", status: "Cancelled",
