@@ -37,6 +37,12 @@ function Admin() {
   const [testPlan, setTestPlan] = useState(null);
   const [testPlanLoading, setTestPlanLoading] = useState(false);
   const [testPlanError, setTestPlanError] = useState("");
+  const [ollamaStatus, setOllamaStatus] = useState(null);
+  const [ollamaStatusLoading, setOllamaStatusLoading] = useState(false);
+  const [ollamaRequirement, setOllamaRequirement] = useState("");
+  const [ollamaPlan, setOllamaPlan] = useState(null);
+  const [ollamaLoading, setOllamaLoading] = useState(false);
+  const [ollamaError, setOllamaError] = useState("");
 
   async function apiRequest(url, options = {}, token = adminToken) {
     const response = await fetch(url, {
@@ -78,6 +84,42 @@ function Admin() {
       setTestPlanError(err.message || "Test plan generate nahi hua.");
     } finally {
       setTestPlanLoading(false);
+    }
+  }
+
+  async function checkOllamaStatus() {
+    setOllamaStatusLoading(true);
+    setOllamaError("");
+    try {
+      const result = await apiRequest(`${AI_TESTING_URL}/ollama/status`);
+      setOllamaStatus(result);
+    } catch (err) {
+      setOllamaStatus({ available: false, reason: err.message });
+      setOllamaError(err.message || "Ollama status check failed.");
+    } finally {
+      setOllamaStatusLoading(false);
+    }
+  }
+
+  async function generateOllamaSuggestions() {
+    const requirement = ollamaRequirement.trim();
+    if (!requirement) {
+      setOllamaError("Enter a requirement before generating AI test cases.");
+      return;
+    }
+    setOllamaLoading(true);
+    setOllamaError("");
+    setOllamaPlan(null);
+    try {
+      const result = await apiRequest(`${AI_TESTING_URL}/ollama/test-suggestions`, {
+        method: "POST",
+        body: JSON.stringify({ module: selectedTestModule, requirement }),
+      });
+      setOllamaPlan(result.plan || null);
+    } catch (err) {
+      setOllamaError(err.message || "Ollama could not generate suggestions.");
+    } finally {
+      setOllamaLoading(false);
     }
   }
 
@@ -251,6 +293,57 @@ function Admin() {
               </div>
             </div>
             <p className="admin-ai-testing-note">Planning only: this action does not execute live tests or change customer/order data.</p>
+            <div className="admin-ollama-panel">
+              <div className="admin-ollama-heading">
+                <div>
+                  <h3>Local AI Engine · Ollama</h3>
+                  <p>Generate requirement-based QA scenarios with your locally hosted model.</p>
+                </div>
+                <button type="button" className="admin-ollama-secondary" onClick={checkOllamaStatus} disabled={ollamaStatusLoading}>
+                  {ollamaStatusLoading ? "Checking..." : "Check Ollama"}
+                </button>
+              </div>
+              {ollamaStatus && (
+                <div className={`admin-ollama-status ${ollamaStatus.available ? "is-online" : "is-offline"}`} role="status">
+                  <strong>{ollamaStatus.available ? "Ollama reachable" : "Ollama unavailable"}</strong>
+                  <span>Model: {ollamaStatus.model || "Not configured"}</span>
+                  {ollamaStatus.modelInstalled !== undefined && <span>{ollamaStatus.modelInstalled ? "Configured model installed" : "Configured model not installed"}</span>}
+                  {ollamaStatus.reason && <span>{ollamaStatus.reason}</span>}
+                </div>
+              )}
+              <label htmlFor="ollama-requirement">QA requirement</label>
+              <textarea id="ollama-requirement" value={ollamaRequirement} onChange={(event) => setOllamaRequirement(event.target.value.slice(0, 3000))} maxLength={3000} rows={3} placeholder="Example: Verify checkout prevents ordering more units than available stock." />
+              <div className="admin-ollama-actions">
+                <span>{ollamaRequirement.length}/3000 characters · Do not include customer or payment data.</span>
+                <button type="button" onClick={generateOllamaSuggestions} disabled={ollamaLoading || !ollamaRequirement.trim()}>
+                  {ollamaLoading ? "Generating..." : "Generate AI Test Cases"}
+                </button>
+              </div>
+              {ollamaError && <p className="admin-error" role="alert">{ollamaError}</p>}
+              {ollamaPlan && (
+                <div className="admin-test-plan" aria-live="polite">
+                  <div className="admin-test-plan-summary">
+                    <strong>{ollamaPlan.total} AI-generated scenarios</strong>
+                    <span>Model: {ollamaPlan.model}</span>
+                    <span>Status: Not run</span>
+                  </div>
+                  <div className="admin-test-case-list">
+                    {ollamaPlan.testCases.map((testCase) => (
+                      <article className="admin-test-case" key={testCase.id}>
+                        <div className="admin-test-case-title">
+                          <strong>{testCase.id} · {testCase.title}</strong>
+                          <span className={`admin-test-priority priority-${testCase.priority}`}>{testCase.priority}</span>
+                        </div>
+                        {testCase.preconditions && <p><strong>Preconditions:</strong> {testCase.preconditions}</p>}
+                        {testCase.steps?.length > 0 && <div className="admin-ai-steps"><strong>Steps</strong><ol>{testCase.steps.map((step, index) => <li key={index}>{step}</li>)}</ol></div>}
+                        <p><strong>Expected result:</strong> {testCase.expectedResult}</p>
+                        <span className="admin-test-not-run">AI suggestion · Not executed</span>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
             {testPlanError && <p className="admin-error" role="alert">{testPlanError}</p>}
             {testPlan && (
               <div className="admin-test-plan" aria-live="polite">
