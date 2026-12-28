@@ -5,7 +5,7 @@ const API_BASE_URL = (
   (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")
 ).replace(/\/+$/, "");
 const API_ROOT = `${API_BASE_URL}/api/v1/sellers`;
-const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })`;
+const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function SellerWallet({ token }) {
   const [wallet, setWallet] = useState(null);
