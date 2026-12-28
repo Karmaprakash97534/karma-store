@@ -146,7 +146,7 @@ function Admin() {
 
   async function updateBrandVerification(brand, status) {
     let evidenceUrl = "";
-    let note = "";
+    let note;
     if (status === "verified") {
       evidenceUrl = window.prompt("Enter the HTTP/HTTPS evidence URL reviewed for this brand:");
       if (!evidenceUrl?.trim()) return;
