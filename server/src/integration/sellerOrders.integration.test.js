@@ -194,14 +194,18 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const sellerAOrders = await request("/api/v1/sellers/me/orders", sellerIds[0]);
     assert.equal(sellerAOrders.status, 200);
-    assert.equal(sellerAOrders.body.count, 1);
-    assert.equal(sellerAOrders.body.orders[0].items.length, 1);
-    assert.equal(sellerAOrders.body.orders[0].items[0].name, "Seller A item");
+    assert.equal(sellerAOrders.body.count, 2, "seller A owns one line in the mixed order and the separate seller-only order");
+    const sellerAMixedOrder = sellerAOrders.body.orders.find((entry) => String(entry._id) === String(order._id));
+    assert.ok(sellerAMixedOrder, "seller A should see the mixed-seller order");
+    assert.equal(sellerAMixedOrder.items.length, 1);
+    assert.equal(sellerAMixedOrder.items[0].name, "Seller A item");
 
     const sellerBOrders = await request("/api/v1/sellers/me/orders", sellerIds[1]);
     assert.equal(sellerBOrders.status, 200);
-    assert.equal(sellerBOrders.body.orders[0].items.length, 1);
-    assert.equal(sellerBOrders.body.orders[0].items[0].name, "Seller B item");
+    const sellerBMixedOrder = sellerBOrders.body.orders.find((entry) => String(entry._id) === String(order._id));
+    assert.ok(sellerBMixedOrder, "seller B should see the mixed-seller order");
+    assert.equal(sellerBMixedOrder.items.length, 1);
+    assert.equal(sellerBMixedOrder.items[0].name, "Seller B item");
 
     const advanced = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
       method: "PATCH",

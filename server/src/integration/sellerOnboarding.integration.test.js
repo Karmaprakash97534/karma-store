@@ -29,6 +29,7 @@ test("seller onboarding works from public application through admin approval, ac
     await Promise.all([SellerApplication.init(), Seller.init()]);
 
     const app = express();
+    app.set("trust proxy", true);
     app.use(express.json());
     app.use("/api/v1/sellers", sellerRoutes);
     app.use("/api/v1/admin", adminRoutes);
@@ -45,6 +46,7 @@ test("seller onboarding works from public application through admin approval, ac
         ...options,
         headers: {
           ...(options.body ? { "content-type": "application/json" } : {}),
+          "x-forwarded-for": "198.51.100.81",
           ...(options.headers || {}),
         },
       });
