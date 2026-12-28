@@ -59,9 +59,15 @@ test("order checkout reserves stock atomically and replays duplicate requests sa
       return { status: response.status, body: await response.json() };
     }
 
-    const first = await place(payload);
-    assert.equal(first.status, 201);
+    const [first, simultaneousRetry] = await Promise.all([
+      place(payload),
+      place(payload),
+    ]);
+    assert.ok([200, 201].includes(first.status));
+    assert.ok([200, 201].includes(simultaneousRetry.status));
     assert.equal(first.body.success, true);
+    assert.equal(simultaneousRetry.body.success, true);
+    assert.equal(String(first.body.order.id), String(simultaneousRetry.body.order.id));
 
     const replay = await place(payload);
     assert.equal(replay.status, 200);
@@ -73,7 +79,7 @@ test("order checkout reserves stock atomically and replays duplicate requests sa
     assert.equal(conflict.status, 409);
 
     const refreshedProduct = await Product.findById(product._id).lean();
-    assert.equal(refreshedProduct.stock, 3, "replaying a request must not reserve stock twice");
+    assert.equal(refreshedProduct.stock, 3, "simultaneous and repeated requests must reserve stock only once");
     assert.equal(await Order.countDocuments({ idempotencyKey: key }), 1);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
