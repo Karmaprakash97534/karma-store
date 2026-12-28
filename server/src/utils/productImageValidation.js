@@ -1,3 +1,5 @@
+const { isPlaceholderProductImageUrl } = require("./productImageUrl");
+
 const PLACEHOLDER_HOSTS = [
   "placehold.co",
   "placehold.it",
@@ -41,7 +43,7 @@ function validateProductImageUrl(value, { required = false } = {}) {
   const isPlaceholderHost = PLACEHOLDER_HOSTS.some(
     (host) => hostname === host || hostname.endsWith(`.${host}`)
   );
-  if (isPlaceholderHost) return PLACEHOLDER_IMAGE_MESSAGE;
+  if (isPlaceholderHost || isPlaceholderProductImageUrl(image)) return PLACEHOLDER_IMAGE_MESSAGE;
 
   return null;
 }

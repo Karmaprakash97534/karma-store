@@ -24,6 +24,7 @@ test("seller onboarding works from public application through admin approval, ac
   const suffix = `${process.pid}-${Date.now()}`;
   const email = `seller-onboarding-${suffix}@example.test`;
   let applicationId;
+  let productId;
   let server;
 
   try {
@@ -150,6 +151,33 @@ test("seller onboarding works from public application through admin approval, ac
     assert.equal(sellerLogin.body.seller.email, email);
     assert.equal(sellerLogin.body.seller.businessName, "Onboarding Integration Shop");
 
+    // 6. Placeholder/demo images must be rejected before a seller listing can enter moderation.
+    const placeholderImageSubmission = await request("/api/v1/sellers/me/products", {
+      method: "POST",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify({
+        name: "Placeholder Image Test Shirt", brand: "Example Apparel", category: "Fashion",
+        description: "Must be rejected", price: 499, stock: 8, image: "https://placehold.co/600x600",
+      }),
+    });
+    assert.equal(placeholderImageSubmission.status, 400);
+    assert.match(placeholderImageSubmission.body.message, /placeholder|demo image/i);
+
+    // Seller-submitted brand information is stored, but the listing remains hidden pending moderation.
+    const productSubmission = await request("/api/v1/sellers/me/products", {
+      method: "POST",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify({
+        name: "Verified Brand Test Shirt", brand: "Example Apparel", category: "Fashion",
+        description: "Integration-test listing", price: 499, stock: 8, image: "https://example.test/product.jpg", sizes: ["M", "L"],
+      }),
+    });
+    assert.equal(productSubmission.status, 201);
+    productId = productSubmission.body.product._id;
+    assert.equal(productSubmission.body.product.brand, "Example Apparel");
+    assert.equal(productSubmission.body.product.active, false);
+    assert.equal(productSubmission.body.product.approvalStatus, "pending");
+
     const profile = await request("/api/v1/sellers/me", {
       headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
     });
@@ -197,6 +225,7 @@ test("seller onboarding works from public application through admin approval, ac
       await new Promise((resolve) => server.close(resolve));
     }
     if (mongoose.connection.readyState === 1) {
+      if (productId) await Product.deleteOne({ _id: productId });
       if (applicationId) {
         const seller = await Seller.findOne({ applicationId }).select("_id");
         if (seller) await Product.deleteMany({ sellerId: seller._id });
