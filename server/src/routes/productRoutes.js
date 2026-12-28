@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
@@ -64,11 +65,17 @@ function validateProduct(body) {
     } catch {
       return { error: "Product image must be a valid HTTP or HTTPS URL." };
     }
+    if (isPlaceholderProductImageUrl(image)) return { error: "Use a real product image URL; placeholder or demo image URLs are not allowed." };
   }
   if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };
   if (material.length > 160 || fit.length > 80 || styleCode.length > 60) return { error: "Please check the product quality details." };
   if (features.length > 20 || features.some((feature) => feature.length > 160)) return { error: "Please check the product feature list." };
   if (images.length > 12) return { error: "A product can have up to 12 gallery images." };
+  for (const url of images) {
+    if (isPlaceholderProductImageUrl(url)) {
+      return { error: "Use real product gallery images; placeholder or demo image URLs are not allowed." };
+    }
+  }
   for (const url of [...images, sourceUrl].filter(Boolean)) {
     try {
       const parsed = new URL(url);
