@@ -30,6 +30,7 @@ function Admin() {
   const [orders, setOrders] = useState([]);
   const [applications, setApplications] = useState([]);
   const [sellerAccounts, setSellerAccounts] = useState([]);
+  const [payoutRequests, setPayoutRequests] = useState([]);
   const [commissionDrafts, setCommissionDrafts] = useState({});
   const [savingCommissionId, setSavingCommissionId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
@@ -102,6 +103,55 @@ function Admin() {
       ])));
     } catch (err) {
       setError(err.message || "Seller accounts load nahi hue.");
+    }
+  }
+
+  async function loadPayouts(token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/payouts`, {}, token);
+      setPayoutRequests(Array.isArray(result.payouts) ? result.payouts : []);
+    } catch (err) {
+      setError(err.message || "Payout requests load nahi hui.");
+    }
+  }
+
+  async function confirmCodCollection(orderId) {
+    if (!window.confirm("Kya courier/customer se COD amount actual mein collect ho chuka hai? Sirf confirmation ke baad seller wallet credit hoga.")) return;
+    setUpdatingId(orderId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/orders/${orderId}/confirm-cod`, { method: "POST" });
+      setOrders((current) => current.map((order) => order._id === orderId
+        ? { ...order, codCollectedAt: new Date().toISOString() }
+        : order));
+      setMessage(result.message || "COD collection confirmed and seller ledger credited.");
+    } catch (err) {
+      setError(err.message || "COD collection confirm nahi hui.");
+    } finally {
+      setUpdatingId("");
+    }
+  }
+
+  async function updatePayout(payoutId, status) {
+    const paymentReference = status === "Paid"
+      ? window.prompt("External bank/UPI transfer ka UTR ya payment reference enter karein:")
+      : "";
+    if (status === "Paid" && !paymentReference?.trim()) return;
+    setUpdatingId(payoutId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/payouts/${payoutId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, paymentReference: paymentReference?.trim() || "" }),
+      });
+      setPayoutRequests((current) => current.map((item) => item._id === payoutId ? { ...item, ...result.payout } : item));
+      setMessage(result.message || `Payout ${status.toLowerCase()}.`);
+    } catch (err) {
+      setError(err.message || "Payout update nahi hui.");
+    } finally {
+      setUpdatingId("");
     }
   }
 
@@ -190,7 +240,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token)]);
+      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -231,6 +281,7 @@ function Admin() {
     setOrders([]);
     setApplications([]);
     setSellerAccounts([]);
+    setPayoutRequests([]);
     setCommissionDrafts({});
     setActivationDetails(null);
     setError("");
@@ -387,6 +438,41 @@ function Admin() {
             )}
           </section>
 
+          <section className="admin-seller-applications admin-payout-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">SELLER PAYOUT CONTROL</p>
+                <h2>Payout Requests</h2>
+                <p>Approve or reject requests. Mark Paid only after an external transfer and verified reference.</p>
+              </div>
+              <button type="button" onClick={() => loadPayouts()} disabled={loading}>Refresh payouts</button>
+            </div>
+            {payoutRequests.length === 0 ? (
+              <div className="admin-seller-empty">No payout requests yet.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {payoutRequests.map((payout) => (
+                  <article className="admin-seller-card" key={payout._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{payout.sellerId?.businessName || "Seller account"}</h3><span>{payout.status}</span></div>
+                      <strong>{money(payout.amount)}</strong>
+                    </div>
+                    <p>{payout.sellerId?.email || ""}</p>
+                    {payout.sellerNote && <p>Seller note: {payout.sellerNote}</p>}
+                    {payout.paymentReference && <p>Payment reference: {payout.paymentReference}</p>}
+                    <div className="admin-payout-actions">
+                      {payout.status === "Requested" && <>
+                        <button type="button" disabled={updatingId === payout._id} onClick={() => updatePayout(payout._id, "Approved")}>Approve</button>
+                        <button type="button" className="admin-seller-reject" disabled={updatingId === payout._id} onClick={() => updatePayout(payout._id, "Rejected")}>Reject & release reserve</button>
+                      </>}
+                      {payout.status === "Approved" && <button type="button" disabled={updatingId === payout._id} onClick={() => updatePayout(payout._id, "Paid")}>Record external payment</button>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
           {orders.length === 0 ? (
             <section className="admin-empty">
               <h3>Abhi koi order nahi hai</h3>
@@ -444,6 +530,16 @@ function Admin() {
                       <p>Payment: {order.paymentMethod || "COD"}</p>
                     </div>
                   </div>
+
+                  {order.paymentMethod === "COD" && !order.codCollectedAt && (order.items || []).some((item) => item.sellerId) && (order.items || []).filter((item) => item.sellerId).every((item) => item.fulfillmentStatus === "Delivered") && (
+                    <div className="admin-cod-confirm">
+                      <p>All seller items are delivered. Confirm only after COD cash is actually collected.</p>
+                      <button type="button" disabled={updatingId === order._id} onClick={() => confirmCodCollection(order._id)}>
+                        {updatingId === order._id ? "Confirming..." : "Confirm COD collected"}
+                      </button>
+                    </div>
+                  )}
+                  {order.codCollectedAt && <p className="admin-cod-collected">COD collected and seller ledger credited · {new Date(order.codCollectedAt).toLocaleString("en-IN")}</p>}
 
                   <div className="admin-status-controls">
                     <label htmlFor={`status-${order._id}`}>
