@@ -71,12 +71,9 @@ router.post("/", async (req, res) => {
       }
 
       const transition = applyPaymentEvent(attempt, { id: eventId.trim(), event: payload.event });
-      if (transition.ignored || transition.conflict) {
-        const error = new Error("Webhook event is not valid for the current payment state.");
-        error.statusCode = 409;
-        throw error;
-      }
-      if (!transition.accepted) return;
+      // Unknown or stale events are acknowledged without changing payment state;
+      // returning a retryable error would cause endless provider redelivery.
+      if (transition.ignored || transition.conflict || !transition.accepted) return;
 
       const update = {
         status: transition.status,
