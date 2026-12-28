@@ -31,10 +31,10 @@ function validateCheckoutPayload(body = {}) {
   ) {
     return { error: "Customer details ki maximum length cross ho gayi hai." };
   }
-  if (!/^[6-9]\\d{9}$/.test(customer.phone)) {
+  if (!/^[6-9]\d{9}$/.test(customer.phone)) {
     return { error: "Sahi 10-digit Indian mobile number enter karein." };
   }
-  if (!/^\\d{6}$/.test(customer.pincode)) {
+  if (!/^\d{6}$/.test(customer.pincode)) {
     return { error: "Sahi 6-digit PIN code enter karein." };
   }
   if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) {
