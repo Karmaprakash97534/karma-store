@@ -102,21 +102,26 @@ test("customer returns require delivered orders and refunds require an external 
     });
     assert.equal(excessiveQuantity.status, 400);
 
+    const partialQuantity = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
+    });
+    assert.equal(partialQuantity.status, 400, "one return request covers the complete order line");
+
     const invalidReason = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
-      phone, itemIndex: 0, quantity: 1, reason: "Refund me",
+      phone, itemIndex: 0, quantity: 2, reason: "Refund me",
     });
     assert.equal(invalidReason.status, 400);
 
     const created = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
-      phone, itemIndex: 0, quantity: 1, reason: "Size or fit", note: "Please help with sizing.",
+      phone, itemIndex: 0, quantity: 2, reason: "Size or fit", note: "Please help with sizing.",
     });
     assert.equal(created.status, 201);
-    assert.equal(created.body.returnRequest.refundAmount, 499);
+    assert.equal(created.body.returnRequest.refundAmount, 998);
     const returnId = created.body.returnRequest.id;
     returnIds.push(returnId);
 
     const duplicate = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
-      phone, itemIndex: 0, quantity: 1, reason: "Damaged",
+      phone, itemIndex: 0, quantity: 2, reason: "Damaged",
     });
     assert.equal(duplicate.status, 409);
 
@@ -164,7 +169,7 @@ test("customer returns require delivered orders and refunds require an external 
     });
     assert.equal(refunded.status, 200);
     assert.ok(refunded.body.returnRequest.refundedAt);
-    assert.equal(refunded.body.returnRequest.refundAmount, 499);
+    assert.equal(refunded.body.returnRequest.refundAmount, 998);
 
     const duplicateRefund = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
       method: "PATCH",
@@ -173,7 +178,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(duplicateRefund.status, 409);
 
     const saved = await ReturnRequest.findById(returnId).lean();
-    assert.equal(saved.refundAmountPaise, 49900);
+    assert.equal(saved.refundAmountPaise, 99800);
     assert.equal(saved.externalRefundReference, `UTR-RETURN-${suffix}`);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
