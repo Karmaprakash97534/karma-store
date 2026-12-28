@@ -67,3 +67,35 @@ test("accepts a captured payment when the authorized webhook arrives late", () =
   assert.equal(result.accepted, true);
   assert.equal(result.status, "CAPTURED");
 });
+
+
+test("routes a captured payment after expiry to refund reconciliation", () => {
+  const result = applyPaymentEvent(
+    { status: "EXPIRED", webhookEventIds: [] },
+    { id: "evt_late_capture", event: "payment.captured" }
+  );
+  assert.equal(result.accepted, true);
+  assert.equal(result.status, "REFUND_PENDING");
+  assert.equal(result.reconciliationRequired, true);
+  assert.deepEqual(result.webhookEventIds, ["evt_late_capture"]);
+});
+
+test("routes a captured payment after cancellation to refund reconciliation", () => {
+  const result = applyPaymentEvent(
+    { status: "CANCELLED", webhookEventIds: [] },
+    { id: "evt_cancelled_capture", event: "payment.captured" }
+  );
+  assert.equal(result.accepted, true);
+  assert.equal(result.status, "REFUND_PENDING");
+  assert.equal(result.reconciliationRequired, true);
+});
+
+test("does not treat a late failed event as a capture reconciliation", () => {
+  const result = applyPaymentEvent(
+    { status: "EXPIRED", webhookEventIds: [] },
+    { id: "evt_late_failure_after_expiry", event: "payment.failed" }
+  );
+  assert.equal(result.accepted, false);
+  assert.equal(result.conflict, true);
+  assert.equal(result.status, "EXPIRED");
+});
