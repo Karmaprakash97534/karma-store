@@ -174,6 +174,24 @@ function Admin() {
     }
   }
 
+  async function confirmStandaloneCodCollection(orderId) {
+    if (!window.confirm("Kya COD cash actual mein receive ho chuka hai? Confirm karne ke baad customer return request kar sakta hai.")) return;
+    setUpdatingId(orderId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${ORDERS_URL}/admin/${orderId}/confirm-cod`, { method: "POST" });
+      setOrders((current) => current.map((order) => order._id === orderId
+        ? { ...order, codCollectedAt: result.order?.codCollectedAt || new Date().toISOString() }
+        : order));
+      setMessage(result.message || "COD collection recorded.");
+    } catch (err) {
+      setError(err.message || "COD collection record nahi hui.");
+    } finally {
+      setUpdatingId("");
+    }
+  }
+
   async function updatePayout(payoutId, status) {
     const paymentReference = status === "Paid"
       ? window.prompt("External bank/UPI transfer ka UTR ya payment reference enter karein:")
@@ -621,6 +639,14 @@ function Admin() {
                       <p>All seller items are delivered. Confirm only after COD cash is actually collected.</p>
                       <button type="button" disabled={updatingId === order._id} onClick={() => confirmCodCollection(order._id)}>
                         {updatingId === order._id ? "Confirming..." : "Confirm COD collected"}
+                      </button>
+                    </div>
+                  )}
+                  {order.paymentMethod === "COD" && order.status === "Delivered" && !order.codCollectedAt && !(order.items || []).some((item) => item.sellerId) && (
+                    <div className="admin-cod-confirm">
+                      <p>Confirm COD cash only after it has actually been collected.</p>
+                      <button type="button" disabled={updatingId === order._id} onClick={() => confirmStandaloneCodCollection(order._id)}>
+                        {updatingId === order._id ? "Confirming..." : "Record COD collected"}
                       </button>
                     </div>
                   )}
