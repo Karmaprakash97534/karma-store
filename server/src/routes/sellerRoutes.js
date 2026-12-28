@@ -908,6 +908,21 @@ router.patch("/me/orders/:id/status", requireSeller, async (req, res) => {
       return res.status(409).json({ success: false, message: "Order changed concurrently. Refresh seller orders and try again." });
     }
 
+    // A marketplace order containing only seller-managed lines becomes globally
+    // Delivered when every seller line is Delivered. Mixed legacy orders remain
+    // under admin delivery control so seller fulfillment cannot deliver others' items.
+    const refreshedOrder = await Order.findById(id).select("_id status items").lean();
+    const allLinesSellerManaged = refreshedOrder?.items?.length > 0 &&
+      refreshedOrder.items.every((item) => Boolean(item.sellerId));
+    const allSellerLinesDelivered = allLinesSellerManaged &&
+      refreshedOrder.items.every((item) => item.fulfillmentStatus === "Delivered");
+    if (allSellerLinesDelivered && refreshedOrder.status !== "Delivered" && refreshedOrder.status !== "Cancelled") {
+      await Order.updateOne(
+        { _id: id, status: { $nin: ["Delivered", "Cancelled"] } },
+        { $set: { status: "Delivered", deliveredAt: new Date() } }
+      );
+    }
+
     res.json({ success: true, message: "Seller fulfillment status updated.", status: nextStatus });
   } catch (error) {
     console.error("Seller order status update error:", error.message);
