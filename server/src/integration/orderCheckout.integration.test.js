@@ -5,10 +5,13 @@ const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
 const checkoutRoutes = require("../routes/orderRoutes");
+const { signAdminToken } = require("../utils/adminAuth");
 
 test("checkout atomically decrements stock and prevents overselling", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
   assert.ok(uri, "TEST_MONGODB_URI must point to the CI replica-set MongoDB service");
+  const previousAdminSecret = process.env.ADMIN_JWT_SECRET;
+  process.env.ADMIN_JWT_SECRET = "karvio-ci-checkout-admin-secret-at-least-32-bytes";
   await mongoose.connect(uri);
 
   const suffix = `${process.pid}-${Date.now()}`;
@@ -30,6 +33,7 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     server.once("error", reject);
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const adminAuthorization = { authorization: `Bearer ${signAdminToken()}` };
   const payload = {
     customerName: "KARVIO Test Customer",
     phone: "9876543210",
@@ -93,10 +97,49 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     const afterAbort = await Product.findById(product._id).lean();
     assert.equal(afterAbort.stock, 1);
     assert.equal(await Order.countDocuments({ "items.productId": product._id }), 1);
+
+    // Concurrent cancellation must restore inventory exactly once.
+    await Product.updateOne({ _id: product._id }, { $set: { stock: 0 } });
+    const cancellableOrder = await Order.create({
+      customer: {
+        name: "KARVIO Cancellation Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: product._id,
+        name: product.name,
+        price: product.price,
+        size: "M",
+        quantity: 1,
+      }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "COD",
+      status: "Pending",
+    });
+    async function cancelOrder() {
+      const response = await fetch(`${baseUrl}/api/v1/orders/${cancellableOrder._id}/status`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", ...adminAuthorization },
+        body: JSON.stringify({ status: "Cancelled" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }
+    const cancellations = await Promise.all([cancelOrder(), cancelOrder()]);
+    assert.ok(cancellations.every((result) => result.status === 200), JSON.stringify(cancellations));
+    assert.equal((await Order.findById(cancellableOrder._id).lean()).status, "Cancelled");
+    assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await Product.deleteOne({ _id: product._id });
     await Order.deleteMany({ "items.productId": product._id });
     await mongoose.disconnect();
+    if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
+    else process.env.ADMIN_JWT_SECRET = previousAdminSecret;
   }
 });
