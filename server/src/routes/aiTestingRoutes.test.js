@@ -149,7 +149,10 @@ test("Ollama suggestions validate bad input before contacting the local model", 
     };
     for (const payload of [
       { module: "payments", requirement: "Check payment" },
-      { module: "order", requirement: "   " }
+      { module: "order", requirement: "   " },
+      { module: "order", requirement: 123 },
+      { module: "order", requirement: { text: "Check stock" } },
+      { module: "order", requirement: "x".repeat(3001) }
     ]) {
       const response = await fetch(`${baseUrl}/ollama/test-suggestions`, {
         method: "POST",
