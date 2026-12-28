@@ -236,6 +236,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     assert.equal(walletA.status, 200);
     assert.equal(walletA.body.wallet.credited, 89.5);
     assert.equal(walletA.body.wallet.available, 89.5);
+    assert.equal(walletA.body.ledger[0].order, undefined, "seller wallet must not expose full customer order data");
     const walletB = await request("/api/v1/sellers/me/wallet", sellerIds[1]);
     assert.equal(walletB.body.wallet.credited, 380);
 
