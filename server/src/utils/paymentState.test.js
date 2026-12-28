@@ -58,3 +58,12 @@ test("rejects malformed webhook envelopes", () => {
   assert.throws(() => applyPaymentEvent(null, { id: "evt", event: "payment.captured" }), TypeError);
   assert.throws(() => applyPaymentEvent({ status: "CREATED", webhookEventIds: [] }, { event: "payment.captured" }), TypeError);
 });
+
+test("accepts a captured payment when the authorized webhook arrives late", () => {
+  const result = applyPaymentEvent(
+    { status: "CREATED", webhookEventIds: [] },
+    { id: "evt_captured_first", event: "payment.captured" }
+  );
+  assert.equal(result.accepted, true);
+  assert.equal(result.status, "CAPTURED");
+});
