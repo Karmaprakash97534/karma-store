@@ -16,38 +16,21 @@ router.post("/", async (req, res) => {
     });
   }
 
+  const { validateCheckoutPayload } = require("../utils/validateCheckoutPayload");
+  const validation = validateCheckoutPayload(req.body);
+  if (validation.error) {
+    return res.status(400).json({ success: false, message: validation.error });
+  }
+
   const {
     customerName, phone, shippingAddress, city, state, pincode, items,
-  } = req.body || {};
-
-  if (
-    !customerName?.trim() || !phone || !shippingAddress?.trim() ||
-    !city?.trim() || !state?.trim() || !pincode
-  ) {
-    return res.status(400).json({ success: false, message: "Customer ki saari details bharna zaroori hai." });
-  }
-  if (!/^[6-9]\d{9}$/.test(String(phone).trim())) {
-    return res.status(400).json({ success: false, message: "Sahi 10-digit Indian mobile number enter karein." });
-  }
-  if (!/^\d{6}$/.test(String(pincode).trim())) {
-    return res.status(400).json({ success: false, message: "Sahi 6-digit PIN code enter karein." });
-  }
-  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
-    return res.status(400).json({ success: false, message: "Cart mein valid products add karein." });
-  }
+  } = validation.value;
 
   const normalizedItems = [];
   const stockTotals = new Map();
   for (const item of items) {
-    if (
-      !mongoose.isValidObjectId(item.productId) ||
-      !Number.isInteger(item.quantity) || item.quantity < 1 ||
-      typeof item.size !== "string" || !item.size.trim()
-    ) {
-      return res.status(400).json({ success: false, message: "Cart mein kisi product ki details galat hain." });
-    }
-    const productId = String(item.productId);
-    const size = item.size.trim();
+    const productId = item.productId;
+    const size = item.size;
     normalizedItems.push({ productId, quantity: item.quantity, size });
     stockTotals.set(productId, (stockTotals.get(productId) || 0) + item.quantity);
   }
