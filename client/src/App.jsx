@@ -367,6 +367,11 @@ function StoreApp() {
         });
         const created = await createResponse.json().catch(() => ({ success: false, message: "Backend ne valid JSON response nahi diya." }));
         if (!createResponse.ok || !created.success || !created.payment) {
+          // Rotate only after the API confirms the prior attempt is terminal.
+          // Ambiguous failures must retain the idempotency key.
+          if (created.code === "CHECKOUT_ATTEMPT_NOT_PAYABLE") {
+            clearRazorpayAttemptKey();
+          }
           throw new Error(created.message || "Online payment start nahi ho saka.");
         }
 
@@ -414,7 +419,8 @@ function StoreApp() {
         };
         const checkout = new window.Razorpay(options);
         checkout.on("payment.failed", (failure) => {
-          clearRazorpayAttemptKey();
+          // A failed payment attempt does not necessarily close the Razorpay order.
+          // Keep the same idempotency key so checkout can safely retry that order.
           setOrderMessage(failure?.error?.description || "Payment failed. If money was deducted, wait for verification before retrying.");
           setPlacingOrder(false);
         });
