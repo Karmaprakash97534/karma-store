@@ -262,7 +262,7 @@ router.get("/track/:id", async (req, res) => {
       _id: id,
       "customer.phone": phone,
     })
-      .select("_id createdAt status items subtotal shippingFee total paymentMethod codCollectedAt")
+      .select("_id createdAt deliveredAt status items subtotal shippingFee total paymentMethod codCollectedAt")
       .lean();
 
     if (!order) {
@@ -313,6 +313,9 @@ router.post("/:id/returns", async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: "Order nahi mila. Details check karein." });
     if (order.status !== "Delivered") {
       return res.status(409).json({ success: false, message: "Return request sirf Delivered order ke liye submit ho sakti hai." });
+    }
+    if (!order.deliveredAt || Date.now() > new Date(order.deliveredAt).getTime() + 7 * 24 * 60 * 60 * 1000) {
+      return res.status(409).json({ success: false, message: "Return window 7 days hai aur delivery date se calculate hoti hai. Return period expire ho chuka hai ya delivery date available nahi hai." });
     }
     if (order.paymentMethod === "COD" && !order.codCollectedAt) {
       return res.status(409).json({ success: false, message: "COD collection admin se confirm hone ke baad hi return request submit ho sakti hai." });
@@ -538,7 +541,7 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         // Order status and inventory restoration commit or roll back together.
         const updatedOrder = await Order.findOneAndUpdate(
           { _id: id, status: currentOrder.status },
-          { $set: { status } },
+          { $set: { status, ...(status === "Delivered" && currentOrder.status !== "Delivered" ? { deliveredAt: new Date() } : {}) } },
           { new: true, runValidators: true, session }
         );
 
