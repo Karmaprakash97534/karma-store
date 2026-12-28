@@ -28,6 +28,8 @@ function Admin() {
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("All");
   const [applications, setApplications] = useState([]);
   const [sellerAccounts, setSellerAccounts] = useState([]);
   const [payoutRequests, setPayoutRequests] = useState([]);
@@ -405,6 +407,18 @@ function Admin() {
     setMessage("");
   }
 
+  const normalizedOrderSearch = orderSearch.trim().toLowerCase();
+  const filteredOrders = orders.filter((order) => {
+    const searchable = [
+      order._id,
+      order.customer?.name,
+      order.customer?.phone,
+      ...(order.items || []).map((item) => item.name),
+    ].filter(Boolean).join(" ").toLowerCase();
+    return searchable.includes(normalizedOrderSearch) &&
+      (orderStatusFilter === "All" || order.status === orderStatusFilter);
+  });
+
   return (
     <main className="admin-page">
       <header className="admin-header">
@@ -687,14 +701,45 @@ function Admin() {
             )}
           </section>
 
+          {orders.length > 0 && (
+            <section className="admin-order-filters" aria-label="Filter orders">
+              <label>
+                Search orders
+                <input
+                  type="search"
+                  value={orderSearch}
+                  onChange={(event) => setOrderSearch(event.target.value)}
+                  placeholder="Order ID, customer, mobile, or product"
+                />
+              </label>
+              <label>
+                Order status
+                <select value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}>
+                  <option value="All">All statuses</option>
+                  {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+              <p role="status">Showing {filteredOrders.length} of {orders.length} orders</p>
+              {(orderSearch || orderStatusFilter !== "All") && (
+                <button type="button" onClick={() => { setOrderSearch(""); setOrderStatusFilter("All"); }}>
+                  Clear filters
+                </button>
+              )}
+            </section>
+          )}
           {orders.length === 0 ? (
             <section className="admin-empty">
               <h3>Abhi koi order nahi hai</h3>
               <p>Customer ka order aane par yahan dikhai dega.</p>
             </section>
+          ) : filteredOrders.length === 0 ? (
+            <section className="admin-empty">
+              <h3>No matching orders</h3>
+              <p>Try a different order ID, customer name, mobile number, or status.</p>
+            </section>
           ) : (
             <section className="admin-orders">
-              {orders.map((order) => (
+              {filteredOrders.map((order) => (
                 <article className="admin-order-card" key={order._id}>
                   <div className="admin-order-heading">
                     <div>
