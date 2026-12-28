@@ -66,7 +66,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       },
       items: [
         { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[0], commissionRateBps: 1050, name: "Seller A item", price: 100, size: "M", quantity: 1 },
-        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[1], name: "Seller B item", price: 200, size: "L", quantity: 2 },
+        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[1], commissionRateBps: 500, name: "Seller B item", price: 200, size: "L", quantity: 2 },
         { productId: new mongoose.Types.ObjectId(), sellerId: null, name: "Legacy item", price: 50, size: "One Size", quantity: 1 },
       ],
       subtotal: 350,
