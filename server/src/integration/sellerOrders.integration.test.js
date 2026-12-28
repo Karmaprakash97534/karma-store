@@ -46,6 +46,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
         email: application.email,
         phone: application.phone,
         status: "active",
+        commissionRateBps: index === 0 ? 1050 : null,
       });
       sellerIds.push(seller._id);
     }
@@ -60,7 +61,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
         pincode: "500001",
       },
       items: [
-        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[0], name: "Seller A item", price: 100, size: "M", quantity: 1 },
+        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[0], commissionRateBps: 1050, name: "Seller A item", price: 100, size: "M", quantity: 1 },
         { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[1], name: "Seller B item", price: 200, size: "L", quantity: 2 },
         { productId: new mongoose.Types.ObjectId(), sellerId: null, name: "Legacy item", price: 50, size: "One Size", quantity: 1 },
       ],
@@ -113,10 +114,10 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const commissionSaved = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
       method: "PATCH",
-      body: JSON.stringify({ commissionRatePercent: 10.5 }),
+      body: JSON.stringify({ commissionRatePercent: 12 }),
     });
     assert.equal(commissionSaved.status, 200);
-    assert.equal(commissionSaved.body.seller.commissionRateBps, 1050);
+    assert.equal(commissionSaved.body.seller.commissionRateBps, 1200);
 
     const invalidCommission = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
       method: "PATCH",
@@ -208,7 +209,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     const deliveredSummary = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(deliveredSummary.status, 200);
     assert.equal(deliveredSummary.body.summary.deliveredSales, 100);
-    assert.equal(deliveredSummary.body.summary.commissionRatePercent, 10.5);
+    assert.equal(deliveredSummary.body.summary.commissionRatePercent, 12);
     assert.equal(deliveredSummary.body.summary.estimatedCommission, 10.5);
     assert.equal(deliveredSummary.body.summary.estimatedAfterCommission, 89.5);
 
