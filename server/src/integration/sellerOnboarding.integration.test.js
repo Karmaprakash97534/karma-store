@@ -4,6 +4,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
+const Product = require("../models/Product");
 const sellerRoutes = require("../routes/sellerRoutes");
 const adminRoutes = require("../routes/adminRoutes");
 
@@ -22,6 +23,7 @@ test("seller onboarding works from public application through admin approval, ac
 
   const email = `seller-onboarding-${process.pid}-${Date.now()}@example.test`;
   let applicationId;
+  let productId;
   let server;
 
   try {
@@ -148,6 +150,21 @@ test("seller onboarding works from public application through admin approval, ac
     assert.equal(sellerLogin.body.seller.email, email);
     assert.equal(sellerLogin.body.seller.businessName, "Onboarding Integration Shop");
 
+    // 6. Seller-submitted brand information is stored, but the listing remains hidden pending moderation.
+    const productSubmission = await request("/api/v1/sellers/me/products", {
+      method: "POST",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify({
+        name: "Verified Brand Test Shirt", brand: "Example Apparel", category: "Fashion",
+        description: "Integration-test listing", price: 499, stock: 8, image: "https://example.test/product.jpg", sizes: ["M", "L"],
+      }),
+    });
+    assert.equal(productSubmission.status, 201);
+    productId = productSubmission.body.product._id;
+    assert.equal(productSubmission.body.product.brand, "Example Apparel");
+    assert.equal(productSubmission.body.product.active, false);
+    assert.equal(productSubmission.body.product.approvalStatus, "pending");
+
     const profile = await request("/api/v1/sellers/me", {
       headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
     });
@@ -159,6 +176,7 @@ test("seller onboarding works from public application through admin approval, ac
       await new Promise((resolve) => server.close(resolve));
     }
     if (mongoose.connection.readyState === 1) {
+      if (productId) await Product.deleteOne({ _id: productId });
       if (applicationId) {
         await Seller.deleteOne({ applicationId });
         await SellerApplication.deleteOne({ _id: applicationId });
