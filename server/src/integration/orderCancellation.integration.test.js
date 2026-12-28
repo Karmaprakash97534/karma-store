@@ -15,6 +15,8 @@ test("order cancellation restores inventory exactly once and blocks invalid tran
   const suffix = `${process.pid}-${Date.now()}`;
   let product;
   let order;
+  let deliveredProduct;
+  let deliveredOrder;
   let server;
 
   try {
@@ -70,7 +72,7 @@ test("order cancellation restores inventory exactly once and blocks invalid tran
     assert.equal(reactivation.status, 409);
     assert.equal((await Product.findById(product._id)).stock, 5);
 
-    const deliveredProduct = await Product.create({
+    deliveredProduct = await Product.create({
       name: "KARVIO Delivered Order Test Product",
       slug: `delivered-cancel-${suffix}`,
       category: "Testing",
@@ -79,7 +81,7 @@ test("order cancellation restores inventory exactly once and blocks invalid tran
       stock: 0,
       active: true,
     });
-    const deliveredOrder = await Order.create({
+    deliveredOrder = await Order.create({
       customer: {
         name: "KARVIO Test", phone: "9876543210", address: "Test address",
         city: "Hyderabad", state: "Telangana", pincode: "500001",
@@ -96,13 +98,13 @@ test("order cancellation restores inventory exactly once and blocks invalid tran
     assert.equal(deliveredResponse.status, 409);
     assert.equal((await Product.findById(deliveredProduct._id)).stock, 0,
       "a delivered order must not restore stock when cancellation is rejected");
-    await Order.deleteOne({ _id: deliveredOrder._id });
-    await Product.deleteOne({ _id: deliveredProduct._id });
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
       if (order) await Order.deleteOne({ _id: order._id });
       if (product) await Product.deleteOne({ _id: product._id });
+      if (deliveredOrder) await Order.deleteOne({ _id: deliveredOrder._id });
+      if (deliveredProduct) await Product.deleteOne({ _id: deliveredProduct._id });
       await mongoose.disconnect();
     }
     if (previousSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
