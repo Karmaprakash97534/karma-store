@@ -15,7 +15,6 @@ function TrackOrder() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [returnItemIndex, setReturnItemIndex] = useState(null);
-  const [returnQuantity, setReturnQuantity] = useState(1);
   const [returnReason, setReturnReason] = useState("Damaged");
   const [returnNote, setReturnNote] = useState("");
   const [returnSubmitting, setReturnSubmitting] = useState(false);
@@ -52,7 +51,7 @@ function TrackOrder() {
       const response = await fetch(`${ORDER_API}/${encodeURIComponent(order._id)}/returns`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phone.trim(), itemIndex: returnItemIndex, quantity: Number(returnQuantity), reason: returnReason, note: returnNote }),
+        body: JSON.stringify({ phone: phone.trim(), itemIndex: returnItemIndex, quantity: order.items[returnItemIndex].quantity, reason: returnReason, note: returnNote }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.message || "Return request submit nahi hui.");
@@ -70,7 +69,6 @@ function TrackOrder() {
       setReturnNotice(result.message || "Return request submit ho gayi.");
       setReturnItemIndex(null);
       setReturnNote("");
-      setReturnQuantity(1);
     } catch (err) {
       setReturnError(err.message || "Return request submit nahi hui.");
     } finally {
@@ -119,7 +117,7 @@ function TrackOrder() {
                       <div className="track-return-action">
                         {returnItemIndex === index ? (
                           <form onSubmit={submitReturn} className="track-return-form">
-                            <label>Quantity<input type="number" min="1" max={item.quantity} value={returnQuantity} onChange={(event) => setReturnQuantity(event.target.value)} required /></label>
+                            <p className="track-return-quantity">Return quantity: {item.quantity} (full item line)</p>
                             <label>Reason
                               <select value={returnReason} onChange={(event) => setReturnReason(event.target.value)}>
                                 <option value="Damaged">Damaged</option>
@@ -135,7 +133,7 @@ function TrackOrder() {
                               <button type="button" className="track-return-cancel" onClick={() => { setReturnItemIndex(null); setReturnError(""); }}>Cancel</button>
                             </div>
                           </form>
-                        ) : <button type="button" className="track-return-open" onClick={() => { setReturnItemIndex(index); setReturnQuantity(1); setReturnError(""); }}>Request return</button>}
+                        ) : <button type="button" className="track-return-open" onClick={() => { setReturnItemIndex(index); setReturnError(""); }}>Request return</button>}
                       </div>
                     );
                   })()}
