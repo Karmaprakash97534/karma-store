@@ -52,8 +52,9 @@ export default function SellerSummary({ token }) {
         <article><span>Approved commission rate</span><strong>{loading ? "—" : summary.commissionRatePercent == null ? "Not set" : `${summary.commissionRatePercent}%`}</strong></article>
         <article><span>Estimated commission</span><strong>{loading ? "—" : summary.estimatedCommission == null ? "—" : money(summary.estimatedCommission)}</strong></article>
         <article><span>Delivered sales after commission</span><strong>{loading ? "—" : summary.estimatedAfterCommission == null ? "—" : money(summary.estimatedAfterCommission)}</strong></article>
+        <article><span>Delivered sales without saved rate</span><strong>{loading ? "—" : money(summary.unconfiguredCommissionSales)}</strong></article>
       </div>
-      <p className="seller-summary-note">Commission is estimated only on delivered item sales after an admin approves a rate. This is not a wallet balance or payout. Payment gateway fees, taxes, returns, refunds and COD/payment reconciliation are not included.</p>
+      <p className="seller-summary-note">Commission uses the immutable rate snapshot saved when each order was placed. New policy changes do not rewrite past orders. This is not a wallet balance or payout. Payment gateway fees, taxes, returns, refunds and COD/payment reconciliation are not included.</p>
     </section>
   );
 }
