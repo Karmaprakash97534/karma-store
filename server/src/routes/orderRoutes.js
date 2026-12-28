@@ -337,6 +337,12 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           message: "Cancelled order ko dobara active nahi kiya ja sakta.",
         });
       }
+      if (transactionError.code === "ORDER_STATUS_TRANSITION_INVALID") {
+        return res.status(409).json({
+          success: false,
+          message: "Order status ka yeh transition allowed nahi hai. Current status refresh karein.",
+        });
+      }
       if (transactionError.code === "ORDER_STATUS_CONFLICT") {
         return res.status(409).json({
           success: false,
