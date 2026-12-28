@@ -349,7 +349,7 @@ function Admin() {
               <div>
                 <p className="admin-eyebrow">SELLER COMMERCIAL POLICY</p>
                 <h2>Seller Commission Settings</h2>
-                <p>Set an approved rate for each active seller. No default rate is applied.</p>
+                <p>Set an approved rate for each active seller. No default rate is applied; changes affect new orders only.</p>
               </div>
               <button type="button" onClick={() => loadSellerAccounts()} disabled={loading}>Refresh sellers</button>
             </div>
