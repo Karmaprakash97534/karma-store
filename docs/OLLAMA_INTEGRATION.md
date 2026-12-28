@@ -5,7 +5,7 @@ The admin-only AI testing API can optionally ask a local Ollama instance for rev
 
 ## Local setup
 1. Install Ollama from https://ollama.com/download.
-2. Start Ollama on the same machine as the KARVIO API server.
+2. Start Ollama on the same machine as the KARVIO API server. A Render-hosted API cannot connect to Ollama running only on your personal Windows PC; for local development, run both the Express API and Ollama on that PC.
 3. Pull a model: `ollama pull llama3.2`.
 4. Copy `server/.env.example` to `server/.env` and configure:
    - `OLLAMA_BASE_URL=http://127.0.0.1:11434`
