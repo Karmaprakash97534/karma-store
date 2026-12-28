@@ -11,6 +11,11 @@ const sellerSchema = new mongoose.Schema(
     activationTokenHash: { type: String, default: null, select: false },
     activationExpiresAt: { type: Date, default: null },
     status: { type: String, enum: ["pending_activation", "active", "suspended"], default: "pending_activation", index: true },
+    // Null means the admin has not approved a commission policy for this seller yet.
+    commissionRateBps: { type: Number, min: 0, max: 10000, default: null },
+    // Compare-and-swap version serializes concurrent payout requests; balances derive from ledger records.
+    walletReservationLockToken: { type: String, default: null },
+    walletReservationLockUntil: { type: Date, default: null },
   },
   { timestamps: true }
 );

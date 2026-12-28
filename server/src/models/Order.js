@@ -8,6 +8,15 @@ const orderItemSchema = new mongoose.Schema(
       ref: "Product",
       required: true,
     },
+    // Optional for legacy orders created before seller allocation was introduced.
+    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
+    // Commission rate captured at checkout; later admin policy edits must not rewrite history.
+    commissionRateBps: { type: Number, min: 0, max: 10000, default: null },
+    fulfillmentStatus: {
+      type: String,
+      enum: ["Pending", "Processing", "Shipped", "Delivered"],
+      default: "Pending",
+    },
     name: { type: String, required: true },
     image: { type: String, default: "" },
     price: { type: Number, required: true, min: 0 },
@@ -48,6 +57,9 @@ const orderSchema = new mongoose.Schema(
       enum: ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"],
       default: "Pending",
     },
+    codCollectedAt: { type: Date, default: null },
+    codCollectedByAdminId: { type: String, default: null },
+    deliveredAt: { type: Date, default: null, index: true },
   },
   { timestamps: true }
 );

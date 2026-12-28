@@ -1,0 +1,199 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const express = require("express");
+const mongoose = require("mongoose");
+const Order = require("../models/Order");
+const ReturnRequest = require("../models/ReturnRequest");
+const orderRoutes = require("../routes/orderRoutes");
+const { signAdminToken } = require("../utils/adminAuth");
+
+test("customer returns require delivered orders and refunds require an external reference", async (t) => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI MongoDB service");
+  const previousSecret = process.env.ADMIN_JWT_SECRET;
+  process.env.ADMIN_JWT_SECRET = "karvio-ci-admin-secret-at-least-32-bytes-long";
+
+  const suffix = `${process.pid}-${Date.now()}`;
+  const phone = "9876543218";
+  const orderIds = [];
+  const returnIds = [];
+  let server;
+
+  try {
+    await mongoose.connect(uri);
+    await Promise.all([Order.init(), ReturnRequest.init()]);
+    const order = await Order.create({
+      customer: {
+        name: "Return Test Customer",
+        phone,
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: new mongoose.Types.ObjectId(),
+        name: "Return Test Shirt",
+        price: 499,
+        size: "M",
+        quantity: 2,
+      }],
+      subtotal: 998,
+      shippingFee: 99,
+      total: 1097,
+      paymentMethod: "COD",
+      status: "Pending",
+    });
+    orderIds.push(order._id);
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api/v1/orders", orderRoutes);
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    async function customerRequest(path, body) {
+      const response = await fetch(baseUrl + path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json() };
+    }
+    async function adminRequest(path, options = {}, authenticated = true) {
+      const response = await fetch(baseUrl + path, {
+        ...options,
+        headers: {
+          ...(options.body ? { "content-type": "application/json" } : {}),
+          ...(authenticated ? { authorization: `Bearer ${signAdminToken()}` } : {}),
+        },
+      });
+      return { status: response.status, body: await response.json() };
+    }
+
+    const unauthenticatedQueue = await adminRequest("/api/v1/orders/admin/returns", {}, false);
+    assert.equal(unauthenticatedQueue.status, 401);
+
+    const pendingOrderReturn = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
+    });
+    assert.equal(pendingOrderReturn.status, 409);
+
+    await Order.updateOne({ _id: order._id }, { $set: { status: "Delivered", deliveredAt: new Date() } });
+    await Order.updateOne({ _id: order._id }, { $set: { deliveredAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
+    const expiredWindow = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Size or fit",
+    });
+    assert.equal(expiredWindow.status, 409, "return requests after seven days must be rejected");
+    await Order.updateOne({ _id: order._id }, { $set: { deliveredAt: new Date() } });
+    const uncollectedCodReturn = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
+    });
+    assert.equal(uncollectedCodReturn.status, 409, "COD returns must wait for confirmed cash collection");
+    const codCollected = await adminRequest(`/api/v1/orders/admin/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(codCollected.status, 200);
+    const duplicateCodCollected = await adminRequest(`/api/v1/orders/admin/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(duplicateCodCollected.status, 409);
+    const wrongPhone = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone: "9876543219", itemIndex: 0, quantity: 1, reason: "Size or fit",
+    });
+    assert.equal(wrongPhone.status, 404);
+
+    const excessiveQuantity = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 3, reason: "Size or fit",
+    });
+    assert.equal(excessiveQuantity.status, 400);
+
+    const partialQuantity = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
+    });
+    assert.equal(partialQuantity.status, 400, "one return request covers the complete order line");
+
+    const invalidReason = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Refund me",
+    });
+    assert.equal(invalidReason.status, 400);
+
+    const created = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Size or fit", note: "Please help with sizing.",
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.returnRequest.refundAmount, 998);
+    const returnId = created.body.returnRequest.id;
+    returnIds.push(returnId);
+
+    const duplicate = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Damaged",
+    });
+    assert.equal(duplicate.status, 409);
+
+    const track = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+    const trackBody = await track.json();
+    assert.equal(track.status, 200);
+    assert.equal(trackBody.order.returnRequests.length, 1);
+    assert.equal(trackBody.order.returnRequests[0].status, "Requested");
+    assert.equal(trackBody.order.customer, undefined, "tracking must not expose delivery address or customer record");
+
+    const queue = await adminRequest("/api/v1/orders/admin/returns");
+    assert.equal(queue.status, 200);
+    assert.equal(queue.body.count, 1);
+
+    const skipApproval = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH", body: JSON.stringify({ status: "Received", restockable: false }),
+    });
+    assert.equal(skipApproval.status, 409);
+
+    const approved = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH", body: JSON.stringify({ status: "Approved", adminNote: "Return approved." }),
+    });
+    assert.equal(approved.status, 200);
+
+    const receivedWithoutInspection = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH", body: JSON.stringify({ status: "Received" }),
+    });
+    assert.equal(receivedWithoutInspection.status, 400);
+
+    const received = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Received", restockable: false, inspectionNote: "Item received; not suitable for resale." }),
+    });
+    assert.equal(received.status, 200);
+    assert.equal(received.body.returnRequest.restockable, false);
+
+    const refundWithoutReference = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH", body: JSON.stringify({ status: "Refunded" }),
+    });
+    assert.equal(refundWithoutReference.status, 400);
+
+    const refunded = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Refunded", externalRefundReference: `UTR-RETURN-${suffix}` }),
+    });
+    assert.equal(refunded.status, 200);
+    assert.ok(refunded.body.returnRequest.refundedAt);
+    assert.equal(refunded.body.returnRequest.refundAmount, 998);
+
+    const duplicateRefund = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Refunded", externalRefundReference: "UTR-SECOND" }),
+    });
+    assert.equal(duplicateRefund.status, 409);
+
+    const saved = await ReturnRequest.findById(returnId).lean();
+    assert.equal(saved.refundAmountPaise, 99800);
+    assert.equal(saved.externalRefundReference, `UTR-RETURN-${suffix}`);
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    if (mongoose.connection.readyState === 1) {
+      if (returnIds.length) await ReturnRequest.deleteMany({ _id: { $in: returnIds } });
+      if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
+      await mongoose.disconnect();
+    }
+    if (previousSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
+    else process.env.ADMIN_JWT_SECRET = previousSecret;
+  }
+});

@@ -300,3 +300,33 @@
   .admin-seller-details { grid-template-columns:1fr; }
   .admin-seller-card-top { flex-direction:column; }
 }
+
+.admin-commission-section .admin-seller-heading>button,
+.admin-commission-controls button {
+  border:0;border-radius:5px;padding:10px 13px;background:#1d2418;color:#fff;font-weight:700;cursor:pointer;
+}
+.admin-commission-controls {
+  display:grid;grid-template-columns:minmax(150px,1fr) minmax(130px,180px) auto;
+  align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #eee;
+}
+.admin-commission-controls label {font-size:13px;font-weight:700}
+.admin-commission-controls input {
+  width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:5px;background:#fff;color:#222;
+}
+.admin-commission-controls small {grid-column:1/-1;color:#69705f;font-size:12px}
+.admin-commission-controls button:disabled,.admin-commission-section button:disabled {opacity:.55;cursor:wait}
+@media(max-width:700px){.admin-commission-controls{grid-template-columns:1fr}.admin-commission-controls small{grid-column:auto}}
+
+.admin-payout-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.admin-payout-actions button,.admin-cod-confirm button{border:0;border-radius:5px;padding:10px 13px;background:#1d2418;color:#fff;font-weight:700;cursor:pointer}
+.admin-payout-actions button:disabled,.admin-cod-confirm button:disabled{opacity:.55;cursor:wait}
+.admin-cod-confirm{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:13px;border:1px solid #e7c98a;border-radius:8px;background:#fffaf0}
+.admin-cod-confirm p,.admin-cod-collected{font-size:12px;color:#75551b}
+.admin-cod-collected{margin-top:12px;padding:10px;border-radius:7px;background:#eef8ef;color:#28613b}
+@media(max-width:650px){.admin-cod-confirm{align-items:stretch;flex-direction:column}}
+
+.admin-return-section{margin-top:24px}
+.admin-return-section .admin-seller-card-top strong{font-size:17px;white-space:nowrap}
+.admin-return-section .admin-seller-details{margin-top:12px}
+.admin-return-section .admin-seller-details p{overflow-wrap:anywhere}
+.admin-return-section .admin-payout-actions{margin-top:14px}

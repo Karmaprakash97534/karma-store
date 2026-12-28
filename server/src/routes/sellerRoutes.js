@@ -1,8 +1,12 @@
+const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Order = require("../models/Order");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
+const SellerLedger = require("../models/SellerLedger");
+const SellerPayoutRequest = require("../models/SellerPayoutRequest");
 const requireSeller = require("../middleware/requireSeller");
 const {
   hashPassword,
@@ -20,6 +24,228 @@ const MAX_LOGIN_ATTEMPTS = 10;
 const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
+
+
+function paiseToRupees(value) {
+  return Math.round(Number(value || 0)) / 100;
+}
+
+// Admin confirms physical COD collection only after every allocated seller item is delivered.
+// Ledger credits and wallet counters are committed together and protected against duplicate confirmation.
+router.post("/admin/orders/:orderId/confirm-cod", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.orderId)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+  try {
+    const order = await Order.findOne({
+      _id: req.params.orderId,
+      status: { $ne: "Cancelled" },
+    }).lean();
+    if (!order) return res.status(404).json({ success: false, message: "Order not found or cancelled." });
+    if (order.codCollectedAt) {
+      return res.status(409).json({ success: false, message: "COD collection was already confirmed." });
+    }
+    if (order.paymentMethod !== "COD") {
+      return res.status(409).json({ success: false, message: "Only COD orders can use manual COD collection confirmation." });
+    }
+    if (order.status !== "Delivered") {
+      return res.status(409).json({ success: false, message: "Admin must mark the complete order Delivered before confirming COD collection." });
+    }
+
+    const sellerItems = order.items.filter((item) => item.sellerId);
+    if (!sellerItems.length || sellerItems.some((item) => (item.fulfillmentStatus || "Pending") !== "Delivered")) {
+      return res.status(409).json({ success: false, message: "All seller-allocated items must be delivered before COD collection confirmation." });
+    }
+
+    const grouped = new Map();
+    for (const item of sellerItems) {
+      if (!Number.isInteger(item.commissionRateBps)) {
+        return res.status(409).json({ success: false, message: "A seller commission snapshot is missing. Resolve this order manually before confirming collection." });
+      }
+      const sellerId = String(item.sellerId);
+      const grossAmountPaise = Math.round(item.price * item.quantity * 100);
+      const commissionAmountPaise = Math.round(grossAmountPaise * item.commissionRateBps / 10000);
+      const current = grouped.get(sellerId) || {
+        sellerId: item.sellerId,
+        grossAmountPaise: 0,
+        commissionAmountPaise: 0,
+        commissionRateSnapshots: [],
+      };
+      current.grossAmountPaise += grossAmountPaise;
+      current.commissionAmountPaise += commissionAmountPaise;
+      current.commissionRateSnapshots.push(item.commissionRateBps);
+      grouped.set(sellerId, current);
+    }
+
+    // Each ledger key is unique by seller + order + event. If a request is retried
+    // after a partial failure, existing credits are reused rather than duplicated.
+    const entries = [];
+    for (const entry of grouped.values()) {
+      const ledgerEntry = {
+        ...entry,
+        orderId: order._id,
+        entryType: "COD_COLLECTION",
+        netAmountPaise: entry.grossAmountPaise - entry.commissionAmountPaise,
+        confirmedByAdminId: String(req.admin.id),
+      };
+      try {
+        await SellerLedger.updateOne(
+          { sellerId: entry.sellerId, orderId: order._id, entryType: "COD_COLLECTION" },
+          { $setOnInsert: ledgerEntry },
+          { upsert: true, runValidators: true }
+        );
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+      const saved = await SellerLedger.findOne({
+        sellerId: entry.sellerId, orderId: order._id, entryType: "COD_COLLECTION",
+      }).lean();
+      if (!saved) throw new Error("Seller COD ledger entry could not be confirmed.");
+      entries.push(saved);
+    }
+
+    const marked = await Order.updateOne(
+      { _id: order._id, codCollectedAt: null, status: { $ne: "Cancelled" } },
+      { $set: { codCollectedAt: new Date(), codCollectedByAdminId: String(req.admin.id) } }
+    );
+    if (marked.modifiedCount !== 1) {
+      const current = await Order.findById(order._id).select("codCollectedAt").lean();
+      if (!current?.codCollectedAt) {
+        return res.status(409).json({ success: false, message: "Order changed during COD confirmation. Refresh and retry." });
+      }
+    }
+
+    res.json({
+      success: true,
+      message: "COD collection confirmed. Seller ledger credits are now available for payout requests.",
+      entries: entries.map((entry) => ({
+        sellerId: entry.sellerId,
+        grossAmount: paiseToRupees(entry.grossAmountPaise),
+        commissionAmount: paiseToRupees(entry.commissionAmountPaise),
+        netAmount: paiseToRupees(entry.netAmountPaise),
+      })),
+    });
+  } catch (error) {
+    console.error("COD collection confirmation error:", error.message);
+    res.status(500).json({ success: false, message: "COD collection could not be confirmed." });
+  }
+});
+
+router.get("/admin/payouts", requireAdmin, async (req, res) => {
+  try {
+    const status = String(req.query.status || "");
+    const filter = ["Requested", "Approved", "Rejected", "Paid"].includes(status) ? { status } : {};
+    const payouts = await SellerPayoutRequest.find(filter)
+      .populate("sellerId", "businessName ownerName email")
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+    res.json({ success: true, count: payouts.length, payouts: payouts.map((payout) => ({
+      ...payout,
+      amount: paiseToRupees(payout.amountPaise),
+    })) });
+  } catch (error) {
+    console.error("Admin payout list error:", error.message);
+    res.status(500).json({ success: false, message: "Payout requests could not be loaded." });
+  }
+});
+
+router.patch("/admin/payouts/:id", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid payout request ID." });
+  }
+  const nextStatus = String(req.body?.status || "");
+  const adminNote = String(req.body?.adminNote || "").trim().slice(0, 300);
+  const paymentReference = String(req.body?.paymentReference || "").trim();
+  if (!["Approved", "Rejected", "Paid"].includes(nextStatus)) {
+    return res.status(400).json({ success: false, message: "Payout status must be Approved, Rejected or Paid." });
+  }
+  if (nextStatus === "Paid" && (!paymentReference || paymentReference.length > 120)) {
+    return res.status(400).json({ success: false, message: "A valid external payment reference is required before marking a payout paid." });
+  }
+  try {
+    const current = await SellerPayoutRequest.findById(req.params.id);
+    if (!current) return res.status(404).json({ success: false, message: "Payout request not found." });
+    const valid = (current.status === "Requested" && ["Approved", "Rejected"].includes(nextStatus)) ||
+      (current.status === "Approved" && nextStatus === "Paid");
+    if (!valid) return res.status(409).json({ success: false, message: "Invalid or outdated payout status transition." });
+
+    const payout = await SellerPayoutRequest.findOneAndUpdate(
+      { _id: current._id, status: current.status },
+      { $set: {
+        status: nextStatus,
+        adminNote,
+        reviewedByAdminId: String(req.admin.id),
+        ...(nextStatus === "Paid" ? { paymentReference, paidAt: new Date() } : {}),
+      } },
+      { new: true, runValidators: true }
+    );
+    if (!payout) return res.status(409).json({ success: false, message: "Payout request changed concurrently. Refresh and retry." });
+    res.json({ success: true, message: `Payout request ${nextStatus.toLowerCase()}.`, payout: {
+      ...payout.toObject(), amount: paiseToRupees(payout.amountPaise),
+    } });
+  } catch (error) {
+    console.error("Admin payout update error:", error.message);
+    res.status(500).json({ success: false, message: "Payout request could not be updated." });
+  }
+});
+
+// Admin-only commission policy controls. Rates are stored as basis points to
+// avoid floating-point drift. No default rate is applied to existing sellers.
+router.get("/admin/accounts", requireAdmin, async (req, res) => {
+  try {
+    const sellers = await Seller.find({ status: "active" })
+      .select("businessName ownerName email status commissionRateBps createdAt")
+      .sort({ businessName: 1 })
+      .lean();
+    res.json({
+      success: true,
+      count: sellers.length,
+      sellers: sellers.map((seller) => ({
+        ...seller,
+        commissionRatePercent: Number.isInteger(seller.commissionRateBps)
+          ? seller.commissionRateBps / 100
+          : null,
+      })),
+    });
+  } catch (error) {
+    console.error("Admin seller accounts error:", error.message);
+    res.status(500).json({ success: false, message: "Seller accounts could not be loaded." });
+  }
+});
+
+router.patch("/admin/:id/commission", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid seller ID." });
+  }
+  const percent = Number(req.body?.commissionRatePercent);
+  if (
+    !Number.isFinite(percent) ||
+    percent < 0 ||
+    percent > 100 ||
+    Math.round(percent * 100) !== percent * 100
+  ) {
+    return res.status(400).json({ success: false, message: "Commission must be between 0 and 100%, with at most two decimal places." });
+  }
+
+  try {
+    const seller = await Seller.findOneAndUpdate(
+      { _id: req.params.id, status: "active" },
+      { $set: { commissionRateBps: Math.round(percent * 100) } },
+      { new: true, runValidators: true }
+    ).select("businessName ownerName email status commissionRateBps");
+    if (!seller) return res.status(404).json({ success: false, message: "Active seller account not found." });
+    res.json({
+      success: true,
+      message: "Seller commission policy saved.",
+      seller: { ...seller.toObject(), commissionRatePercent: seller.commissionRateBps / 100 },
+    });
+  } catch (error) {
+    console.error("Admin commission update error:", error.message);
+    res.status(500).json({ success: false, message: "Commission policy could not be saved." });
+  }
+});
+
 
 async function checkSellerRateLimit(req, res, bucket, limit, message) {
   const key = createRateLimitKey(bucket, req.ip || req.socket.remoteAddress || "unknown");
@@ -369,6 +595,338 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
   } catch (error) {
     console.error("Seller product archive error:", error.message);
     res.status(500).json({ success: false, message: "Product could not be archived." });
+  }
+});
+
+
+async function getSellerWalletTotals(sellerId) {
+  const [ledgerRows, payoutRows] = await Promise.all([
+    SellerLedger.aggregate([
+      { $match: { sellerId: new mongoose.Types.ObjectId(String(sellerId)) } },
+      { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "order" } },
+      { $unwind: "$order" },
+      { $match: { "order.codCollectedAt": { $ne: null } } },
+      { $group: { _id: null, creditedPaise: { $sum: "$netAmountPaise" } } },
+    ]),
+    SellerPayoutRequest.aggregate([
+      { $match: { sellerId: new mongoose.Types.ObjectId(String(sellerId)), status: { $in: ["Requested", "Approved", "Paid"] } } },
+      { $group: { _id: null, reservedPaise: { $sum: "$amountPaise" } } },
+    ]),
+  ]);
+  const paidRows = await SellerPayoutRequest.aggregate([
+    { $match: { sellerId: new mongoose.Types.ObjectId(String(sellerId)), status: "Paid" } },
+    { $group: { _id: null, paidPaise: { $sum: "$amountPaise" } } },
+  ]);
+  return {
+    creditedPaise: ledgerRows[0]?.creditedPaise || 0,
+    reservedPaise: payoutRows[0]?.reservedPaise || 0,
+    paidPaise: paidRows[0]?.paidPaise || 0,
+  };
+}
+
+router.get("/me/wallet", requireSeller, async (req, res) => {
+  try {
+    const [totals, payouts, ledger] = await Promise.all([
+      getSellerWalletTotals(req.seller._id),
+      SellerPayoutRequest.find({ sellerId: req.seller._id }).sort({ createdAt: -1 }).limit(50).lean(),
+      SellerLedger.aggregate([
+        { $match: { sellerId: new mongoose.Types.ObjectId(String(req.seller._id)) } },
+        { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "order" } },
+        { $unwind: "$order" },
+        { $match: { "order.codCollectedAt": { $ne: null } } },
+        { $project: { _id: 1, sellerId: 1, orderId: 1, entryType: 1, grossAmountPaise: 1, commissionAmountPaise: 1, netAmountPaise: 1, commissionRateSnapshots: 1, currency: 1, createdAt: 1 } },
+        { $sort: { createdAt: -1 } },
+        { $limit: 100 },
+      ]),
+    ]);
+    res.json({
+      success: true,
+      wallet: {
+        currency: "INR",
+        credited: paiseToRupees(totals.creditedPaise),
+        reservedForPayouts: paiseToRupees(totals.reservedPaise),
+        available: paiseToRupees(Math.max(0, totals.creditedPaise - totals.reservedPaise)),
+        paidOut: paiseToRupees(totals.paidPaise),
+      },
+      payouts: payouts.map((payout) => ({ ...payout, amount: paiseToRupees(payout.amountPaise) })),
+      ledger: ledger.map((entry) => ({
+        ...entry,
+        grossAmount: paiseToRupees(entry.grossAmountPaise),
+        commissionAmount: paiseToRupees(entry.commissionAmountPaise),
+        netAmount: paiseToRupees(entry.netAmountPaise),
+      })),
+      note: "Wallet credits appear only after admin confirms COD collection. A paid status requires an external payment reference; this API does not transfer money.",
+    });
+  } catch (error) {
+    console.error("Seller wallet fetch error:", error.message);
+    res.status(500).json({ success: false, message: "Seller wallet could not be loaded." });
+  }
+});
+
+router.post("/me/payouts", requireSeller, async (req, res) => {
+  const amount = Number(req.body?.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+    return res.status(400).json({ success: false, message: "Payout amount must be greater than zero with at most two decimal places." });
+  }
+  const amountPaise = Math.round(amount * 100);
+  const sellerNote = String(req.body?.sellerNote || "").trim().slice(0, 300);
+  const lockToken = crypto.randomUUID();
+  const now = new Date();
+  let lockAcquired = false;
+  try {
+    const locked = await Seller.findOneAndUpdate(
+      {
+        _id: req.seller._id,
+        status: "active",
+        $or: [
+          { walletReservationLockUntil: null },
+          { walletReservationLockUntil: { $lt: now } },
+        ],
+      },
+      {
+        $set: {
+          walletReservationLockToken: lockToken,
+          walletReservationLockUntil: new Date(now.getTime() + 15000),
+        },
+      },
+      { new: true }
+    );
+    if (!locked) return res.status(409).json({ success: false, message: "Another wallet request is being processed. Please retry in a few seconds." });
+    lockAcquired = true;
+
+    const totals = await getSellerWalletTotals(req.seller._id);
+    const availablePaise = totals.creditedPaise - totals.reservedPaise;
+    if (amountPaise > availablePaise) {
+      return res.status(409).json({ success: false, message: "Insufficient available wallet balance." });
+    }
+
+    const payout = await SellerPayoutRequest.create({
+      sellerId: req.seller._id,
+      amountPaise,
+      sellerNote,
+      status: "Requested",
+    });
+    res.status(201).json({
+      success: true,
+      message: "Payout request submitted. Funds are reserved pending admin review.",
+      payout: { ...payout.toObject(), amount: paiseToRupees(payout.amountPaise) },
+    });
+  } catch (error) {
+    console.error("Seller payout request error:", error.message);
+    res.status(500).json({ success: false, message: "Payout request could not be submitted." });
+  } finally {
+    if (lockAcquired) {
+      await Seller.updateOne(
+        { _id: req.seller._id, walletReservationLockToken: lockToken },
+        { $set: { walletReservationLockToken: null, walletReservationLockUntil: null } }
+      ).catch((error) => console.error("Wallet reservation lock release error:", error.message));
+    }
+  }
+});
+
+// Seller sales summary. Amounts are gross item sales; platform commission and settlement
+// are intentionally excluded until an admin-approved commission policy exists.
+router.get("/me/summary", requireSeller, async (req, res) => {
+  try {
+    const [summary] = await Order.aggregate([
+      { $match: { "items.sellerId": req.seller._id, status: { $ne: "Cancelled" } } },
+      { $unwind: "$items" },
+      { $match: { "items.sellerId": req.seller._id } },
+      {
+        $group: {
+          _id: null,
+          grossSales: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
+          deliveredSales: {
+            $sum: {
+              $cond: [
+                { $eq: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                { $multiply: ["$items.price", "$items.quantity"] },
+                0,
+              ],
+            },
+          },
+          estimatedCommission: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                    { $isNumber: "$items.commissionRateBps" },
+                  ],
+                },
+                {
+                  $divide: [
+                    { $multiply: ["$items.price", "$items.quantity", "$items.commissionRateBps"] },
+                    10000,
+                  ],
+                },
+                0,
+              ],
+            },
+          },
+          unconfiguredCommissionSales: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                    { $eq: [{ $ifNull: ["$items.commissionRateBps", null] }, null] },
+                  ],
+                },
+                { $multiply: ["$items.price", "$items.quantity"] },
+                0,
+              ],
+            },
+          },
+          unitsSold: { $sum: "$items.quantity" },
+          activeOrderIds: {
+            $addToSet: {
+              $cond: [
+                { $ne: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                "$_id",
+                null,
+              ],
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          grossSales: 1,
+          deliveredSales: 1,
+          estimatedCommission: { $round: ["$estimatedCommission", 2] },
+          unconfiguredCommissionSales: 1,
+          unitsSold: 1,
+          activeOrders: { $size: { $filter: { input: "$activeOrderIds", as: "orderId", cond: { $ne: ["$$orderId", null] } } } },
+        },
+      },
+    ]);
+
+    const seller = await Seller.findById(req.seller._id).select("commissionRateBps").lean();
+    const metrics = summary || {
+      grossSales: 0,
+      deliveredSales: 0,
+      estimatedCommission: 0,
+      unconfiguredCommissionSales: 0,
+      unitsSold: 0,
+      activeOrders: 0,
+    };
+    const commissionRateBps = Number.isInteger(seller?.commissionRateBps)
+      ? seller.commissionRateBps
+      : null;
+    const estimatedAfterCommission = metrics.unconfiguredCommissionSales > 0
+      ? null
+      : Math.round((metrics.deliveredSales - metrics.estimatedCommission) * 100) / 100;
+
+    res.json({
+      success: true,
+      summary: {
+        ...metrics,
+        commissionRateBps,
+        commissionRatePercent: commissionRateBps === null ? null : commissionRateBps / 100,
+        estimatedAfterCommission,
+      },
+      note: "Commission estimates use the rate snapshot saved at checkout and apply only to delivered items. Unconfigured legacy sales, fees, taxes, refunds and payment reconciliation are excluded from payable settlement.",
+    });
+  } catch (error) {
+    console.error("Seller summary error:", error.message);
+    res.status(500).json({ success: false, message: "Seller sales summary could not be loaded." });
+  }
+});
+
+// Seller order inbox. Only order lines allocated to the authenticated seller are returned.
+router.get("/me/orders", requireSeller, async (req, res) => {
+  try {
+    const orders = await Order.find({ "items.sellerId": req.seller._id })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    const sellerOrders = orders.map((order) => ({
+      _id: order._id,
+      createdAt: order.createdAt,
+      customer: order.customer,
+      paymentMethod: order.paymentMethod,
+      items: order.items.filter((item) => String(item.sellerId) === String(req.seller._id)),
+    }));
+
+    res.json({ success: true, count: sellerOrders.length, orders: sellerOrders });
+  } catch (error) {
+    console.error("Seller orders fetch error:", error.message);
+    res.status(500).json({ success: false, message: "Seller orders could not be loaded." });
+  }
+});
+
+// Sellers may advance only their own order lines through the fulfillment workflow.
+router.patch("/me/orders/:id/status", requireSeller, async (req, res) => {
+  const { id } = req.params;
+  const nextStatus = String(req.body?.status || "");
+  const transitions = {
+    Pending: "Processing",
+    Processing: "Shipped",
+    Shipped: "Delivered",
+  };
+
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+  if (!["Processing", "Shipped", "Delivered"].includes(nextStatus)) {
+    return res.status(400).json({ success: false, message: "Invalid seller fulfillment status." });
+  }
+
+  try {
+    const order = await Order.findOne({
+      _id: id,
+      items: { $elemMatch: { sellerId: req.seller._id } },
+    }).lean();
+    if (!order) return res.status(404).json({ success: false, message: "Order not found for this seller." });
+
+    const sellerItems = order.items.filter(
+      (item) => String(item.sellerId) === String(req.seller._id)
+    );
+    const currentStatuses = [...new Set(sellerItems.map((item) => item.fulfillmentStatus || "Pending"))];
+    if (currentStatuses.length !== 1 || transitions[currentStatuses[0]] !== nextStatus) {
+      return res.status(409).json({ success: false, message: "Invalid or outdated fulfillment transition. Refresh seller orders and try again." });
+    }
+
+    const currentStatus = currentStatuses[0];
+    const result = await Order.updateOne(
+      {
+        _id: id,
+        items: { $elemMatch: { sellerId: req.seller._id, fulfillmentStatus: currentStatus } },
+      },
+      { $set: { "items.$[sellerItem].fulfillmentStatus": nextStatus } },
+      {
+        arrayFilters: [
+          { "sellerItem.sellerId": req.seller._id, "sellerItem.fulfillmentStatus": currentStatus },
+        ],
+      }
+    );
+
+    if (result.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, message: "Order changed concurrently. Refresh seller orders and try again." });
+    }
+
+    // A marketplace order containing only seller-managed lines becomes globally
+    // Delivered when every seller line is Delivered. Mixed legacy orders remain
+    // under admin delivery control so seller fulfillment cannot deliver others' items.
+    const refreshedOrder = await Order.findById(id).select("_id status items").lean();
+    const allLinesSellerManaged = refreshedOrder?.items?.length > 0 &&
+      refreshedOrder.items.every((item) => Boolean(item.sellerId));
+    const allSellerLinesDelivered = allLinesSellerManaged &&
+      refreshedOrder.items.every((item) => item.fulfillmentStatus === "Delivered");
+    if (allSellerLinesDelivered && refreshedOrder.status !== "Delivered" && refreshedOrder.status !== "Cancelled") {
+      await Order.updateOne(
+        { _id: id, status: { $nin: ["Delivered", "Cancelled"] } },
+        { $set: { status: "Delivered", deliveredAt: new Date() } }
+      );
+    }
+
+    res.json({ success: true, message: "Seller fulfillment status updated.", status: nextStatus });
+  } catch (error) {
+    console.error("Seller order status update error:", error.message);
+    res.status(500).json({ success: false, message: "Seller order status could not be updated." });
   }
 });
 

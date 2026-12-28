@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./SellerPortal.css";
+import SellerOrders from "./SellerOrders";
+import SellerSummary from "./SellerSummary";
+import SellerWallet from "./SellerWallet";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -45,6 +48,7 @@ export default function SellerPortal() {
   const [login, setLogin] = useState({ email: "", password: "" });
   const [activation, setActivation] = useState({ token: "", password: "" });
   const [product, setProduct] = useState(EMPTY_PRODUCT);
+  const [editingProductId, setEditingProductId] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -149,19 +153,48 @@ export default function SellerPortal() {
         stock: Number(product.stock),
         sizes: product.sizes.split(",").map((value) => value.trim()).filter(Boolean),
       };
-      const result = await request("/me/products", {
-        token,
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      setProducts((current) => [result.product, ...current]);
+      const isEditing = Boolean(editingProductId);
+      const result = await request(
+        isEditing ? `/me/products/${editingProductId}` : "/me/products",
+        {
+          token,
+          method: isEditing ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        }
+      );
+      setProducts((current) => isEditing
+        ? current.map((item) => item._id === editingProductId ? result.product : item)
+        : [result.product, ...current]);
       setProduct(EMPTY_PRODUCT);
-      setNotice(result.message || "Product review ke liye submit ho gaya.");
+      setEditingProductId("");
+      setNotice(result.message || (isEditing ? "Product updated." : "Product review ke liye submit ho gaya."));
     } catch (err) {
       setError(err.message || "Product submit nahi hua.");
     } finally {
       setSaving(false);
     }
+  }
+
+  function startEditProduct(item) {
+    setEditingProductId(item._id);
+    setProduct({
+      name: item.name || "",
+      category: item.category || "Other",
+      description: item.description || "",
+      price: String(item.price ?? ""),
+      stock: String(item.stock ?? 0),
+      image: item.image || "",
+      sizes: Array.isArray(item.sizes) ? item.sizes.join(", ") : "One Size",
+    });
+    setError("");
+    setNotice("Product details loaded. Save karne par listing dobara admin review mein jayegi.");
+    document.getElementById("add-product")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEditProduct() {
+    setEditingProductId("");
+    setProduct(EMPTY_PRODUCT);
+    setNotice("Product editing cancelled.");
   }
 
   async function archiveProduct(productId) {
@@ -248,7 +281,7 @@ export default function SellerPortal() {
           <p className="seller-portal-kicker">PARTNER SPACE</p>
           <h2>{seller?.businessName || "Seller dashboard"}</h2>
           <p>{seller?.email || "Loading account..."}</p>
-          <a href="#overview">Overview</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
+          <a href="#overview">Overview</a><a href="#earnings">Sales & earnings</a><a href="#wallet">Wallet & payouts</a><a href="#orders">My orders</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
           <a href="/">Visit storefront ↗</a>
         </aside>
         <section className="seller-main">
@@ -266,7 +299,7 @@ export default function SellerPortal() {
             <article><span>Units in stock</span><strong>{stats.stock.toLocaleString("en-IN")}</strong><small>Across your listings</small></article>
           </section>
           <section className="seller-panel" id="add-product">
-            <div className="seller-panel-heading"><div><p className="seller-portal-kicker">NEW LISTING</p><h2>Submit a product</h2><p>New and edited listings admin approval tak storefront par live nahi hongi.</p></div></div>
+            <div className="seller-panel-heading"><div><p className="seller-portal-kicker">NEW LISTING</p><h2>{editingProductId ? "Edit product" : "Submit a product"}</h2><p>New and edited listings admin approval tak storefront par live nahi hongi.</p></div></div>
             <form className="seller-product-form" onSubmit={submitProduct}>
               <label>Product name<input value={product.name} onChange={(e) => setProduct((v) => ({ ...v, name: e.target.value }))} maxLength={120} required /></label>
               <label>Category<select value={product.category} onChange={(e) => setProduct((v) => ({ ...v, category: e.target.value }))}>{["Fashion","Electronics","Home & Kitchen","Beauty","Sports","Toys & Baby","Books","Grocery","Other"].map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -275,18 +308,21 @@ export default function SellerPortal() {
               <label className="seller-form-wide">Image URL (HTTPS)<input type="url" value={product.image} onChange={(e) => setProduct((v) => ({ ...v, image: e.target.value }))} placeholder="https://..." /></label>
               <label className="seller-form-wide">Description<textarea rows="3" maxLength={2000} value={product.description} onChange={(e) => setProduct((v) => ({ ...v, description: e.target.value }))} /></label>
               <label className="seller-form-wide">Sizes / variants (comma separated)<input value={product.sizes} onChange={(e) => setProduct((v) => ({ ...v, sizes: e.target.value }))} placeholder="S, M, L, XL or One Size" /></label>
-              <div className="seller-form-wide seller-form-footer"><small>Stock and product information must be accurate. Admin approval is required before a listing becomes public.</small><button className="seller-primary-button" disabled={saving}>{saving ? "Submitting..." : "Submit for review"}</button></div>
+              <div className="seller-form-wide seller-form-footer"><small>Stock and product information must be accurate. Admin approval is required before a listing becomes public.</small><div className="seller-form-actions">{editingProductId && <button type="button" className="seller-outline-button" onClick={cancelEditProduct}>Cancel edit</button>}<button className="seller-primary-button" disabled={saving}>{saving ? "Saving..." : editingProductId ? "Save changes for review" : "Submit for review"}</button></div></div>
             </form>
           </section>
           <section className="seller-panel" id="inventory">
             <div className="seller-panel-heading"><div><p className="seller-portal-kicker">YOUR CATALOGUE</p><h2>My inventory</h2><p>Only products connected to your seller account appear here.</p></div><span>{products.length} products</span></div>
             {products.length === 0 ? <div className="seller-empty-state"><strong>No products yet</strong><p>Apna first product upar wale form se submit karein.</p></div> : (
-              <div className="seller-table-wrap"><table className="seller-inventory-table"><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Listing status</th><th>Action</th></tr></thead><tbody>
-                {products.map((item) => <tr key={item._id}><td><div className="seller-product-cell">{item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="seller-product-placeholder">K</span>}<div><strong>{item.name}</strong><small>{item.category}</small></div></div></td><td>{money(item.price)}</td><td>{Number(item.stock || 0)}</td><td><span className={`seller-status ${item.active ? "live" : "review"}`}>{item.active ? "Live" : "Pending / hidden"}</span></td><td><button className="seller-row-action" disabled={!item.active} onClick={() => archiveProduct(item._id)}>Hide listing</button></td></tr>)}
+              <div className="seller-table-wrap"><table className="seller-inventory-table"><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Listing status</th><th>Actions</th></tr></thead><tbody>
+                {products.map((item) => <tr key={item._id}><td><div className="seller-product-cell">{item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="seller-product-placeholder">K</span>}<div><strong>{item.name}</strong><small>{item.category}</small></div></div></td><td>{money(item.price)}</td><td>{Number(item.stock || 0)}</td><td><span className={`seller-status ${item.active ? "live" : "review"}`}>{item.active ? "Live" : "Pending / hidden"}</span></td><td><div className="seller-row-actions"><button className="seller-row-action" onClick={() => startEditProduct(item)}>Edit</button><button className="seller-row-action" disabled={!item.active} onClick={() => archiveProduct(item._id)}>Hide</button></div></td></tr>)}
               </tbody></table></div>
             )}
           </section>
-          <p className="seller-dashboard-footnote">Order management is not enabled in this seller portal yet. KARVIO will show seller-specific orders after order-to-seller allocation is implemented and verified.</p>
+          <SellerSummary token={token} />
+          <SellerWallet token={token} />
+          <SellerOrders token={token} />
+          <p className="seller-dashboard-footnote">Manage only the order items allocated to your seller account. Customer order totals and other sellers' items remain outside your seller controls.</p>
         </section>
       </div>
     </main>

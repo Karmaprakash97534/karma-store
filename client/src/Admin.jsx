@@ -29,6 +29,11 @@ function Admin() {
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [sellerAccounts, setSellerAccounts] = useState([]);
+  const [payoutRequests, setPayoutRequests] = useState([]);
+  const [returnRequests, setReturnRequests] = useState([]);
+  const [commissionDrafts, setCommissionDrafts] = useState({});
+  const [savingCommissionId, setSavingCommissionId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
   const [activationDetails, setActivationDetails] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -85,6 +90,151 @@ function Admin() {
       setApplications(Array.isArray(result.applications) ? result.applications : []);
     } catch (err) {
       setError(err.message || "Seller applications load nahi hui.");
+    }
+  }
+
+  async function loadSellerAccounts(token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/accounts`, {}, token);
+      const accounts = Array.isArray(result.sellers) ? result.sellers : [];
+      setSellerAccounts(accounts);
+      setCommissionDrafts(Object.fromEntries(accounts.map((seller) => [
+        seller._id,
+        seller.commissionRatePercent == null ? "" : String(seller.commissionRatePercent),
+      ])));
+    } catch (err) {
+      setError(err.message || "Seller accounts load nahi hue.");
+    }
+  }
+
+  async function loadPayouts(token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/payouts`, {}, token);
+      setPayoutRequests(Array.isArray(result.payouts) ? result.payouts : []);
+    } catch (err) {
+      setError(err.message || "Payout requests load nahi hui.");
+    }
+  }
+
+  async function loadReturnRequests(token = adminToken) {
+    try {
+      const result = await apiRequest(`${ORDERS_URL}/admin/returns`, {}, token);
+      setReturnRequests(Array.isArray(result.returns) ? result.returns : []);
+    } catch (err) {
+      setError(err.message || "Return requests load nahi hui.");
+    }
+  }
+
+  async function updateReturnRequest(returnId, status) {
+    const payload = { status };
+    if (status === "Received") {
+      const restockChoice = window.prompt("Inspection ke baad item resellable hai? yes/no enter karein:");
+      if (!restockChoice || !["yes", "no"].includes(restockChoice.trim().toLowerCase())) return;
+      payload.restockable = restockChoice.trim().toLowerCase() === "yes";
+      payload.inspectionNote = window.prompt("Inspection note (optional):") || "";
+    }
+    if (status === "Refunded") {
+      const reference = window.prompt("Actual external refund transfer ka UTR/payment reference enter karein:");
+      if (!reference?.trim()) return;
+      payload.externalRefundReference = reference.trim();
+    }
+    payload.adminNote = window.prompt("Admin note (optional):") || "";
+    setUpdatingId(returnId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${ORDERS_URL}/admin/returns/${returnId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      setReturnRequests((current) => current.map((item) => item._id === returnId ? { ...item, ...result.returnRequest } : item));
+      setMessage(result.message || `Return request ${status.toLowerCase()}.`);
+    } catch (err) {
+      setError(err.message || "Return request update nahi hui.");
+    } finally {
+      setUpdatingId("");
+    }
+  }
+
+  async function confirmCodCollection(orderId) {
+    if (!window.confirm("Kya courier/customer se COD amount actual mein collect ho chuka hai? Sirf confirmation ke baad seller wallet credit hoga.")) return;
+    setUpdatingId(orderId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/orders/${orderId}/confirm-cod`, { method: "POST" });
+      setOrders((current) => current.map((order) => order._id === orderId
+        ? { ...order, codCollectedAt: new Date().toISOString() }
+        : order));
+      setMessage(result.message || "COD collection confirmed and seller ledger credited.");
+    } catch (err) {
+      setError(err.message || "COD collection confirm nahi hui.");
+    } finally {
+      setUpdatingId("");
+    }
+  }
+
+  async function confirmStandaloneCodCollection(orderId) {
+    if (!window.confirm("Kya COD cash actual mein receive ho chuka hai? Confirm karne ke baad customer return request kar sakta hai.")) return;
+    setUpdatingId(orderId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${ORDERS_URL}/admin/${orderId}/confirm-cod`, { method: "POST" });
+      setOrders((current) => current.map((order) => order._id === orderId
+        ? { ...order, codCollectedAt: result.order?.codCollectedAt || new Date().toISOString() }
+        : order));
+      setMessage(result.message || "COD collection recorded.");
+    } catch (err) {
+      setError(err.message || "COD collection record nahi hui.");
+    } finally {
+      setUpdatingId("");
+    }
+  }
+
+  async function updatePayout(payoutId, status) {
+    const paymentReference = status === "Paid"
+      ? window.prompt("External bank/UPI transfer ka UTR ya payment reference enter karein:")
+      : "";
+    if (status === "Paid" && !paymentReference?.trim()) return;
+    setUpdatingId(payoutId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/payouts/${payoutId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, paymentReference: paymentReference?.trim() || "" }),
+      });
+      setPayoutRequests((current) => current.map((item) => item._id === payoutId ? { ...item, ...result.payout } : item));
+      setMessage(result.message || `Payout ${status.toLowerCase()}.`);
+    } catch (err) {
+      setError(err.message || "Payout update nahi hui.");
+    } finally {
+      setUpdatingId("");
+    }
+  }
+
+  async function saveCommission(sellerId) {
+    const raw = commissionDrafts[sellerId];
+    if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0 || Number(raw) > 100 || Math.round(Number(raw) * 100) !== Number(raw) * 100) {
+      setError("Commission 0 se 100% ke beech, maximum 2 decimal places mein enter karein.");
+      return;
+    }
+    setSavingCommissionId(sellerId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/${sellerId}/commission`, {
+        method: "PATCH",
+        body: JSON.stringify({ commissionRatePercent: Number(raw) }),
+      });
+      setSellerAccounts((current) => current.map((seller) => seller._id === sellerId ? result.seller : seller));
+      setCommissionDrafts((current) => ({ ...current, [sellerId]: String(result.seller.commissionRatePercent) }));
+      setMessage(`Commission policy saved: ${result.seller.businessName} — ${result.seller.commissionRatePercent}%.`);
+    } catch (err) {
+      setError(err.message || "Commission policy save nahi hui.");
+    } finally {
+      setSavingCommissionId("");
     }
   }
 
@@ -149,7 +299,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await Promise.all([loadOrders(token), loadApplications(token)]);
+      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token), loadReturnRequests(token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -189,6 +339,10 @@ function Admin() {
     setAdminToken("");
     setOrders([]);
     setApplications([]);
+    setSellerAccounts([]);
+    setPayoutRequests([]);
+    setReturnRequests([]);
+    setCommissionDrafts({});
     setActivationDetails(null);
     setError("");
     setMessage("");
@@ -301,6 +455,127 @@ function Admin() {
             )}
           </section>
 
+          <section className="admin-seller-applications admin-commission-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">SELLER COMMERCIAL POLICY</p>
+                <h2>Seller Commission Settings</h2>
+                <p>Set an approved rate for each active seller. No default rate is applied; changes affect new orders only.</p>
+              </div>
+              <button type="button" onClick={() => loadSellerAccounts()} disabled={loading}>Refresh sellers</button>
+            </div>
+            {sellerAccounts.length === 0 ? (
+              <div className="admin-seller-empty">No active seller accounts found.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {sellerAccounts.map((seller) => (
+                  <article className="admin-seller-card" key={seller._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{seller.businessName}</h3><span>{seller.status}</span></div>
+                      <small>{seller.email}</small>
+                    </div>
+                    <div className="admin-commission-controls">
+                      <label htmlFor={`commission-${seller._id}`}>Commission rate (%)</label>
+                      <input
+                        id={`commission-${seller._id}`}
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder="e.g. 8.50"
+                        value={commissionDrafts[seller._id] ?? ""}
+                        onChange={(event) => setCommissionDrafts((current) => ({ ...current, [seller._id]: event.target.value }))}
+                      />
+                      <button type="button" disabled={savingCommissionId === seller._id} onClick={() => saveCommission(seller._id)}>
+                        {savingCommissionId === seller._id ? "Saving..." : "Save approved rate"}
+                      </button>
+                      <small>{seller.commissionRatePercent == null ? "No commission policy configured" : `Current approved rate: ${seller.commissionRatePercent}%`}</small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="admin-seller-applications admin-return-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">CUSTOMER CARE</p>
+                <h2>Returns & Refunds</h2>
+                <p>Review requests, record physical inspection, and enter a payment reference only after an external refund is actually sent.</p>
+              </div>
+              <button type="button" onClick={() => loadReturnRequests()} disabled={loading}>Refresh returns</button>
+            </div>
+            {returnRequests.length === 0 ? (
+              <div className="admin-seller-empty">No return requests yet.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {returnRequests.map((item) => (
+                  <article className="admin-seller-card" key={item._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{item.productName} · Size {item.size}</h3><span>{item.status}</span></div>
+                      <strong>{money(item.refundAmount)}</strong>
+                    </div>
+                    <div className="admin-seller-details">
+                      <p><strong>Order:</strong> {item.orderId}</p>
+                      <p><strong>Item index:</strong> {item.itemIndex} · <strong>Quantity:</strong> {item.requestedQuantity}</p>
+                      <p><strong>Reason:</strong> {item.reason}</p>
+                      <p><strong>Customer note:</strong> {item.customerNote || "—"}</p>
+                      <p><strong>Created:</strong> {item.createdAt ? new Date(item.createdAt).toLocaleString("en-IN") : "—"}</p>
+                      {item.inspectionNote && <p><strong>Inspection:</strong> {item.inspectionNote}</p>}
+                      {item.restockable !== null && <p><strong>Resellable:</strong> {item.restockable ? "Yes" : "No"} (inventory is not adjusted automatically)</p>}
+                      {item.externalRefundReference && <p><strong>External refund reference:</strong> {item.externalRefundReference}</p>}
+                    </div>
+                    <div className="admin-payout-actions">
+                      {item.status === "Requested" && <>
+                        <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Approved")}>Approve return</button>
+                        <button type="button" className="admin-seller-reject" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Rejected")}>Reject return</button>
+                      </>}
+                      {item.status === "Approved" && <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Received")}>Record received & inspected</button>}
+                      {item.status === "Received" && <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Refunded")}>Record external refund</button>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="admin-seller-applications admin-payout-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">SELLER PAYOUT CONTROL</p>
+                <h2>Payout Requests</h2>
+                <p>Approve or reject requests. Mark Paid only after an external transfer and verified reference.</p>
+              </div>
+              <button type="button" onClick={() => loadPayouts()} disabled={loading}>Refresh payouts</button>
+            </div>
+            {payoutRequests.length === 0 ? (
+              <div className="admin-seller-empty">No payout requests yet.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {payoutRequests.map((payout) => (
+                  <article className="admin-seller-card" key={payout._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{payout.sellerId?.businessName || "Seller account"}</h3><span>{payout.status}</span></div>
+                      <strong>{money(payout.amount)}</strong>
+                    </div>
+                    <p>{payout.sellerId?.email || ""}</p>
+                    {payout.sellerNote && <p>Seller note: {payout.sellerNote}</p>}
+                    {payout.paymentReference && <p>Payment reference: {payout.paymentReference}</p>}
+                    <div className="admin-payout-actions">
+                      {payout.status === "Requested" && <>
+                        <button type="button" disabled={updatingId === payout._id} onClick={() => updatePayout(payout._id, "Approved")}>Approve</button>
+                        <button type="button" className="admin-seller-reject" disabled={updatingId === payout._id} onClick={() => updatePayout(payout._id, "Rejected")}>Reject & release reserve</button>
+                      </>}
+                      {payout.status === "Approved" && <button type="button" disabled={updatingId === payout._id} onClick={() => updatePayout(payout._id, "Paid")}>Record external payment</button>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
           {orders.length === 0 ? (
             <section className="admin-empty">
               <h3>Abhi koi order nahi hai</h3>
@@ -358,6 +633,24 @@ function Admin() {
                       <p>Payment: {order.paymentMethod || "COD"}</p>
                     </div>
                   </div>
+
+                  {order.paymentMethod === "COD" && order.status === "Delivered" && !order.codCollectedAt && (order.items || []).some((item) => item.sellerId) && (order.items || []).filter((item) => item.sellerId).every((item) => item.fulfillmentStatus === "Delivered") && (
+                    <div className="admin-cod-confirm">
+                      <p>All seller items are delivered. Confirm only after COD cash is actually collected.</p>
+                      <button type="button" disabled={updatingId === order._id} onClick={() => confirmCodCollection(order._id)}>
+                        {updatingId === order._id ? "Confirming..." : "Confirm COD collected"}
+                      </button>
+                    </div>
+                  )}
+                  {order.paymentMethod === "COD" && order.status === "Delivered" && !order.codCollectedAt && !(order.items || []).some((item) => item.sellerId) && (
+                    <div className="admin-cod-confirm">
+                      <p>Confirm COD cash only after it has actually been collected.</p>
+                      <button type="button" disabled={updatingId === order._id} onClick={() => confirmStandaloneCodCollection(order._id)}>
+                        {updatingId === order._id ? "Confirming..." : "Record COD collected"}
+                      </button>
+                    </div>
+                  )}
+                  {order.codCollectedAt && <p className="admin-cod-collected">COD collected and seller ledger credited · {new Date(order.codCollectedAt).toLocaleString("en-IN")}</p>}
 
                   <div className="admin-status-controls">
                     <label htmlFor={`status-${order._id}`}>
