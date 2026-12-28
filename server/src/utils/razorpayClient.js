@@ -79,7 +79,7 @@ async function createRazorpayOrder({
     const code = typeof payload?.error?.code === "string"
       ? payload.error.code.slice(0, 80)
       : "RAZORPAY_REQUEST_FAILED";
-    const definiteRejection = response.status >= 400 && response.status < 500;
+    const definiteRejection = [400, 401, 403, 404, 422].includes(response.status);
     throw providerError(`Razorpay order request failed (${response.status}, ${code}).`, definiteRejection
       ? { definitiveRejection: true }
       : { outcomeUnknown: true });
