@@ -65,12 +65,12 @@ export default function SellerPortal() {
     setProducts(Array.isArray(productResult.products) ? productResult.products : []);
   }, []);
 
+  // The effect starts an asynchronous authenticated data fetch; state updates below reflect its results.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    Promise.resolve().then(() => {
-      if (!cancelled) setLoading(true);
-    });
+    setLoading(true);
     Promise.all([
       request("/me", { token }),
       request("/me/products", { token }),
