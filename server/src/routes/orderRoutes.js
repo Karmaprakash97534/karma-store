@@ -312,49 +312,80 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
-    const currentOrder = await Order.findById(id).lean();
-    if (!currentOrder) {
-      return res.status(404).json({
-        success: false,
-        message: "Order nahi mila.",
+    const session = await mongoose.startSession();
+    let order;
+    let alreadyCancelled = false;
+
+    try {
+      await session.withTransaction(async () => {
+        const currentOrder = await Order.findById(id).session(session).lean();
+        if (!currentOrder) {
+          const error = new Error("ORDER_NOT_FOUND");
+          error.code = "ORDER_NOT_FOUND";
+          throw error;
+        }
+
+        if (currentOrder.status === "Cancelled" && status !== "Cancelled") {
+          const error = new Error("CANCELLED_ORDER_LOCKED");
+          error.code = "CANCELLED_ORDER_LOCKED";
+          throw error;
+        }
+
+        if (currentOrder.status === "Cancelled" && status === "Cancelled") {
+          alreadyCancelled = true;
+          order = currentOrder;
+          return;
+        }
+
+        // Order status and inventory restoration commit or roll back together.
+        const updatedOrder = await Order.findOneAndUpdate(
+          { _id: id, status: currentOrder.status },
+          { $set: { status } },
+          { new: true, runValidators: true, session }
+        );
+
+        if (!updatedOrder) {
+          const error = new Error("ORDER_STATUS_CONFLICT");
+          error.code = "ORDER_STATUS_CONFLICT";
+          throw error;
+        }
+
+        if (status === "Cancelled") {
+          const operations = buildRestockOperations(updatedOrder.items);
+          if (operations.length) {
+            await Product.bulkWrite(operations, { ordered: true, session });
+          }
+        }
+
+        order = updatedOrder;
       });
+    } catch (transactionError) {
+      if (transactionError.code === "ORDER_NOT_FOUND") {
+        return res.status(404).json({ success: false, message: "Order nahi mila." });
+      }
+      if (transactionError.code === "CANCELLED_ORDER_LOCKED") {
+        return res.status(409).json({
+          success: false,
+          message: "Cancelled order ko dobara active nahi kiya ja sakta.",
+        });
+      }
+      if (transactionError.code === "ORDER_STATUS_CONFLICT") {
+        return res.status(409).json({
+          success: false,
+          message: "Order status abhi badla hai. Orders refresh karke dobara try karein.",
+        });
+      }
+      throw transactionError;
+    } finally {
+      await session.endSession();
     }
 
-    if (currentOrder.status === "Cancelled" && status !== "Cancelled") {
-      return res.status(409).json({
-        success: false,
-        message: "Cancelled order ko dobara active nahi kiya ja sakta.",
-      });
-    }
-
-    if (currentOrder.status === "Cancelled" && status === "Cancelled") {
+    if (alreadyCancelled) {
       return res.json({
         success: true,
         message: "Order pehle se cancelled hai.",
-        order: currentOrder,
+        order,
       });
-    }
-
-    // Compare-and-set prevents two concurrent cancellation requests from
-    // restoring the same order's inventory more than once.
-    const order = await Order.findOneAndUpdate(
-      { _id: id, status: currentOrder.status },
-      { $set: { status } },
-      { new: true, runValidators: true }
-    );
-
-    if (!order) {
-      return res.status(409).json({
-        success: false,
-        message: "Order status abhi badla hai. Orders refresh karke dobara try karein.",
-      });
-    }
-
-    if (status === "Cancelled") {
-      const operations = buildRestockOperations(order.items);
-      if (operations.length) {
-        await Product.bulkWrite(operations, { ordered: true });
-      }
     }
 
     res.json({
