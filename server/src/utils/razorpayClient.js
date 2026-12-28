@@ -2,6 +2,12 @@ const { getRazorpayTestCredentials } = require("./razorpaySecurity");
 
 const RAZORPAY_ORDERS_URL = "https://api.razorpay.com/v1/orders";
 
+function providerError(message, classification) {
+  const error = new Error(message);
+  Object.assign(error, classification);
+  return error;
+}
+
 function validateOrderInput({ amountPaise, receipt, notes }) {
   if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
     throw new TypeError("Razorpay amount must be a positive integer in paise.");
@@ -31,10 +37,10 @@ async function createRazorpayOrder({
 }) {
   validateOrderInput({ amountPaise, receipt, notes });
   if (!credentials?.keyId || !credentials?.keySecret || credentials.mode !== "test") {
-    throw new Error("Razorpay test credentials are not configured on the server.");
+    throw providerError("Razorpay test credentials are not configured on the server.", { requestNotSent: true });
   }
   if (typeof fetchImpl !== "function") {
-    throw new Error("This Node.js runtime does not provide fetch; use Node.js 18 or newer.");
+    throw providerError("This Node.js runtime does not provide fetch; use Node.js 18 or newer.", { requestNotSent: true });
   }
 
   const authorization = Buffer.from(
@@ -59,21 +65,24 @@ async function createRazorpayOrder({
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    throw new Error("Razorpay order service is temporarily unavailable. Please retry safely.");
+    throw providerError("Razorpay order service outcome is unknown. Keep the same checkout attempt while it is reconciled.", { outcomeUnknown: true });
   }
 
   let payload;
   try {
     payload = await response.json();
   } catch {
-    throw new Error("Razorpay returned an invalid response.");
+    throw providerError("Razorpay returned an unreadable response; order creation outcome is unknown.", { outcomeUnknown: true });
   }
 
   if (!response.ok) {
     const code = typeof payload?.error?.code === "string"
       ? payload.error.code.slice(0, 80)
       : "RAZORPAY_REQUEST_FAILED";
-    throw new Error(`Razorpay rejected the order request (${response.status}, ${code}).`);
+    const definiteRejection = response.status >= 400 && response.status < 500;
+    throw providerError(`Razorpay order request failed (${response.status}, ${code}).`, definiteRejection
+      ? { definitiveRejection: true }
+      : { outcomeUnknown: true });
   }
 
   if (
@@ -84,7 +93,7 @@ async function createRazorpayOrder({
     payload.currency !== "INR" ||
     payload.receipt !== receipt.trim()
   ) {
-    throw new Error("Razorpay order response did not match the requested amount and receipt.");
+    throw providerError("Razorpay order response did not match the requested amount and receipt; creation outcome is unknown.", { outcomeUnknown: true });
   }
 
   return {
