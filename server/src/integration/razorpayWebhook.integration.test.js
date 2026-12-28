@@ -95,7 +95,7 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
   };
 
   try {
-    const malformedBody = Buffer.from("{\\"event\\":");
+    const malformedBody = Buffer.from("{\"event\":");
     const malformedSignature = createWebhookSignature({ rawBody: malformedBody, webhookSecret });
     const malformedResponse = await fetch(url, {
       method: "POST",
