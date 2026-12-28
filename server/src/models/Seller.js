@@ -11,6 +11,8 @@ const sellerSchema = new mongoose.Schema(
     activationTokenHash: { type: String, default: null, select: false },
     activationExpiresAt: { type: Date, default: null },
     status: { type: String, enum: ["pending_activation", "active", "suspended"], default: "pending_activation", index: true },
+    // Null means the admin has not approved a commission policy for this seller yet.
+    commissionRateBps: { type: Number, min: 0, max: 10000, default: null },
   },
   { timestamps: true }
 );
