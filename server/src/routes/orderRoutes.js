@@ -10,211 +10,186 @@ const { buildRestockOperations } = require("../utils/orderStock");
 const router = express.Router();
 
 router.post("/", async (req, res) => {
-  const decremented = [];
+  const {
+    customerName,
+    phone,
+    shippingAddress,
+    city,
+    state,
+    pincode,
+    items,
+  } = req.body || {};
 
-  // Zaroorat padne par stock ko wapas restore karein.
-  async function restoreStock() {
-    for (const item of decremented) {
-      await Product.updateOne(
-        { _id: item.id },
-        { $inc: { stock: item.quantity } }
-      );
-    }
-    decremented.length = 0;
+  if (
+    typeof customerName !== "string" || !customerName.trim() ||
+    !phone || typeof shippingAddress !== "string" || !shippingAddress.trim() ||
+    typeof city !== "string" || !city.trim() ||
+    typeof state !== "string" || !state.trim() ||
+    !pincode
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Customer ki saari details bharna zaroori hai.",
+    });
   }
 
-  try {
-    const {
-      customerName,
-      phone,
-      shippingAddress,
-      city,
-      state,
-      pincode,
-      items,
-    } = req.body;
+  if (!/^[6-9]\\d{9}$/.test(String(phone).trim())) {
+    return res.status(400).json({
+      success: false,
+      message: "Sahi 10-digit Indian mobile number enter karein.",
+    });
+  }
 
+  if (!/^\\d{6}$/.test(String(pincode).trim())) {
+    return res.status(400).json({
+      success: false,
+      message: "Sahi 6-digit PIN code enter karein.",
+    });
+  }
+
+  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    return res.status(400).json({
+      success: false,
+      message: "Cart mein valid products add karein.",
+    });
+  }
+
+  const stockTotals = new Map();
+  for (const item of items) {
     if (
-      !customerName?.trim() ||
-      !phone ||
-      !shippingAddress?.trim() ||
-      !city?.trim() ||
-      !state?.trim() ||
-      !pincode
+      !item || !mongoose.isValidObjectId(item.productId) ||
+      !Number.isInteger(item.quantity) || item.quantity < 1 ||
+      typeof item.size !== "string" || !item.size.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message: "Customer ki saari details bharna zaroori hai.",
+        message: "Cart mein kisi product ki details galat hain.",
       });
     }
+    const id = String(item.productId);
+    stockTotals.set(id, (stockTotals.get(id) || 0) + item.quantity);
+  }
 
-    if (!/^[6-9]\d{9}$/.test(String(phone).trim())) {
-      return res.status(400).json({
-        success: false,
-        message: "Sahi 10-digit Indian mobile number enter karein.",
-      });
-    }
+  const session = await mongoose.startSession();
+  let order;
+  try {
+    await session.withTransaction(async () => {
+      // All authoritative reads, stock writes, and order creation share one
+      // snapshot/transaction. A failure at any point aborts every stock change.
+      const productIds = [...stockTotals.keys()];
+      const products = await Product.find({
+        _id: { $in: productIds },
+        active: true,
+      }).session(session).lean();
 
-    if (!/^\d{6}$/.test(String(pincode).trim())) {
-      return res.status(400).json({
-        success: false,
-        message: "Sahi 6-digit PIN code enter karein.",
-      });
-    }
-
-    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
-      return res.status(400).json({
-        success: false,
-        message: "Cart mein valid products add karein.",
-      });
-    }
-
-    // Customer se aayi hui price par bharosa na karein.
-    // Price aur stock hamesha MongoDB se liye jayenge.
-    const stockTotals = new Map();
-
-    for (const item of items) {
-      if (
-        !mongoose.isValidObjectId(item.productId) ||
-        !Number.isInteger(item.quantity) ||
-        item.quantity < 1 ||
-        typeof item.size !== "string" ||
-        !item.size.trim()
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Cart mein kisi product ki details galat hain.",
-        });
+      if (products.length !== productIds.length) {
+        const error = new Error("Koi product available nahi hai. Cart refresh karein.");
+        error.code = "CHECKOUT_PRODUCT_UNAVAILABLE";
+        error.status = 400;
+        throw error;
       }
 
-      const id = String(item.productId);
-      stockTotals.set(
-        id,
-        (stockTotals.get(id) || 0) + item.quantity
+      const productMap = new Map(products.map((product) => [String(product._id), product]));
+      for (const [id, quantity] of stockTotals) {
+        const product = productMap.get(id);
+        if (product.stock < quantity) {
+          const error = new Error(`${product.name} ka required stock available nahi hai.`);
+          error.code = "CHECKOUT_STOCK_UNAVAILABLE";
+          error.status = 409;
+          throw error;
+        }
+      }
+
+      const sellerIds = [...new Set(
+        products.map((product) => product.sellerId).filter(Boolean).map((id) => String(id))
+      )];
+      const sellers = sellerIds.length
+        ? await Seller.find({ _id: { $in: sellerIds }, status: "active" })
+            .select("_id commissionRateBps").session(session).lean()
+        : [];
+      const activeSellerIds = new Set(sellers.map((seller) => String(seller._id)));
+      const unavailableSellerProduct = products.find(
+        (product) => product.sellerId && !activeSellerIds.has(String(product.sellerId))
       );
-    }
-
-    const productIds = [...stockTotals.keys()];
-    const products = await Product.find({
-      _id: { $in: productIds },
-      active: true,
-    });
-
-    const productMap = new Map(
-      products.map((product) => [String(product._id), product])
-    );
-
-    if (products.length !== productIds.length) {
-      return res.status(400).json({
-        success: false,
-        message: "Koi product available nahi hai. Cart refresh karein.",
-      });
-    }
-
-    // Quantity aur selected size validate karein.
-    for (const [id, quantity] of stockTotals) {
-      const product = productMap.get(id);
-
-      if (product.stock < quantity) {
-        return res.status(409).json({
-          success: false,
-          message: `${product.name} ka required stock available nahi hai.`,
-        });
+      if (unavailableSellerProduct) {
+        const error = new Error(`${unavailableSellerProduct.name} is currently unavailable from its seller.`);
+        error.code = "CHECKOUT_SELLER_UNAVAILABLE";
+        error.status = 409;
+        throw error;
       }
-    }
+      const sellerCommissionMap = new Map(
+        sellers.map((seller) => [String(seller._id), seller.commissionRateBps])
+      );
 
-    const sellerIds = [...new Set(products.map((product) => product.sellerId).filter(Boolean).map((id) => String(id)))];
-    const sellers = sellerIds.length
-      ? await Seller.find({ _id: { $in: sellerIds }, status: "active" }).select("_id commissionRateBps").lean()
-      : [];
-    const activeSellerIds = new Set(sellers.map((seller) => String(seller._id)));
-    const unavailableSellerProduct = products.find(
-      (product) => product.sellerId && !activeSellerIds.has(String(product.sellerId))
-    );
-    if (unavailableSellerProduct) {
-      return res.status(409).json({
-        success: false,
-        message: `${unavailableSellerProduct.name} is currently unavailable from its seller.`,
+      const orderItems = items.map((item) => {
+        const product = productMap.get(String(item.productId));
+        const size = item.size.trim();
+        if (!product.sizes.includes(size)) {
+          const error = new Error(`${product.name} ke liye selected size available nahi hai.`);
+          error.code = "CHECKOUT_INVALID_SIZE";
+          error.status = 400;
+          throw error;
+        }
+        return {
+          productId: product._id,
+          sellerId: product.sellerId || null,
+          commissionRateBps: product.sellerId
+            ? (sellerCommissionMap.get(String(product.sellerId)) ?? null)
+            : null,
+          fulfillmentStatus: "Pending",
+          name: product.name,
+          image: product.image,
+          price: product.price,
+          size,
+          quantity: item.quantity,
+        };
       });
-    }
-    const sellerCommissionMap = new Map(sellers.map((seller) => [String(seller._id), seller.commissionRateBps]));
 
-    const orderItems = [];
+      const subtotal = orderItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+      const shippingFee = subtotal >= 1999 ? 0 : 99;
+      const total = subtotal + shippingFee;
 
-    for (const item of items) {
-      const product = productMap.get(String(item.productId));
-      const size = item.size.trim();
-
-      if (!product.sizes.includes(size)) {
-        return res.status(400).json({
-          success: false,
-          message: `${product.name} ke liye selected size available nahi hai.`,
-        });
+      for (const [id, quantity] of stockTotals) {
+        const result = await Product.updateOne(
+          { _id: id, active: true, stock: { $gte: quantity } },
+          { $inc: { stock: -quantity } },
+          { session }
+        );
+        if (result.modifiedCount !== 1) {
+          const error = new Error("Stock badal gaya hai. Cart dobara check karein.");
+          error.code = "CHECKOUT_STOCK_CONFLICT";
+          error.status = 409;
+          throw error;
+        }
       }
 
-      orderItems.push({
-        productId: product._id,
-        sellerId: product.sellerId || null,
-        commissionRateBps: product.sellerId ? (sellerCommissionMap.get(String(product.sellerId)) ?? null) : null,
-        fulfillmentStatus: "Pending",
-        name: product.name,
-        image: product.image,
-        price: product.price,
-        size,
-        quantity: item.quantity,
-      });
-    }
-
-    const subtotal = orderItems.reduce(
-      (sum, item) => sum + item.price * item.quantity,
-      0
-    );
-
-    // ₹1,999 ya usse zyada par free shipping.
-    const shippingFee = subtotal >= 1999 ? 0 : 99;
-    const total = subtotal + shippingFee;
-
-    // Stock ko atomically per product update karein.
-    for (const [id, quantity] of stockTotals) {
-      const result = await Product.updateOne(
-        {
-          _id: id,
-          active: true,
-          stock: { $gte: quantity },
+      const created = await Order.create([{
+        customer: {
+          name: customerName.trim(),
+          phone: String(phone).trim(),
+          address: shippingAddress.trim(),
+          city: city.trim(),
+          state: state.trim(),
+          pincode: String(pincode).trim(),
         },
-        { $inc: { stock: -quantity } }
-      );
-
-      if (result.modifiedCount !== 1) {
-        await restoreStock();
-
-        return res.status(409).json({
-          success: false,
-          message: "Stock badal gaya hai. Cart dobara check karein.",
-        });
-      }
-
-      decremented.push({ id, quantity });
-    }
-
-    const order = await Order.create({
-      customer: {
-        name: customerName.trim(),
-        phone: String(phone).trim(),
-        address: shippingAddress.trim(),
-        city: city.trim(),
-        state: state.trim(),
-        pincode: String(pincode).trim(),
-      },
-      items: orderItems,
-      subtotal,
-      shippingFee,
-      total,
-      paymentMethod: "COD",
-      status: "Pending",
+        items: orderItems,
+        subtotal,
+        shippingFee,
+        total,
+        paymentMethod: "COD",
+        status: "Pending",
+      }], { session });
+      order = created[0];
+    }, {
+      readPreference: "primary",
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Order successfully place ho gaya!",
       order: {
@@ -226,18 +201,16 @@ router.post("/", async (req, res) => {
       },
     });
   } catch (error) {
-    try {
-      await restoreStock();
-    } catch (rollbackError) {
-      console.error("Stock restore error:", rollbackError.message);
+    if (error.status) {
+      return res.status(error.status).json({ success: false, message: error.message });
     }
-
-    console.error("Order creation error:", error.message);
-
-    res.status(500).json({
+    console.error("Order creation transaction error:", error.message);
+    return res.status(500).json({
       success: false,
-      message: "Order save nahi ho saka. Dobara try karein.",
+      message: "Order save nahi ho saka. Stock safe rakha gaya hai; dobara try karein.",
     });
+  } finally {
+    await session.endSession();
   }
 });
 
