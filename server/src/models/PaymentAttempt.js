@@ -1,5 +1,18 @@
 const mongoose = require("mongoose");
 
+const reconciliationSchema = new mongoose.Schema({
+  status: {
+    type: String,
+    enum: ["REQUIRED", "IN_REVIEW", "REFUND_REQUESTED", "RESOLVED"],
+    default: "REQUIRED",
+  },
+  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT"], required: true },
+  providerPaymentId: { type: String, required: true, trim: true },
+  detectedAt: { type: Date, required: true, default: Date.now },
+  resolvedAt: { type: Date, default: null },
+  resolution: { type: String, enum: ["REFUNDED", "MANUAL_REVIEW"], default: null },
+}, { _id: false });
+
 const paymentAttemptSchema = new mongoose.Schema(
   {
     orderId: {
@@ -50,6 +63,7 @@ const paymentAttemptSchema = new mongoose.Schema(
     razorpayOrderId: { type: String, default: null, trim: true },
     razorpayPaymentId: { type: String, default: null, trim: true },
     webhookEventIds: { type: [String], default: [] },
+    reconciliation: { type: reconciliationSchema, default: null },
     expiresAt: { type: Date, required: true, index: true },
     verifiedAt: { type: Date, default: null },
     capturedAt: { type: Date, default: null },

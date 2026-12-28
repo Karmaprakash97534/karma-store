@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const express = require("express");
 const mongoose = require("mongoose");
 const Order = require("../models/Order");
+const Product = require("../models/Product");
 const PaymentAttempt = require("../models/PaymentAttempt");
 const webhookRoutes = require("../routes/razorpayWebhook");
 const { createWebhookSignature } = require("../utils/razorpaySecurity");
@@ -78,6 +79,9 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     return { status: response.status, body: await response.json() };
   }
 
+  let lateOrder;
+  let lateAttempt;
+
   const paymentEntity = {
     id: `pay_test_${suffix}`,
     order_id: attempt.razorpayOrderId,
@@ -119,10 +123,122 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal(lateFailure.status, 200);
     assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CAPTURED");
     assert.equal((await Order.findById(order._id)).paymentStatus, "PAID");
+    lateOrder = await Order.create({
+      customer: {
+        name: "KARVIO Late Capture Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: new mongoose.Types.ObjectId(),
+        name: "Late capture product",
+        price: 125,
+        size: "M",
+        quantity: 1,
+      }],
+      subtotal: 125,
+      shippingFee: 0,
+      total: 125,
+      paymentMethod: "Razorpay",
+    });
+    lateAttempt = await PaymentAttempt.create({
+      orderId: lateOrder._id,
+      status: "EXPIRED",
+      amountPaise: 12500,
+      idempotencyKey: `late-capture-test-${suffix}`,
+      razorpayOrderId: `order_late_${suffix}`,
+      expiresAt: new Date(Date.now() - 60 * 1000),
+    });
+    const lateCapture = await sendEvent("payment.captured", "evt-late-capture", {
+      id: `pay_late_${suffix}`,
+      order_id: lateAttempt.razorpayOrderId,
+      amount: lateAttempt.amountPaise,
+      currency: "INR",
+    });
+    assert.equal(lateCapture.status, 200);
+    const reconciledAttempt = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(reconciledAttempt.status, "REFUND_PENDING");
+    assert.equal(reconciledAttempt.reconciliation.status, "REQUIRED");
+    assert.equal(reconciledAttempt.reconciliation.reason, "CAPTURE_AFTER_TERMINAL_ATTEMPT");
+    assert.equal(reconciledAttempt.reconciliation.providerPaymentId, `pay_late_${suffix}`);
+    const unreleasedOrder = await Order.findById(lateOrder._id).lean();
+    assert.equal(unreleasedOrder.paymentStatus, "REFUND_PENDING");
+    assert.equal(unreleasedOrder.status, "Pending");
+
+    const duplicateLateCapture = await sendEvent("payment.captured", "evt-late-capture", {
+      id: `pay_late_${suffix}`,
+      order_id: lateAttempt.razorpayOrderId,
+      amount: lateAttempt.amountPaise,
+      currency: "INR",
+    });
+    assert.equal(duplicateLateCapture.status, 200);
+    assert.equal((await PaymentAttempt.findById(lateAttempt._id)).webhookEventIds.length, 1);
+
+    // A failed payment releases previously reserved stock exactly once.
+    const failedProduct = await Product.create({
+      name: "Webhook failure restock product",
+      slug: `webhook-failure-restock-${suffix}`,
+      category: "Testing",
+      price: 125,
+      stock: 3,
+      sizes: ["M"],
+    });
+    const failedOrder = await Order.create({
+      customer: { name: "KARVIO Failed Payment", phone: "9876543210", address: "Test Street", city: "Hyderabad", state: "Telangana", pincode: "500001" },
+      items: [{ productId: failedProduct._id, name: failedProduct.name, price: 125, size: "M", quantity: 2 }],
+      subtotal: 250, shippingFee: 0, total: 250, paymentMethod: "Razorpay",
+    });
+    const failedAttempt = await PaymentAttempt.create({
+      orderId: failedOrder._id, amountPaise: 25000,
+      idempotencyKey: `failed-payment-test-${suffix}`,
+      razorpayOrderId: `order_failed_${suffix}`,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    const failedEntity = {
+      id: `pay_failed_${suffix}`, order_id: failedAttempt.razorpayOrderId,
+      amount: failedAttempt.amountPaise, currency: "INR",
+      error_code: "PAYMENT_DECLINED",
+    };
+    const failedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
+    assert.equal(failedEvent.status, 200);
+    assert.equal((await Product.findById(failedProduct._id)).stock, 5);
+    assert.equal((await Order.findById(failedOrder._id)).status, "Cancelled");
+    const duplicateFailedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
+    assert.equal(duplicateFailedEvent.status, 200);
+    assert.equal((await Product.findById(failedProduct._id)).stock, 5);
+
+    // A capture after a cancelled order must enter reconciliation, not fulfilment.
+    const cancelledOrder = await Order.create({
+      customer: { name: "KARVIO Cancelled Capture", phone: "9876543210", address: "Test Street", city: "Hyderabad", state: "Telangana", pincode: "500001" },
+      items: [{ productId: new mongoose.Types.ObjectId(), name: "Cancelled order item", price: 125, size: "M", quantity: 1 }],
+      subtotal: 125, shippingFee: 0, total: 125, paymentMethod: "Razorpay", status: "Cancelled",
+    });
+    const cancelledAttempt = await PaymentAttempt.create({
+      orderId: cancelledOrder._id, amountPaise: 12500,
+      idempotencyKey: `cancelled-capture-test-${suffix}`,
+      razorpayOrderId: `order_cancelled_${suffix}`,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    const cancelledCapture = await sendEvent("payment.captured", "evt-cancelled-capture", {
+      id: `pay_cancelled_${suffix}`, order_id: cancelledAttempt.razorpayOrderId,
+      amount: cancelledAttempt.amountPaise, currency: "INR",
+    });
+    assert.equal(cancelledCapture.status, 200);
+    assert.equal((await PaymentAttempt.findById(cancelledAttempt._id)).status, "REFUND_PENDING");
+    const stillCancelled = await Order.findById(cancelledOrder._id).lean();
+    assert.equal(stillCancelled.status, "Cancelled");
+    assert.equal(stillCancelled.paymentStatus, "REFUND_PENDING");
+    await PaymentAttempt.deleteMany({ _id: { $in: [failedAttempt._id, cancelledAttempt._id] } });
+    await Order.deleteMany({ _id: { $in: [failedOrder._id, cancelledOrder._id] } });
+    await Product.deleteOne({ _id: failedProduct._id });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await PaymentAttempt.deleteOne({ _id: attempt._id });
-    await Order.deleteOne({ _id: order._id });
+    if (lateAttempt) await PaymentAttempt.deleteOne({ _id: lateAttempt._id });
+    await Order.deleteMany({ _id: { $in: [order._id, ...(lateOrder ? [lateOrder._id] : [])] } });
     await mongoose.disconnect();
     if (previousSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
     else process.env.RAZORPAY_WEBHOOK_SECRET = previousSecret;
