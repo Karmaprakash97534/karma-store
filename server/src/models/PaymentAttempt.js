@@ -40,6 +40,7 @@ const paymentAttemptSchema = new mongoose.Schema(
       },
     },
     currency: { type: String, enum: ["INR"], default: "INR", required: true },
+    requestFingerprint: { type: String, default: null, maxlength: 64 },
     idempotencyKey: {
       type: String,
       required: true,
