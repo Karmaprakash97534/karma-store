@@ -55,7 +55,7 @@ function validateCheckoutPayload(body = {}) {
       return { error: "Cart mein kisi product ki details galat hain." };
     }
     items.push({
-      productId: String(item.productId),
+      productId: String(item.productId).toLowerCase(),
       quantity: item.quantity,
       size: item.size.trim(),
     });
