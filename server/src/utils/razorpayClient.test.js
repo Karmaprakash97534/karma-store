@@ -204,3 +204,26 @@ test("classifies provider 5xx and malformed success response as ambiguous", asyn
     );
   }
 });
+
+
+test("treats provider timeout and throttling statuses as ambiguous", async () => {
+  for (const status of [408, 409, 425, 429, 500, 502, 503]) {
+    await assert.rejects(
+      createRazorpayOrder({
+        amountPaise: 100,
+        receipt: "karvio-ambiguous",
+        credentials,
+        fetchImpl: async () => ({
+          ok: false,
+          status,
+          json: async () => ({ error: { code: "TEMPORARY_ERROR" } }),
+        }),
+      }),
+      (error) => {
+        assert.equal(error.outcomeUnknown, true, `status ${status} must remain ambiguous`);
+        assert.equal(error.definitiveRejection, undefined);
+        return true;
+      }
+    );
+  }
+});
