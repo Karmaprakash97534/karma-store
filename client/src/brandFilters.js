@@ -2,7 +2,7 @@ export function normalizeBrand(value) {
   return String(value ?? "")
     .normalize("NFKC")
     .trim()
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .toLocaleLowerCase("en");
 }
 
@@ -15,7 +15,7 @@ export function getAvailableBrands(directoryBrands = [], products = []) {
   const brands = [];
 
   for (const candidate of candidates) {
-    const name = String(candidate ?? "").trim().replace(/\\s+/g, " ");
+    const name = String(candidate ?? "").trim().replace(/\s+/g, " ");
     const key = normalizeBrand(name);
     if (!key || seen.has(key)) continue;
     seen.add(key);
