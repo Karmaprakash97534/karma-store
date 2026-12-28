@@ -293,24 +293,40 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
+      const checkoutPayload = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
+      const checkoutFingerprint = JSON.stringify(checkoutPayload);
+      let savedCheckout;
+      try {
+        savedCheckout = JSON.parse(localStorage.getItem("karvio_checkout_request") || "null");
+      } catch {
+        savedCheckout = null;
+      }
+      const checkoutRequestId = savedCheckout?.fingerprint === checkoutFingerprint
+        ? savedCheckout.id
+        : window.crypto.randomUUID();
+      localStorage.setItem("karvio_checkout_request", JSON.stringify({
+        id: checkoutRequestId,
+        fingerprint: checkoutFingerprint,
+      }));
+
       const response = await fetch(ORDERS_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
+        body: JSON.stringify({ ...checkoutPayload, checkoutRequestId }),
       });
 
       const result = await response.json().catch(() => ({
@@ -334,6 +350,7 @@ function StoreApp() {
       setCheckoutOpen(false);
       setCartOpen(false);
       localStorage.removeItem(CART_KEY);
+      localStorage.removeItem("karvio_checkout_request");
 
       alert(
         `Order successfully placed!
