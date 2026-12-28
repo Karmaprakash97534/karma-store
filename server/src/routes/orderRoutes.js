@@ -292,14 +292,15 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           throw error;
         }
 
-        if (currentOrder.status === "Cancelled" && status !== "Cancelled") {
-          const error = new Error("CANCELLED_ORDER_LOCKED");
-          error.code = "CANCELLED_ORDER_LOCKED";
+        const { canTransitionOrderStatus } = require("../utils/orderStatus");
+        if (!canTransitionOrderStatus(currentOrder.status, status)) {
+          const error = new Error("ORDER_STATUS_TRANSITION_INVALID");
+          error.code = "ORDER_STATUS_TRANSITION_INVALID";
           throw error;
         }
 
-        if (currentOrder.status === "Cancelled" && status === "Cancelled") {
-          alreadyCancelled = true;
+        if (currentOrder.status === status) {
+          alreadyCancelled = status === "Cancelled";
           order = currentOrder;
           return;
         }
