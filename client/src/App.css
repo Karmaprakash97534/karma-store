@@ -1006,3 +1006,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 :where(button,a,input,select,textarea):focus-visible{outline:3px solid rgba(255,122,26,.72);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:760px){.hero{border-radius:10px}.hero::before{background:linear-gradient(90deg,rgba(17,24,39,.92),rgba(17,24,39,.68))}}
+
+.payment-methods { display: grid; gap: 10px; margin: 18px 0; padding: 0; border: 0; }
+.payment-methods legend { margin-bottom: 10px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.payment-method-option { display: flex; align-items: flex-start; gap: 11px; padding: 13px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.payment-method-option:has(input:checked) { border-color: var(--ink); background: rgba(23,23,23,.035); }
+.payment-method-option input { margin-top: 3px; accent-color: var(--ink); }
+.payment-method-option span { display: grid; gap: 4px; }
+.payment-method-option strong { font-size: 13px; }
+.payment-method-option small { color: var(--muted); font-size: 11px; line-height: 1.4; }

@@ -20,6 +20,55 @@ const API_BASE_URL = (
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
 const CART_KEY = "karvioCart";
+const RAZORPAY_ATTEMPT_STORAGE_KEY = "karvioRazorpayCheckoutAttempt";
+
+function getRazorpayAttemptKey(payload) {
+  const fingerprint = JSON.stringify(payload);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RAZORPAY_ATTEMPT_STORAGE_KEY) || "null");
+    if (saved?.fingerprint === fingerprint && typeof saved.key === "string" && saved.key) {
+      return saved.key;
+    }
+  } catch {
+    // A fresh key is generated if browser storage is unavailable or corrupted.
+  }
+  const key = window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `karvio-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    sessionStorage.setItem(RAZORPAY_ATTEMPT_STORAGE_KEY, JSON.stringify({ fingerprint, key }));
+  } catch {
+    // The current request still has a stable key for this page lifetime.
+  }
+  return key;
+}
+
+function clearRazorpayAttemptKey() {
+  try {
+    sessionStorage.removeItem(RAZORPAY_ATTEMPT_STORAGE_KEY);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
+
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-razorpay-checkout]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Razorpay checkout could not be loaded.")), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.razorpayCheckout = "true";
+    script.onload = () => window.Razorpay ? resolve(true) : reject(new Error("Razorpay checkout is unavailable."));
+    script.onerror = () => reject(new Error("Razorpay checkout could not be loaded. Please try again."));
+    document.body.appendChild(script);
+  });
+}
 
 function getProductFallbackImage(category = "") {
   const value = String(category).toLowerCase();
@@ -102,6 +151,7 @@ function StoreApp() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cod");
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -293,66 +343,115 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
+      const checkoutPayload = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
+
+      if (paymentMethod === "razorpay") {
+        await loadRazorpayCheckout();
+        const idempotencyKey = getRazorpayAttemptKey(checkoutPayload);
+        const createResponse = await fetch(`${API_BASE_URL}/api/v1/payments/razorpay/orders`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify(checkoutPayload),
+        });
+        const created = await createResponse.json().catch(() => ({ success: false, message: "Backend ne valid JSON response nahi diya." }));
+        if (!createResponse.ok || !created.success || !created.payment) {
+          // Rotate only after the API confirms the prior attempt is terminal.
+          // Ambiguous failures must retain the idempotency key.
+          if (created.code === "CHECKOUT_ATTEMPT_NOT_PAYABLE") {
+            clearRazorpayAttemptKey();
+          }
+          throw new Error(created.message || "Online payment start nahi ho saka.");
+        }
+
+        const options = {
+          key: created.payment.keyId,
+          amount: created.payment.amount,
+          currency: created.payment.currency,
+          name: "KARVIO",
+          description: "Secure order payment",
+          order_id: created.payment.orderId,
+          prefill: { name: customer.name.trim(), contact: customer.phone.trim() },
+          notes: { karvioOrderId: String(created.order?.id || "") },
+          theme: { color: "#171717" },
+          handler: async (paymentResponse) => {
+            try {
+              const verifyResponse = await fetch(`${API_BASE_URL}/api/v1/payments/razorpay/verify`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(paymentResponse),
+              });
+              const verified = await verifyResponse.json().catch(() => ({ success: false }));
+              if (!verifyResponse.ok || !verified.success || verified.status !== "CAPTURED") {
+                throw new Error(verified.message || "Payment confirmation is pending. Please do not pay again.");
+              }
+              const paidOrderId = String(verified.orderId || created.order?.id || "CONFIRMED");
+              clearRazorpayAttemptKey();
+              setCart([]);
+              setCheckoutOpen(false);
+              setCartOpen(false);
+              localStorage.removeItem(CART_KEY);
+              setCustomer({ name: "", phone: "", address: "", city: "", state: "", pincode: "" });
+              alert(`Payment verified successfully!\nOrder ID: ${paidOrderId}\nTotal: ₹${Number(created.order?.total ?? grandTotal).toLocaleString("en-IN")}`);
+            } catch (verificationError) {
+              setOrderMessage(`Payment may have been received, but confirmation is pending. Do not retry payment. ${verificationError.message}`);
+            } finally {
+              setPlacingOrder(false);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              setOrderMessage("Payment window closed. If money was deducted, do not retry; contact support with your payment reference.");
+              setPlacingOrder(false);
+            },
+          },
+        };
+        const checkout = new window.Razorpay(options);
+        checkout.on("payment.failed", (failure) => {
+          // A failed payment attempt does not necessarily close the Razorpay order.
+          // Keep the same idempotency key so checkout can safely retry that order.
+          setOrderMessage(failure?.error?.description || "Payment failed. If money was deducted, wait for verification before retrying.");
+          setPlacingOrder(false);
+        });
+        checkout.open();
+        return;
+      }
+
       const response = await fetch(ORDERS_URL, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(checkoutPayload),
       });
-
       const result = await response.json().catch(() => ({
         success: false,
         message: "Backend ne valid JSON response nahi diya.",
       }));
-
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Order place nahi ho saka."
-        );
+        throw new Error(result.message || "Order place nahi ho saka.");
       }
 
       const order = result.order || {};
       const orderId = String(order.id || order._id || "CONFIRMED");
-
       const finalAmount = Number(order.total ?? grandTotal);
-
-      // Clear the cart after a confirmed order
       setCart([]);
       setCheckoutOpen(false);
       setCartOpen(false);
       localStorage.removeItem(CART_KEY);
-
       alert(
-        `Order successfully placed!
-` +
-          `Order ID: ${orderId}
-` +
-          `Total: ₹${finalAmount.toLocaleString("en-IN")}
-` +
-          "Payment: Cash on Delivery"
+        `Order successfully placed!\nOrder ID: ${orderId}\nTotal: ₹${finalAmount.toLocaleString("en-IN")}\nPayment: Cash on Delivery`
       );
-
-      setCustomer({
-        name: "",
-        phone: "",
-        address: "",
-        city: "",
-        state: "",
-        pincode: "",
-      });
+      setCustomer({ name: "", phone: "", address: "", city: "", state: "", pincode: "" });
     } catch (err) {
       console.error("Order error:", err);
       setOrderMessage(
@@ -973,9 +1072,29 @@ function StoreApp() {
                 </div>
               </div>
 
-              <p className="cod-note">
-                Payment Method: Cash on Delivery (COD)
-              </p>
+              <fieldset className="payment-methods">
+                <legend>Choose Payment Method</legend>
+                <label className="payment-method-option">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="cod"
+                    checked={paymentMethod === "cod"}
+                    onChange={() => setPaymentMethod("cod")}
+                  />
+                  <span><strong>Cash on Delivery</strong><small>Pay when your order arrives</small></span>
+                </label>
+                <label className="payment-method-option">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="razorpay"
+                    checked={paymentMethod === "razorpay"}
+                    onChange={() => setPaymentMethod("razorpay")}
+                  />
+                  <span><strong>Pay Online with Razorpay</strong><small>UPI, cards and supported payment methods · Test mode</small></span>
+                </label>
+              </fieldset>
 
               {orderMessage && (
                 <p className="order-error" role="alert">
@@ -988,7 +1107,7 @@ function StoreApp() {
                 type="submit"
                 disabled={placingOrder || cart.length === 0}
               >
-                {placingOrder ? "Placing Order..." : "Place COD Order"}
+                {placingOrder ? "Processing..." : paymentMethod === "razorpay" ? "Continue to Secure Payment" : "Place COD Order"}
               </button>
             </form>
           </section>

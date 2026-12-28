@@ -18,26 +18,43 @@ export default function SellerWallet({ token }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadWallet = useCallback(async () => {
+  const fetchWallet = useCallback(async () => {
+    const response = await fetch(`${API_ROOT}/me/wallet`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success === false) throw new Error(result.message || "Wallet load nahi hua.");
+    return { wallet: result.wallet, payouts: result.payouts || [], ledger: result.ledger || [] };
+  }, [token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchWallet()
+      .then((data) => {
+        if (cancelled) return;
+        setWallet(data.wallet);
+        setPayouts(data.payouts);
+        setLedger(data.ledger);
+      })
+      .catch((err) => { if (!cancelled) setError(err.message || "Wallet load nahi hua."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [fetchWallet]);
+
+  async function loadWallet() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`${API_ROOT}/me/wallet`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.success === false) throw new Error(result.message || "Wallet load nahi hua.");
-      setWallet(result.wallet);
-      setPayouts(result.payouts || []);
-      setLedger(result.ledger || []);
+      const data = await fetchWallet();
+      setWallet(data.wallet);
+      setPayouts(data.payouts);
+      setLedger(data.ledger);
     } catch (err) {
       setError(err.message || "Wallet load nahi hua.");
     } finally {
       setLoading(false);
     }
-  }, [token]);
-
-  useEffect(() => { loadWallet(); }, [loadWallet]);
+  }
 
   async function requestPayout(event) {
     event.preventDefault();

@@ -12,24 +12,35 @@ export default function SellerSummary({ token }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadSummary = useCallback(async () => {
+  const fetchSummary = useCallback(async () => {
+    const response = await fetch(`${API_BASE_URL}/api/v1/sellers/me/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success === false) throw new Error(result.message || "Sales summary could not be loaded.");
+    return result.summary || { grossSales: 0, deliveredSales: 0, unitsSold: 0, activeOrders: 0 };
+  }, [token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSummary()
+      .then((nextSummary) => { if (!cancelled) setSummary(nextSummary); })
+      .catch((err) => { if (!cancelled) setError(err.message || "Sales summary could not be loaded."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [fetchSummary]);
+
+  async function loadSummary() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/sellers/me/summary`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.success === false) throw new Error(result.message || "Sales summary could not be loaded.");
-      setSummary(result.summary || { grossSales: 0, deliveredSales: 0, unitsSold: 0, activeOrders: 0 });
+      setSummary(await fetchSummary());
     } catch (err) {
       setError(err.message || "Sales summary could not be loaded.");
     } finally {
       setLoading(false);
     }
-  }, [token]);
-
-  useEffect(() => { loadSummary(); }, [loadSummary]);
+  }
 
   return (
     <section className="seller-panel seller-summary-panel" id="earnings">

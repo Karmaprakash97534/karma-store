@@ -53,6 +53,7 @@ const paymentAttemptSchema = new mongoose.Schema(
       },
     },
     currency: { type: String, enum: ["INR"], default: "INR", required: true },
+    requestFingerprint: { type: String, default: null, maxlength: 64 },
     idempotencyKey: {
       type: String,
       required: true,
@@ -78,11 +79,11 @@ const paymentAttemptSchema = new mongoose.Schema(
 paymentAttemptSchema.index({ idempotencyKey: 1 }, { unique: true });
 paymentAttemptSchema.index(
   { razorpayOrderId: 1 },
-  { unique: true, sparse: true }
+  { unique: true, partialFilterExpression: { razorpayOrderId: { $type: "string" } } }
 );
 paymentAttemptSchema.index(
   { razorpayPaymentId: 1 },
-  { unique: true, sparse: true }
+  { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: "string" } } }
 );
 paymentAttemptSchema.index({ orderId: 1, createdAt: -1 });
 
