@@ -19,8 +19,6 @@ export default function SellerWallet({ token }) {
   const [notice, setNotice] = useState("");
 
   const loadWallet = useCallback(async () => {
-    setLoading(true);
-    setError("");
     try {
       const response = await fetch(`${API_ROOT}/me/wallet`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -71,7 +69,7 @@ export default function SellerWallet({ token }) {
           <h2>Wallet & payout requests</h2>
           <p>Wallet credit tabhi aayega jab admin COD collection confirm karega.</p>
         </div>
-        <button type="button" className="seller-outline-button" onClick={loadWallet} disabled={loading}>{loading ? "Refreshing..." : "Refresh wallet"}</button>
+        <button type="button" className="seller-outline-button" onClick={() => { setLoading(true); setError(""); loadWallet(); }} disabled={loading}>{loading ? "Refreshing..." : "Refresh wallet"}</button>
       </div>
       {error && <p className="seller-portal-alert error" role="alert">{error}</p>}
       {notice && <p className="seller-portal-alert success" role="status">{notice}</p>}
