@@ -505,7 +505,7 @@ function Admin() {
           </section>
 
           <AiTestingPanel adminToken={adminToken} />
-          {error && <p className="admin-error" role="alert">{error}</p>
+          {error && <p className="admin-error" role="alert">{error}</p>}
           {message && <p className="admin-message" role="status">{message}</p>}
 
           <section className="admin-seller-applications" id="admin-sellers">
