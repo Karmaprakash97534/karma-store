@@ -50,7 +50,7 @@ export default function SellerPortal() {
   const [activation, setActivation] = useState({ token: "", password: "" });
   const [product, setProduct] = useState(EMPTY_PRODUCT);
   const [editingProductId, setEditingProductId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(sessionStorage.getItem(TOKEN_KEY)));
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -68,7 +68,6 @@ export default function SellerPortal() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    setLoading(true);
     Promise.all([
       request("/me", { token }),
       request("/me/products", { token }),
@@ -102,6 +101,7 @@ export default function SellerPortal() {
 
   async function signIn(event) {
     event.preventDefault();
+    let loginSucceeded = false;
     setLoading(true);
     setError("");
     setNotice("");
@@ -113,12 +113,13 @@ export default function SellerPortal() {
       if (!result.accessToken) throw new Error("Seller session token nahi mila.");
       sessionStorage.setItem(TOKEN_KEY, result.accessToken);
       setToken(result.accessToken);
+      loginSucceeded = true;
       setLogin({ email: "", password: "" });
       setNotice("Login successful. Dashboard load ho raha hai.");
     } catch (err) {
       setError(err.message || "Login nahi ho saka.");
     } finally {
-      setLoading(false);
+      if (!loginSucceeded) setLoading(false);
     }
   }
 
