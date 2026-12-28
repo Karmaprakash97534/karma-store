@@ -84,6 +84,11 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(pendingOrderReturn.status, 409);
 
     await Order.updateOne({ _id: order._id }, { $set: { status: "Delivered" } });
+    const uncollectedCodReturn = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
+    });
+    assert.equal(uncollectedCodReturn.status, 409, "COD returns must wait for confirmed cash collection");
+    await Order.updateOne({ _id: order._id }, { $set: { codCollectedAt: new Date(), codCollectedByAdminId: "test-admin" } });
     const wrongPhone = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
       phone: "9876543219", itemIndex: 0, quantity: 1, reason: "Size or fit",
     });
