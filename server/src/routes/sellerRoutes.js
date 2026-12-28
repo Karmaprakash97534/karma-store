@@ -451,6 +451,39 @@ router.get("/me/summary", requireSeller, async (req, res) => {
               ],
             },
           },
+          estimatedCommission: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                    { $isNumber: "$items.commissionRateBps" },
+                  ],
+                },
+                {
+                  $divide: [
+                    { $multiply: ["$items.price", "$items.quantity", "$items.commissionRateBps"] },
+                    10000,
+                  ],
+                },
+                0,
+              ],
+            },
+          },
+          unconfiguredCommissionSales: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                    { $eq: [{ $ifNull: ["$items.commissionRateBps", null] }, null] },
+                  ],
+                },
+                { $multiply: ["$items.price", "$items.quantity"] },
+                0,
+              ],
+            },
+          },
           unitsSold: { $sum: "$items.quantity" },
           activeOrderIds: {
             $addToSet: {
@@ -468,6 +501,8 @@ router.get("/me/summary", requireSeller, async (req, res) => {
           _id: 0,
           grossSales: 1,
           deliveredSales: 1,
+          estimatedCommission: { $round: ["$estimatedCommission", 2] },
+          unconfiguredCommissionSales: 1,
           unitsSold: 1,
           activeOrders: { $size: { $filter: { input: "$activeOrderIds", as: "orderId", cond: { $ne: ["$$orderId", null] } } } },
         },
@@ -475,13 +510,20 @@ router.get("/me/summary", requireSeller, async (req, res) => {
     ]);
 
     const seller = await Seller.findById(req.seller._id).select("commissionRateBps").lean();
-    const metrics = summary || { grossSales: 0, deliveredSales: 0, unitsSold: 0, activeOrders: 0 };
+    const metrics = summary || {
+      grossSales: 0,
+      deliveredSales: 0,
+      estimatedCommission: 0,
+      unconfiguredCommissionSales: 0,
+      unitsSold: 0,
+      activeOrders: 0,
+    };
     const commissionRateBps = Number.isInteger(seller?.commissionRateBps)
       ? seller.commissionRateBps
       : null;
-    const estimatedCommission = commissionRateBps === null
+    const estimatedAfterCommission = metrics.unconfiguredCommissionSales > 0
       ? null
-      : Math.round(metrics.deliveredSales * commissionRateBps) / 10000;
+      : Math.round((metrics.deliveredSales - metrics.estimatedCommission) * 100) / 100;
 
     res.json({
       success: true,
@@ -489,12 +531,9 @@ router.get("/me/summary", requireSeller, async (req, res) => {
         ...metrics,
         commissionRateBps,
         commissionRatePercent: commissionRateBps === null ? null : commissionRateBps / 100,
-        estimatedCommission,
-        estimatedAfterCommission: estimatedCommission === null
-          ? null
-          : Math.round((metrics.deliveredSales - estimatedCommission) * 100) / 100,
+        estimatedAfterCommission,
       },
-      note: "Commission is an estimate on delivered item sales only. This is not a payable balance or settlement statement; fees, taxes, refunds and payment reconciliation are excluded.",
+      note: "Commission estimates use the rate snapshot saved at checkout and apply only to delivered items. Unconfigured legacy sales, fees, taxes, refunds and payment reconciliation are excluded from payable settlement.",
     });
   } catch (error) {
     console.error("Seller summary error:", error.message);
