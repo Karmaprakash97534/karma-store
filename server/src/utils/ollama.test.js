@@ -159,3 +159,28 @@ test("rejects malformed model output with a safe validation error", async () => 
     else process.env.OLLAMA_BASE_URL = previousUrl;
   }
 });
+
+
+test("normalizes null and primitive model entries without crashing", async () => {
+  const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ response: JSON.stringify({ testCases: [null, "unexpected"] }) })
+  });
+  try {
+    const plan = await generateTestSuggestions({
+      module: "product",
+      requirement: "Validate product details"
+    });
+    assert.equal(plan.total, 2);
+    assert.equal(plan.testCases[0].title, "Untitled suggestion");
+    assert.equal(plan.testCases[1].title, "Untitled suggestion");
+    assert.equal(plan.executionPerformed, false);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
+  }
+});
