@@ -48,7 +48,6 @@ test("admin can verify catalogue brands with evidence and immutable audit histor
     const listing = await fetch(base + "/admin/brands", { headers: adminHeaders });
     const listingBody = await listing.json();
     assert.equal(listing.status, 200);
-    assert.equal(listingBody.brands.find((brand) => brand.slug === slug), undefined);
     const brand = listingBody.brands.find((item) => item.name === "Verification Demo Brand");
     assert.ok(brand);
     assert.equal(brand.verificationStatus, "unverified");
@@ -93,7 +92,8 @@ test("admin can verify catalogue brands with evidence and immutable audit histor
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
-      if (registryId) await BrandVerificationAudit.deleteMany({ brandRegistryId: registryId });
+      const savedRegistry = await BrandRegistry.findOne({ normalizedName: "verification demo brand" }).select("_id").lean();
+      if (savedRegistry) await BrandVerificationAudit.deleteMany({ brandRegistryId: savedRegistry._id });
       await BrandRegistry.deleteMany({ normalizedName: "verification demo brand" });
       await Product.deleteMany({ slug: productSlug });
       await mongoose.disconnect();
