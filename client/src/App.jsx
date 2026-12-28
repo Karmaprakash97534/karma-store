@@ -14,7 +14,21 @@ const API_BASE_URL = (
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
+const PAYMENTS_URL = `${API_BASE_URL}/api/v1/payments/razorpay`;
 const CART_KEY = "karvioCart";
+const WISHLIST_KEY = "karvioWishlist";
+const RAZORPAY_CHECKOUT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = RAZORPAY_CHECKOUT_URL;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Payment checkout load nahi hua. Dobara try karein."));
+    document.body.appendChild(script);
+  });
+}
 
 const marketplaceCategories = [
   { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "t-shirts", "shirts", "jeans", "hoodies", "shoes", "watches", "bags"] },
@@ -35,6 +49,17 @@ function StoreApp() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [wishlist, setWishlist] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WISHLIST_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : [];
+    } catch (err) {
+      console.error("Saved wishlist load nahi hui:", err);
+      return [];
+    }
+  });
 
   // Load saved cart during initial state setup
   const [cart, setCart] = useState(() => {
@@ -55,6 +80,7 @@ function StoreApp() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("COD");
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -130,6 +156,14 @@ function StoreApp() {
     }
   }, [cart]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlist));
+    } catch (err) {
+      console.error("Wishlist save nahi hui:", err);
+    }
+  }, [wishlist]);
+
   const cartCount = cart.reduce(
     (total, item) => total + Number(item.quantity || 0),
     0
@@ -150,7 +184,8 @@ function StoreApp() {
         .some((value) => String(value || "").toLowerCase().includes(query));
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
       const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
-      return matchesSearch && matchesCategory;
+      const matchesWishlist = !wishlistOnly || wishlist.includes(String(product._id));
+      return matchesSearch && matchesCategory && matchesWishlist;
     })
     .sort((a, b) => {
       if (sortBy === "price-low") return Number(a.price) - Number(b.price);
@@ -240,6 +275,15 @@ function StoreApp() {
     );
   }
 
+  function toggleWishlist(productId) {
+    const id = String(productId);
+    setWishlist((current) =>
+      current.includes(id)
+        ? current.filter((savedId) => savedId !== id)
+        : [...current, id]
+    );
+  }
+
   function updateCustomer(field, value) {
     setCustomer((current) => ({
       ...current,
@@ -259,35 +303,87 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
-      const response = await fetch(ORDERS_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
-      });
+      const checkoutDetails = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
 
-      const result = await response.json().catch(() => ({
-        success: false,
-        message: "Backend ne valid JSON response nahi diya.",
-      }));
+      let result;
+      if (paymentMethod === "COD") {
+        const response = await fetch(ORDERS_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(checkoutDetails),
+        });
+        result = await response.json().catch(() => ({
+          success: false,
+          message: "Backend ne valid JSON response nahi diya.",
+        }));
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Order place nahi ho saka.");
+        }
+      } else {
+        await loadRazorpayCheckout();
+        const paymentOrderResponse = await fetch(`${PAYMENTS_URL}/order`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(checkoutDetails),
+        });
+        const paymentOrder = await paymentOrderResponse.json().catch(() => ({
+          success: false,
+          message: "Payment service ne valid response nahi diya.",
+        }));
+        if (!paymentOrderResponse.ok || !paymentOrder.success) {
+          throw new Error(paymentOrder.message || "Online payment start nahi hua.");
+        }
 
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Order place nahi ho saka."
-        );
+        const paymentResult = await new Promise((resolve, reject) => {
+          const checkout = new window.Razorpay({
+            key: paymentOrder.keyId,
+            amount: paymentOrder.amount,
+            currency: paymentOrder.currency,
+            name: "KARVIO",
+            description: "Marketplace order",
+            order_id: paymentOrder.orderId,
+            prefill: {
+              name: customer.name.trim(),
+              contact: customer.phone.trim(),
+            },
+            theme: { color: "#ff7a1a" },
+            handler: resolve,
+            modal: {
+              ondismiss: () => reject(new Error("Payment cancel hua. Aap cart se dobara try kar sakte hain.")),
+            },
+          });
+          checkout.on("payment.failed", (payment) => {
+            reject(new Error(payment.error?.description || "Payment complete nahi ho saka."));
+          });
+          checkout.open();
+        });
+
+        const verificationResponse = await fetch(`${PAYMENTS_URL}/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(paymentResult),
+        });
+        result = await verificationResponse.json().catch(() => ({
+          success: false,
+          message: "Payment verification response valid nahi tha.",
+        }));
+        if (!verificationResponse.ok || !result.success) {
+          throw new Error(result.message || "Payment verify nahi ho saka.");
+        }
       }
 
       const order = result.order || {};
@@ -308,7 +404,7 @@ function StoreApp() {
 ` +
           `Total: ₹${finalAmount.toLocaleString("en-IN")}
 ` +
-          "Payment: Cash on Delivery"
+          `Payment: ${paymentMethod === "COD" ? "Cash on Delivery" : "Razorpay"}`
       );
 
       setCustomer({
@@ -340,7 +436,7 @@ function StoreApp() {
           KAR<span>V</span>IO<span className="logo-dot">.</span>
         </a>
 
-        <nav>
+        <nav className={mobileMenuOpen ? "mobile-open" : ""} onClick={() => setMobileMenuOpen(false)}>
           <a href="#home">Home</a>
           <a href="#products">Shop</a>
           <a href="#categories">Categories</a>
@@ -349,6 +445,28 @@ function StoreApp() {
           <a href="/sell">Sell on KARVIO</a>
           <a href="/admin">Admin</a>
         </nav>
+
+        <button
+          className="mobile-menu-button"
+          type="button"
+          onClick={() => setMobileMenuOpen((open) => !open)}
+          aria-expanded={mobileMenuOpen}
+          aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+        >
+          {mobileMenuOpen ? "✕" : "☰"}
+        </button>
+
+        <button
+          className="wishlist-button"
+          type="button"
+          onClick={() => {
+            setWishlistOnly((current) => !current);
+            document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+          }}
+          aria-pressed={wishlistOnly}
+        >
+          ♡ Saved ({wishlist.length})
+        </button>
 
         <button
           className="cart-button"
@@ -394,7 +512,17 @@ function StoreApp() {
 
           <div className="section-heading marketplace-list-heading">
             <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
-            <span>{filteredProducts.length} products</span>
+            <div className="product-list-actions">
+              <button
+                type="button"
+                className={wishlistOnly ? "saved-filter active" : "saved-filter"}
+                onClick={() => setWishlistOnly((current) => !current)}
+                aria-pressed={wishlistOnly}
+              >
+                ♡ {wishlistOnly ? "Show all products" : "Saved items"}
+              </button>
+              <span>{filteredProducts.length} products</span>
+            </div>
           </div>
 
           <div className="shop-tools" role="search" aria-label="Find products">
@@ -443,7 +571,11 @@ function StoreApp() {
           )}
 
           {!loading && !error && products.length > 0 && filteredProducts.length === 0 && (
-            <p className="load-message">No products match your search. Try another keyword or category.</p>
+            <p className="load-message">
+              {wishlistOnly && wishlist.length === 0
+                ? "You have not saved any products yet. Tap the heart on a product to keep it here."
+                : "No products match your search. Try another keyword or category."}
+            </p>
           )}
 
           {!loading && !error && filteredProducts.length > 0 && (
@@ -474,6 +606,15 @@ function StoreApp() {
                           event.currentTarget.src = "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80";
                         }}
                       />
+                      <button
+                        type="button"
+                        className={wishlist.includes(String(product._id)) ? "wishlist-toggle saved" : "wishlist-toggle"}
+                        onClick={() => toggleWishlist(product._id)}
+                        aria-label={`${wishlist.includes(String(product._id)) ? "Remove" : "Save"} ${product.name} ${wishlist.includes(String(product._id)) ? "from" : "to"} wishlist`}
+                        aria-pressed={wishlist.includes(String(product._id))}
+                      >
+                        {wishlist.includes(String(product._id)) ? "♥" : "♡"}
+                      </button>
                     </div>
 
                     <p className="product-category">
@@ -819,8 +960,32 @@ function StoreApp() {
                 </div>
               </div>
 
+              <fieldset className="payment-methods">
+                <legend>Payment Method</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    value="COD"
+                    checked={paymentMethod === "COD"}
+                    onChange={() => setPaymentMethod("COD")}
+                  />
+                  Cash on Delivery
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    value="Razorpay"
+                    checked={paymentMethod === "Razorpay"}
+                    onChange={() => setPaymentMethod("Razorpay")}
+                  />
+                  Pay Online (UPI, Cards, Netbanking)
+                </label>
+              </fieldset>
+
               <p className="cod-note">
-                Payment Method: Cash on Delivery (COD)
+                Online payments open securely with Razorpay. Final price and stock are verified by the server.
               </p>
 
               {orderMessage && (
@@ -834,7 +999,9 @@ function StoreApp() {
                 type="submit"
                 disabled={placingOrder || cart.length === 0}
               >
-                {placingOrder ? "Placing Order..." : "Place COD Order"}
+                {placingOrder
+                  ? paymentMethod === "COD" ? "Placing Order..." : "Opening Secure Checkout..."
+                  : paymentMethod === "COD" ? "Place COD Order" : "Pay Securely"}
               </button>
             </form>
           </section>

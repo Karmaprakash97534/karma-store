@@ -260,7 +260,14 @@ function Admin() {
                       <p className="admin-total">
                         Total: <strong>{money(order.total)}</strong>
                       </p>
-                      <p>Payment: {order.paymentMethod || "COD"}</p>
+                      <p>
+                        Payment: {order.paymentMethod || "COD"} ·{" "}
+                        {order.paymentStatus === "paid"
+                          ? "Paid"
+                          : order.paymentMethod === "Razorpay"
+                            ? "Awaiting confirmation"
+                            : "Due on delivery"}
+                      </p>
                     </div>
                   </div>
 

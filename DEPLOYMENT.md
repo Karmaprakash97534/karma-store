@@ -8,6 +8,7 @@
    - `MONGODB_URI`: MongoDB Atlas connection string for your database. Create a database user with only the permissions needed for this app and allow the Render service to connect in Atlas Network Access.
    - `CLIENT_URL`: the exact Vercel storefront origin, e.g. `https://karma-store-8u29.vercel.app` (no trailing slash).
    - `ADMIN_PASSWORD`: a long, unique password. Do not reuse a password from a chat, screenshot, or committed file.
+   - For Razorpay test checkout, set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`. Keep `RAZORPAY_LIVE_ENABLED=false` until live payments, webhook delivery, and refunds have been verified.
 4. Deploy and wait for a successful health check at `https://YOUR-API.onrender.com/api/v1/health`. A healthy response includes `success: true`; `database` should be `connected`.
 5. Optional: seed the demo catalogue locally after setting `server/.env`, using `npm run seed`. Review demo names, prices, stock and image URLs before production use.
 
@@ -37,6 +38,6 @@ Open `http://localhost:5173`. Check API health at `http://localhost:5000/api/v1/
 
 - Never commit `.env` files or paste real database credentials into public issues or chat. If a credential was exposed, rotate it.
 - Product photos currently use Unsplash-hosted fashion photography, so internet access is required to display them. These are editorial/demo photos, not proof of the exact physical item for sale. Use your own licensed product photos for the actual catalogue.
-- Current checkout is Cash on Delivery only. Do not advertise online payments until a server-side payment provider and verified payment webhooks are implemented.
+- Checkout supports COD and Razorpay. Configure the Razorpay webhook at `https://YOUR-API.onrender.com/api/v1/payments/razorpay/webhook` for `payment.captured`. Online payments remain unavailable until the server keys are configured. Keep test keys for development; enable live keys only after verifying payment capture, inventory conflicts/refunds, webhook delivery, and order tracking end to end.
 - The admin page uses a shared password mechanism. Before a public launch, replace it with proper accounts, hashed credentials, short-lived sessions/tokens, rate limiting, and audit logging.
 - A successful frontend build does not prove that MongoDB, CORS, product images, checkout, or deployed environment variables work. Test the live API and a complete test order before launch.

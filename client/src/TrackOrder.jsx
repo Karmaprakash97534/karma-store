@@ -74,7 +74,9 @@ function TrackOrder() {
               <span>Shipping</span><strong>{money(order.shippingFee)}</strong>
               <span>Total</span><strong>{money(order.total)}</strong>
             </div>
-            <p className="track-payment">Payment method: {order.paymentMethod || "COD"}</p>
+            <p className="track-payment">
+              Payment: {order.paymentMethod || "COD"} · {order.paymentStatus === "paid" ? "Paid" : order.paymentMethod === "Razorpay" ? "Awaiting confirmation" : "Pay on delivery"}
+            </p>
           </section>
         )}
       </section>

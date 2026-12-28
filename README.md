@@ -18,7 +18,8 @@ The deployed URLs may change as hosting is updated. A successful health response
 - Product catalogue with product search, filtering, and sorting.
 - Product details, size selection, and stock-aware shopping flow.
 - Shopping cart persisted in browser local storage.
-- Cash on Delivery (COD) checkout and order creation.
+- Saved products (wishlist) persisted in browser local storage.
+- Cash on Delivery (COD) and Razorpay checkout; online payments are verified server-side and require webhook configuration.
 - Order tracking/status flow supported by the API.
 
 ### Seller workflows — Angular + API
@@ -66,8 +67,8 @@ karma-store/
 ├── server/
 │   └── src/
 │       ├── middleware/     # API middleware
-│       ├── models/         # MongoDB/Mongoose models
-│       ├── routes/         # Product, order and seller APIs
+│       ├── models/        # MongoDB/Mongoose product, order, seller and payment models
+│       ├── routes/        # Product, payment, order, seller and admin APIs
 │       └── utils/          # Shared utilities and tests
 ├── admin-angular/          # Angular admin and seller portal
 ├── docs/
@@ -137,10 +138,11 @@ npm test --workspace server
 - Admin APIs use a short-lived (2-hour) signed Bearer JWT issued by `POST /api/v1/admin/login`. The Angular admin portal keeps this token in memory and clears it when the API reports an expired session.
 - Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_JWT_SECRET` to a cryptographically random secret of at least 32 bytes. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and store it only in Render environment variables or your local `.env`.
 - Seller access uses `SELLER_JWT_SECRET`; keep it separate from `ADMIN_JWT_SECRET` and make it at least 32 bytes.
+- Online checkout requires `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` on the API. Start with Razorpay test credentials and configure the webhook URL as `/api/v1/payments/razorpay/webhook` for the `payment.captured` event. Live keys are rejected unless `RAZORPAY_LIVE_ENABLED=true`; only enable that after verifying the live payment and refund flows.
 - Login throttling is currently process-local. Use a shared rate-limit store before running multiple backend instances. Add audit logging and MFA before handling high-value production operations.
 - Configure production CORS to the exact deployed frontend origin.
 - Use a dedicated least-privilege database user and backups.
-- Add a payment provider only through a server-side integration; the current checkout supports COD only.
+- Online Razorpay checkout is available, but production payments remain gated on merchant credentials, verified webhooks, and an end-to-end refund/operations runbook.
 Build the Angular portal separately:
 
 
@@ -162,7 +164,6 @@ The current deployment guide covers the React storefront on Vercel and the Expre
 
 ## Current limitations and next milestones
 
-- Checkout currently supports **Cash on Delivery only**. Razorpay or another online payment gateway is not implemented.
 - Replace shared admin-password access with proper identity, role-based permissions, secure sessions/tokens, MFA where appropriate, rate limiting, and audit logs.
 - Add production-grade customer accounts, password recovery, and account security.
 - Complete returns/refunds, shipping-provider integration, transactional notifications, seller payouts, and marketplace dispute workflows.

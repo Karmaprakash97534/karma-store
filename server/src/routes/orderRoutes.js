@@ -240,7 +240,7 @@ router.get("/track/:id", async (req, res) => {
       _id: id,
       "customer.phone": phone,
     })
-      .select("_id createdAt status items subtotal shippingFee total paymentMethod")
+      .select("_id createdAt status items subtotal shippingFee total paymentMethod paymentStatus")
       .lean();
 
     if (!order) {

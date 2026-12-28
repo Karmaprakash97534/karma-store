@@ -40,9 +40,16 @@ const orderSchema = new mongoose.Schema(
     total: { type: Number, required: true, min: 0 },
     paymentMethod: {
       type: String,
-      enum: ["COD"],
+      enum: ["COD", "Razorpay"],
       default: "COD",
     },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "paid"],
+      default: "unpaid",
+    },
+    paymentOrderId: { type: String, sparse: true, unique: true },
+    paymentId: { type: String, sparse: true, unique: true },
     status: {
       type: String,
       enum: ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"],
