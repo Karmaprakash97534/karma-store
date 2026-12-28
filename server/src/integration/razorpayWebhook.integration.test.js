@@ -78,6 +78,9 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     return { status: response.status, body: await response.json() };
   }
 
+  let lateOrder;
+  let lateAttempt;
+
   const paymentEntity = {
     id: `pay_test_${suffix}`,
     order_id: attempt.razorpayOrderId,
@@ -119,10 +122,64 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal(lateFailure.status, 200);
     assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CAPTURED");
     assert.equal((await Order.findById(order._id)).paymentStatus, "PAID");
+    lateOrder = await Order.create({
+      customer: {
+        name: "KARVIO Late Capture Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: new mongoose.Types.ObjectId(),
+        name: "Late capture product",
+        price: 125,
+        size: "M",
+        quantity: 1,
+      }],
+      subtotal: 125,
+      shippingFee: 0,
+      total: 125,
+      paymentMethod: "Razorpay",
+    });
+    lateAttempt = await PaymentAttempt.create({
+      orderId: lateOrder._id,
+      status: "EXPIRED",
+      amountPaise: 12500,
+      idempotencyKey: `late-capture-test-${suffix}`,
+      razorpayOrderId: `order_late_${suffix}`,
+      expiresAt: new Date(Date.now() - 60 * 1000),
+    });
+    const lateCapture = await sendEvent("payment.captured", "evt-late-capture", {
+      id: `pay_late_${suffix}`,
+      order_id: lateAttempt.razorpayOrderId,
+      amount: lateAttempt.amountPaise,
+      currency: "INR",
+    });
+    assert.equal(lateCapture.status, 200);
+    const reconciledAttempt = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(reconciledAttempt.status, "REFUND_PENDING");
+    assert.equal(reconciledAttempt.reconciliation.status, "REQUIRED");
+    assert.equal(reconciledAttempt.reconciliation.reason, "CAPTURE_AFTER_TERMINAL_ATTEMPT");
+    assert.equal(reconciledAttempt.reconciliation.providerPaymentId, `pay_late_${suffix}`);
+    const unreleasedOrder = await Order.findById(lateOrder._id).lean();
+    assert.equal(unreleasedOrder.paymentStatus, "REFUND_PENDING");
+    assert.equal(unreleasedOrder.status, "Pending");
+
+    const duplicateLateCapture = await sendEvent("payment.captured", "evt-late-capture", {
+      id: `pay_late_${suffix}`,
+      order_id: lateAttempt.razorpayOrderId,
+      amount: lateAttempt.amountPaise,
+      currency: "INR",
+    });
+    assert.equal(duplicateLateCapture.status, 200);
+    assert.equal((await PaymentAttempt.findById(lateAttempt._id)).webhookEventIds.length, 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await PaymentAttempt.deleteOne({ _id: attempt._id });
-    await Order.deleteOne({ _id: order._id });
+    if (lateAttempt) await PaymentAttempt.deleteOne({ _id: lateAttempt._id });
+    await Order.deleteMany({ _id: { $in: [order._id, ...(lateOrder ? [lateOrder._id] : [])] } });
     await mongoose.disconnect();
     if (previousSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
     else process.env.RAZORPAY_WEBHOOK_SECRET = previousSecret;
