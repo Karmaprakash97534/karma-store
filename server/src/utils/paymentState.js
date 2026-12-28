@@ -11,6 +11,8 @@ const TRANSITIONS = Object.freeze({
   REFUNDED: new Set(),
 });
 
+const TERMINAL_UNPAID_STATUSES = new Set(["FAILED", "CANCELLED", "EXPIRED"]);
+
 const RAZORPAY_EVENT_STATUS = Object.freeze({
   "payment.authorized": "AUTHORIZED",
   "payment.captured": "CAPTURED",
@@ -42,6 +44,20 @@ function applyPaymentEvent(attempt, event) {
   if (!nextStatus) {
     return { accepted: false, duplicate: false, ignored: true, status: attempt.status };
   }
+
+  // A provider-confirmed capture after a locally terminal attempt is real money,
+  // not a stale event to discard. Move it into a durable reconciliation queue;
+  // never mark the order fulfilled from this branch.
+  if (event.event === "payment.captured" && TERMINAL_UNPAID_STATUSES.has(attempt.status)) {
+    return {
+      accepted: true,
+      duplicate: false,
+      status: "REFUND_PENDING",
+      reconciliationRequired: true,
+      webhookEventIds: [...attempt.webhookEventIds, eventId],
+    };
+  }
+
   if (!canTransitionPayment(attempt.status, nextStatus)) {
     return { accepted: false, duplicate: false, conflict: true, status: attempt.status };
   }
