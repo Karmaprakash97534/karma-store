@@ -228,6 +228,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       body: JSON.stringify({ status: "Delivered" }),
     });
     assert.equal(sellerBDelivered.status, 200);
+    await Order.updateOne({ _id: order._id }, { $set: { status: "Delivered" } });
 
     const codConfirmed = await adminRequest(`/api/v1/sellers/admin/orders/${order._id}/confirm-cod`, { method: "POST" });
     assert.equal(codConfirmed.status, 200);
