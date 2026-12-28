@@ -58,7 +58,9 @@ test("validates module and requirement before contacting Ollama", async () => {
 test("health check reports installed model metadata from Ollama", async () => {
   const previousFetch = global.fetch;
   const previousUrl = process.env.OLLAMA_BASE_URL;
+  const previousModel = process.env.OLLAMA_MODEL;
   process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  process.env.OLLAMA_MODEL = "llama3.2";
   global.fetch = async (url) => {
     assert.equal(url, "http://127.0.0.1:11434/api/tags");
     return { ok: true, json: async () => ({ models: [{ name: "llama3.2:latest" }] }) };
@@ -72,6 +74,8 @@ test("health check reports installed model metadata from Ollama", async () => {
     global.fetch = previousFetch;
     if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
     else process.env.OLLAMA_BASE_URL = previousUrl;
+    if (previousModel === undefined) delete process.env.OLLAMA_MODEL;
+    else process.env.OLLAMA_MODEL = previousModel;
   }
 });
 
@@ -84,6 +88,8 @@ test("health check degrades safely when Ollama cannot be reached", async () => {
     assert.match(status.reason, /not reachable/i);
   } finally {
     global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
   }
 });
 
@@ -134,6 +140,8 @@ test("generates normalized suggestions without claiming execution", async () => 
 
 test("rejects malformed model output with a safe validation error", async () => {
   const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
   global.fetch = async () => ({
     ok: true,
     json: async () => ({ response: "not-json" })
