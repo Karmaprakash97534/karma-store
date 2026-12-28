@@ -76,6 +76,25 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     orderIds.push(order._id);
 
+    const sellerOnlyOrder = await Order.create({
+      customer: {
+        name: "Seller-only Delivery Test",
+        phone: "9876543213",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [
+        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[0], commissionRateBps: 1050, name: "Seller-only item", price: 250, size: "M", quantity: 1 },
+      ],
+      subtotal: 250,
+      shippingFee: 99,
+      total: 349,
+      paymentMethod: "COD",
+    });
+    orderIds.push(sellerOnlyOrder._id);
+
     const app = express();
     app.use(express.json());
     app.use("/api/v1/sellers", sellerRoutes);
@@ -228,6 +247,18 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       body: JSON.stringify({ status: "Delivered" }),
     });
     assert.equal(sellerBDelivered.status, 200);
+
+    for (const status of ["Processing", "Shipped", "Delivered"]) {
+      const fulfillment = await request(`/api/v1/sellers/me/orders/${sellerOnlyOrder._id}/status`, sellerIds[0], {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      assert.equal(fulfillment.status, 200);
+    }
+    const automaticallyDelivered = await Order.findById(sellerOnlyOrder._id).lean();
+    assert.equal(automaticallyDelivered.status, "Delivered");
+    assert.ok(automaticallyDelivered.deliveredAt instanceof Date, "seller-only order should record delivery time");
+
     const pendingGlobalDelivery = await adminRequest(`/api/v1/sellers/admin/orders/${order._id}/confirm-cod`, { method: "POST" });
     assert.equal(pendingGlobalDelivery.status, 409, "global order must also be marked delivered");
     await Order.updateOne({ _id: order._id }, { $set: { status: "Delivered" } });
