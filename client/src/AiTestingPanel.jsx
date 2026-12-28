@@ -78,7 +78,7 @@ export default function AiTestingPanel({ adminToken }) {
 
       <div className="admin-ollama-panel">
         <div className="admin-ollama-heading">
-          <div><h3>Local Ollama AI</h3><p>Optional local model; the API and Ollama must run on the same machine.</p></div>
+          <div><h3>Local Ollama AI</h3><p>Ollama must run on the API server machine. A Render-hosted API cannot reach Ollama on your personal PC; use a local API + local Ollama for this feature.</p></div>
           <button type="button" className="admin-ollama-secondary" onClick={() => run("status")} disabled={Boolean(busy)}>
             {busy === "status" ? "Checking..." : "Check Ollama"}
           </button>
