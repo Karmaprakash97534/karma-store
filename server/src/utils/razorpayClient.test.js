@@ -227,3 +227,50 @@ test("treats provider timeout and throttling statuses as ambiguous", async () =>
     );
   }
 });
+
+
+test("looks up Razorpay orders by exact receipt using test credentials", async () => {
+  let request;
+  const { fetchRazorpayOrdersByReceipt } = require("./razorpayClient");
+  const result = await fetchRazorpayOrdersByReceipt({
+    receipt: "kv-attempt-123",
+    credentials,
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ items: [{
+          id: "order_test_recovered",
+          amount: 129900,
+          currency: "INR",
+          receipt: "kv-attempt-123",
+          notes: { paymentAttemptId: "attempt-123" },
+        }] }),
+      };
+    },
+  });
+  const parsed = new URL(request.url);
+  assert.equal(parsed.pathname, "/v1/orders");
+  assert.equal(parsed.searchParams.get("receipt"), "kv-attempt-123");
+  assert.equal(parsed.searchParams.get("count"), "100");
+  assert.equal(request.options.method, "GET");
+  assert.equal(request.options.headers.Authorization, `Basic ${Buffer.from("rzp_test_public123:test_secret_do_not_return").toString("base64")}`);
+  assert.equal(result[0].id, "order_test_recovered");
+  assert.equal(result[0].notes.paymentAttemptId, "attempt-123");
+});
+
+test("keeps receipt lookup failures ambiguous and rejects malformed result collections", async () => {
+  const { fetchRazorpayOrdersByReceipt } = require("./razorpayClient");
+  await assert.rejects(
+    fetchRazorpayOrdersByReceipt({ receipt: "kv-attempt-123", credentials, fetchImpl: async () => { throw new Error("timeout"); } }),
+    (error) => error.outcomeUnknown === true
+  );
+  await assert.rejects(
+    fetchRazorpayOrdersByReceipt({
+      receipt: "kv-attempt-123", credentials,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ items: "not-an-array" }) }),
+    }),
+    (error) => error.outcomeUnknown === true
+  );
+});
