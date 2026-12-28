@@ -1,5 +1,6 @@
 
 const express = require("express");
+const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
@@ -79,6 +80,59 @@ router.post("/", async (req, res) => {
       success: false,
       message: "Cart mein valid products add karein.",
     });
+  }
+
+  const checkoutRequestId = req.body?.checkoutRequestId;
+  if (checkoutRequestId !== undefined && (
+    typeof checkoutRequestId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(checkoutRequestId)
+  )) {
+    return res.status(400).json({ success: false, message: "Invalid checkout request ID." });
+  }
+
+  const checkoutFingerprint = checkoutRequestId
+    ? crypto.createHash("sha256").update(JSON.stringify({
+        customerName: customerName.trim(),
+        phone: String(phone).trim(),
+        shippingAddress: shippingAddress.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        pincode: String(pincode).trim(),
+        items: items.map((item) => ({
+          productId: String(item.productId),
+          quantity: item.quantity,
+          size: item.size.trim(),
+        })).sort((a, b) =>
+          a.productId.localeCompare(b.productId) ||
+          a.size.localeCompare(b.size) ||
+          a.quantity - b.quantity
+        ),
+      })).digest("hex")
+    : null;
+
+  // A retry with the same key returns the already-created order before
+  // consuming another rate-limit attempt or touching inventory.
+  if (checkoutRequestId) {
+    const existingOrder = await Order.findOne({ checkoutRequestId }).lean();
+    if (existingOrder) {
+      if (existingOrder.checkoutRequestFingerprint !== checkoutFingerprint) {
+        return res.status(409).json({
+          success: false,
+          message: "Checkout request ID was already used with different order details. Refresh checkout and try again.",
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        message: "This checkout request was already processed.",
+        order: {
+          id: existingOrder._id,
+          status: existingOrder.status,
+          subtotal: existingOrder.subtotal,
+          shippingFee: existingOrder.shippingFee,
+          total: existingOrder.total,
+        },
+      });
+    }
   }
 
   const stockTotals = new Map();
@@ -197,6 +251,7 @@ router.post("/", async (req, res) => {
       }
 
       const created = await Order.create([{
+        ...(checkoutRequestId ? { checkoutRequestId, checkoutRequestFingerprint: checkoutFingerprint } : {}),
         customer: {
           name: customerName.trim(),
           phone: String(phone).trim(),
@@ -231,6 +286,25 @@ router.post("/", async (req, res) => {
       },
     });
   } catch (error) {
+    if (checkoutRequestId && error.code === 11000) {
+      const existingOrder = await Order.findOne({ checkoutRequestId }).lean().catch(() => null);
+      if (existingOrder && existingOrder.checkoutRequestFingerprint === checkoutFingerprint) {
+        return res.status(200).json({
+          success: true,
+          message: "This checkout request was already processed.",
+          order: {
+            id: existingOrder._id,
+            status: existingOrder.status,
+            subtotal: existingOrder.subtotal,
+            shippingFee: existingOrder.shippingFee,
+            total: existingOrder.total,
+          },
+        });
+      }
+      if (existingOrder) {
+        return res.status(409).json({ success: false, message: "Checkout request ID was already used with different order details." });
+      }
+    }
     if (error.status) {
       return res.status(error.status).json({ success: false, message: error.message });
     }
