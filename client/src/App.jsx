@@ -65,6 +65,7 @@ function StoreApp() {
   const [error, setError] = useState("");
   const [selectedSizes, setSelectedSizes] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
@@ -201,6 +202,32 @@ function StoreApp() {
     fetchBrandDirectory();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    const query = searchTerm.trim();
+    if (query.length < 2) {
+      setSearchSuggestions([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`${API_URL}/suggestions?q=${encodeURIComponent(query)}&limit=7`, { signal: controller.signal });
+        if (!response.ok) return;
+        const result = await response.json();
+        const suggestions = Array.isArray(result.suggestions)
+          ? result.suggestions.map((item) => String(item || "").trim()).filter(Boolean).slice(0, 7)
+          : [];
+        setSearchSuggestions(suggestions);
+      } catch (error) {
+        if (error.name !== "AbortError") console.warn("Search suggestions unavailable.", error);
+      }
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchTerm]);
 
   const wishlistCount = wishlist.length;
   const availableBrands = getAvailableBrands(brandDirectory, products);
@@ -378,9 +405,10 @@ function StoreApp() {
         </a>
         <label className="header-search">
           <span className="sr-only">Search the KARVIO catalogue</span>
-          <input type="search" value={searchTerm}
+          <input type="search" list="karvio-search-suggestions" value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
             placeholder="Search for products, brands and more" />
+          <datalist id="karvio-search-suggestions">{searchSuggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>
           <span aria-hidden="true">⌕</span>
         </label>
         <button
@@ -545,7 +573,7 @@ function StoreApp() {
             </aside>
             <div className="marketplace-results">
               <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>Showing {filteredProducts.length} of {products.length} products</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
-              <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
+              <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" list="karvio-search-suggestions" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
               {(searchTerm.trim() || selectedCategory !== "All" || selectedBrand !== "All" || maxPrice < 50000 || minRating > 0 || inStockOnly || showWishlistOnly) && (
                 <div className="active-filter-bar" aria-label="Active filters">
                   <div className="active-filter-summary"><strong>Active filters</strong><span>{[searchTerm.trim(), selectedCategory !== "All", selectedBrand !== "All", maxPrice < 50000, minRating > 0, inStockOnly, showWishlistOnly].filter(Boolean).length} applied</span></div>
