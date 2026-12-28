@@ -28,6 +28,7 @@ const returnRequestSchema = new mongoose.Schema(
       required: true,
     },
     customerNote: { type: String, default: "", maxlength: 500 },
+    statusHistory: { type: [returnStatusHistorySchema], default: [] },
     status: {
       type: String,
       enum: ["Requested", "Approved", "Rejected", "Received", "Refunded"],
