@@ -36,6 +36,13 @@ test("rejects non-object request bodies and malformed customer field types", () 
   assert.ok(validateCheckoutPayload({ ...validPayload, state: null }).error);
 });
 
+test("rejects invalid mobile numbers and PIN codes", () => {
+  assert.match(validateCheckoutPayload({ ...validPayload, phone: "1234567890" }).error, /mobile/i);
+  assert.match(validateCheckoutPayload({ ...validPayload, phone: "987654321" }).error, /mobile/i);
+  assert.match(validateCheckoutPayload({ ...validPayload, pincode: "50001" }).error, /PIN/i);
+  assert.match(validateCheckoutPayload({ ...validPayload, pincode: "50A001" }).error, /PIN/i);
+});
+
 test("rejects overlong customer fields", () => {
   assert.match(validateCheckoutPayload({
     ...validPayload,
