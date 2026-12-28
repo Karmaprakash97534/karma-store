@@ -68,7 +68,9 @@ export default function SellerPortal() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    setLoading(true);
+    Promise.resolve().then(() => {
+      if (!cancelled) setLoading(true);
+    });
     Promise.all([
       request("/me", { token }),
       request("/me/products", { token }),
