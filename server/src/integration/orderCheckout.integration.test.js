@@ -140,7 +140,7 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     // Three checkout attempts above reached the limiter; 17 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
-    const checkoutRateLimitKey = createRateLimitKey("checkout", "127.0.0.1");
+    const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
     await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
     for (let attempt = 0; attempt < 17; attempt += 1) {
       const limited = await placeOrder({
