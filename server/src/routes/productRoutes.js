@@ -115,7 +115,7 @@ router.get("/brands", async (req, res, next) => {
     ]);
     const brands = rows.map((brand) => ({
       name: brand.name,
-      slug: brand._id.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+      slug: brand._id.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
       productCount: brand.productCount,
       categories: brand.categories.filter(Boolean).sort(),
