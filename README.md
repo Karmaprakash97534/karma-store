@@ -137,7 +137,7 @@ npm test --workspace server
 - Admin APIs use a short-lived (2-hour) signed Bearer JWT issued by `POST /api/v1/admin/login`. The Angular admin portal keeps this token in memory and clears it when the API reports an expired session.
 - Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_JWT_SECRET` to a cryptographically random secret of at least 32 bytes. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and store it only in Render environment variables or your local `.env`.
 - Seller access uses `SELLER_JWT_SECRET`; keep it separate from `ADMIN_JWT_SECRET` and make it at least 32 bytes.
-- Login throttling is currently process-local. Use a shared rate-limit store before running multiple backend instances. Add audit logging and MFA before handling high-value production operations.
+- Admin and seller login throttling uses atomic counters in MongoDB with a TTL index, so limits are shared across backend instances that use the same database. Successful authentication clears the corresponding IP counter. Add security-event audit logging, account-level protections, and MFA before handling high-value production operations.
 - Configure production CORS to the exact deployed frontend origin.
 - Use a dedicated least-privilege database user and backups.
 - Add a payment provider only through a server-side integration; the current checkout supports COD only.
