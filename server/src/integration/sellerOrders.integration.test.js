@@ -214,11 +214,19 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     assert.equal(sellerBMixedOrder.items.length, 1);
     assert.equal(sellerBMixedOrder.items[0].name, "Seller B item");
 
-    const advanced = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
-      method: "PATCH",
-      body: JSON.stringify({ status: "Processing" }),
-    });
-    assert.equal(advanced.status, 200);
+    // Two concurrent requests must not both advance the same seller-owned order line.
+    const concurrentAdvances = await Promise.all([
+      request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Processing" }),
+      }),
+      request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Processing" }),
+      }),
+    ]);
+    assert.equal(concurrentAdvances.filter((result) => result.status === 200).length, 1);
+    assert.equal(concurrentAdvances.filter((result) => result.status === 409).length, 1);
 
     const updated = await Order.findById(order._id).lean();
     assert.equal(updated.items[0].fulfillmentStatus, "Processing");
