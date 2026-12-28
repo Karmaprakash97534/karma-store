@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const Order = require("../models/Order");
+const Product = require("../models/Product");
 const sellerRoutes = require("../routes/sellerRoutes");
 const { signAccessToken } = require("../utils/sellerAuth");
 
@@ -19,11 +20,12 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
   const applicationIds = [];
   const sellerIds = [];
   const orderIds = [];
+  const productIds = [];
   let server;
 
   try {
     await mongoose.connect(uri);
-    await Promise.all([SellerApplication.init(), Seller.init(), Order.init()]);
+    await Promise.all([SellerApplication.init(), Seller.init(), Order.init(), Product.init()]);
 
     for (let index = 0; index < 2; index += 1) {
       const application = await SellerApplication.create({
@@ -88,6 +90,46 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       return { status: response.status, body: await response.json() };
     }
 
+    const summaryResponse = await request("/api/v1/sellers/me/summary", sellerIds[0]);
+    assert.equal(summaryResponse.status, 200);
+    assert.equal(summaryResponse.body.summary.grossSales, 100);
+    assert.equal(summaryResponse.body.summary.unitsSold, 1);
+
+    const sellerAProduct = await Product.create({
+      name: "Seller A editable product",
+      slug: `seller-a-editable-${suffix}`,
+      category: "Fashion",
+      price: 499,
+      stock: 5,
+      sellerId: sellerIds[0],
+      active: true,
+    });
+    productIds.push(sellerAProduct._id);
+    const sellerBProduct = await Product.create({
+      name: "Seller B protected product",
+      slug: `seller-b-protected-${suffix}`,
+      category: "Fashion",
+      price: 599,
+      stock: 4,
+      sellerId: sellerIds[1],
+      active: true,
+    });
+    productIds.push(sellerBProduct._id);
+
+    const editOwnProduct = await request(`/api/v1/sellers/me/products/${sellerAProduct._id}`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Seller A updated product", category: "Fashion", price: 549, stock: 7, description: "Updated by owner", image: "", sizes: ["M", "L"] }),
+    });
+    assert.equal(editOwnProduct.status, 200);
+    assert.equal(editOwnProduct.body.product.active, false);
+    assert.equal(editOwnProduct.body.product.price, 549);
+
+    const editOtherSellerProduct = await request(`/api/v1/sellers/me/products/${sellerBProduct._id}`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ name: "Unauthorized edit", category: "Fashion", price: 1, stock: 1, description: "", image: "", sizes: ["One Size"] }),
+    });
+    assert.equal(editOtherSellerProduct.status, 404);
+
     const sellerAOrders = await request("/api/v1/sellers/me/orders", sellerIds[0]);
     assert.equal(sellerAOrders.status, 200);
     assert.equal(sellerAOrders.body.count, 1);
@@ -141,6 +183,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
       if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
+      if (productIds.length) await Product.deleteMany({ _id: { $in: productIds } });
       if (sellerIds.length) await Seller.deleteMany({ _id: { $in: sellerIds } });
       if (applicationIds.length) await SellerApplication.deleteMany({ _id: { $in: applicationIds } });
       await mongoose.disconnect();
