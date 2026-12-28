@@ -291,6 +291,12 @@ router.post("/verify", async (req, res) => {
         if (orderUpdate.matchedCount !== 1) {
           current.status = "REFUND_PENDING";
           current.failureCode = "ORDER_NOT_PAYABLE_AFTER_CAPTURE";
+          current.reconciliation = {
+            status: "REQUIRED",
+            reason: "CAPTURE_AFTER_TERMINAL_ATTEMPT",
+            providerPaymentId: paymentId,
+            detectedAt: current.capturedAt,
+          };
           await current.save({ session });
           await Order.updateOne(
             { _id: current.orderId, paymentStatus: { $in: ["PENDING", "FAILED"] } },
