@@ -4,6 +4,8 @@ const express = require("express");
 const mongoose = require("mongoose");
 const PaymentAttempt = require("../models/PaymentAttempt");
 const Order = require("../models/Order");
+const Product = require("../models/Product");
+const { buildRestockOperations } = require("../utils/orderStock");
 const { verifyWebhookSignature } = require("../utils/razorpaySecurity");
 const { applyPaymentEvent } = require("../utils/paymentState");
 
@@ -67,7 +69,25 @@ router.post("/", async (req, res) => {
         throw error;
       }
 
-      const transition = applyPaymentEvent(attempt, { id: eventId.trim(), event: payload.event });
+      const order = await Order.findById(attempt.orderId).session(session);
+      if (!order) {
+        const error = new Error("Order linked to payment attempt was not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      // A capture after order cancellation is real money, but inventory has
+      // already been released. Route it to reconciliation instead of fulfilment.
+      const transitionAttempt = payload.event === "payment.captured" &&
+        order.status === "Cancelled" &&
+        !["FAILED", "CANCELLED", "EXPIRED", "REFUND_PENDING", "REFUNDED"].includes(attempt.status)
+        ? { ...attempt.toObject(), status: "CANCELLED" }
+        : attempt;
+      let transition = applyPaymentEvent(transitionAttempt, { id: eventId.trim(), event: payload.event });
+      if (payload.event === "payment.captured" && order.status === "Cancelled" &&
+          transition.accepted && !transition.reconciliationRequired) {
+        transition = { ...transition, status: "REFUND_PENDING", reconciliationRequired: true };
+      }
       // Unknown or stale events are acknowledged without changing payment state.
       if (transition.ignored || transition.conflict || !transition.accepted) return;
 
@@ -78,6 +98,15 @@ router.post("/", async (req, res) => {
       if (entity.id.startsWith("pay_")) update.razorpayPaymentId = entity.id;
       if (transition.status === "AUTHORIZED") update.verifiedAt = new Date();
       if (transition.status === "CAPTURED") update.capturedAt = new Date();
+      if (transition.reconciliationRequired) {
+        update.capturedAt = new Date();
+        update.reconciliation = {
+          status: "REQUIRED",
+          reason: "CAPTURE_AFTER_TERMINAL_ATTEMPT",
+          providerPaymentId: entity.id,
+          detectedAt: new Date(),
+        };
+      }
       if (transition.status === "FAILED" && typeof entity.error_code === "string") {
         update.failureCode = entity.error_code.slice(0, 80);
       }
@@ -93,15 +122,44 @@ router.post("/", async (req, res) => {
         throw error;
       }
 
-      const orderUpdate = {};
       if (transition.status === "CAPTURED") {
-        orderUpdate.paymentStatus = "PAID";
-        orderUpdate.status = "Confirmed";
+        // Only an order that is still awaiting payment can become fulfillable.
+        const paidOrder = await Order.findOneAndUpdate(
+          { _id: attempt.orderId, status: "Pending", paymentStatus: "PENDING" },
+          { $set: { paymentStatus: "PAID", status: "Confirmed" } },
+          { new: true, session }
+        );
+        if (!paidOrder) {
+          const error = new Error("Captured payment is not attached to a pending order; reconciliation is required.");
+          error.statusCode = 409;
+          throw error;
+        }
       } else if (transition.status === "FAILED") {
-        orderUpdate.paymentStatus = "FAILED";
-      }
-      if (Object.keys(orderUpdate).length) {
-        await Order.updateOne({ _id: attempt.orderId }, { $set: orderUpdate }, { session });
+        // Failed checkout attempts release their stock exactly once. The order
+        // state guard prevents duplicate events or concurrent cancellation from
+        // restoring the same inventory twice.
+        const failedOrder = await Order.findOneAndUpdate(
+          { _id: attempt.orderId, status: "Pending", paymentStatus: "PENDING" },
+          { $set: { paymentStatus: "FAILED", status: "Cancelled" } },
+          { new: true, session }
+        );
+        if (failedOrder) {
+          const operations = buildRestockOperations(failedOrder.items);
+          if (operations.length) await Product.bulkWrite(operations, { ordered: true, session });
+        } else if (order.paymentStatus === "PENDING" && order.status !== "Cancelled") {
+          await Order.updateOne(
+            { _id: attempt.orderId, paymentStatus: "PENDING" },
+            { $set: { paymentStatus: "FAILED" } },
+            { session }
+          );
+        }
+      } else if (transition.reconciliationRequired) {
+        // Captured funds cannot be fulfilled after expiry, failure or cancellation.
+        await Order.updateOne(
+          { _id: attempt.orderId },
+          { $set: { paymentStatus: "REFUND_PENDING" } },
+          { session }
+        );
       }
     });
     return res.status(200).json({ success: true, received: true });
