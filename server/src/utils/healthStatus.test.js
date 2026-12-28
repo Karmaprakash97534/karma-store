@@ -29,7 +29,7 @@ test("recognizes replica sets and sharded clusters", () => {
 
 test("returns unknown when topology metadata is unavailable", () => {
   assert.equal(getTransactionSupport(null), "unknown");
-  assert.equal(getTransactionSupport({}), "unsupported");
+  assert.equal(getTransactionSupport({}), "unknown");
   const result = getHealthStatus(1);
   assert.equal(result.body.transactions, "unknown");
 });
