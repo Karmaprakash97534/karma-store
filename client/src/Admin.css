@@ -324,3 +324,9 @@
 .admin-cod-confirm p,.admin-cod-collected{font-size:12px;color:#75551b}
 .admin-cod-collected{margin-top:12px;padding:10px;border-radius:7px;background:#eef8ef;color:#28613b}
 @media(max-width:650px){.admin-cod-confirm{align-items:stretch;flex-direction:column}}
+
+.admin-return-section{margin-top:24px}
+.admin-return-section .admin-seller-card-top strong{font-size:17px;white-space:nowrap}
+.admin-return-section .admin-seller-details{margin-top:12px}
+.admin-return-section .admin-seller-details p{overflow-wrap:anywhere}
+.admin-return-section .admin-payout-actions{margin-top:14px}
