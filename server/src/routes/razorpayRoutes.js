@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
@@ -9,9 +10,40 @@ const PaymentAttempt = require("../models/PaymentAttempt");
 const { createRazorpayOrder } = require("../utils/razorpayClient");
 const { getRazorpayTestCredentials, verifyCheckoutSignature } = require("../utils/razorpaySecurity");
 const { buildRestockOperations } = require("../utils/orderStock");
+const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
 const ATTEMPT_TTL_MS = 30 * 60 * 1000;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const CHECKOUT_RATE_LIMIT = 20;
+
+async function allowCheckout(req, res) {
+  const key = createRateLimitKey("razorpay-checkout", req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const result = await consumeRateLimit({ collection: mongoose.connection.collection("seller_rate_limits"), key, limit: CHECKOUT_RATE_LIMIT, windowMs: RATE_LIMIT_WINDOW_MS });
+    if (!result.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({ success: false, message: "Too many online checkout attempts. Please wait before trying again." });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Razorpay checkout rate-limit storage error:", error.message);
+    res.status(503).json({ success: false, message: "Checkout protection is temporarily unavailable." });
+    return false;
+  }
+}
+
+function fingerprintCheckout(body) {
+  const items = body.items.map((item) => ({ productId: String(item.productId), quantity: item.quantity, size: item.size.trim() }))
+    .sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size));
+  const normalized = {
+    customerName: body.customerName.trim(), phone: body.phone.trim(),
+    shippingAddress: body.shippingAddress.trim(), city: body.city.trim(),
+    state: body.state.trim(), pincode: body.pincode.trim(), items,
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+}
 
 function validateCustomer(body) {
   const fields = ["customerName", "phone", "shippingAddress", "city", "state", "pincode"];
@@ -113,7 +145,7 @@ router.post("/orders", async (req, res) => {
         }], { session });
         const [createdAttempt] = await PaymentAttempt.create([{
           orderId: createdOrder._id, provider: "razorpay", status: "CREATED",
-          amountPaise, currency: "INR", idempotencyKey,
+          amountPaise, currency: "INR", idempotencyKey, requestFingerprint,
           expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
         }], { session });
         order = createdOrder;
