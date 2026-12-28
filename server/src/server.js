@@ -9,6 +9,7 @@ const productRoutes = require("./routes/productRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const razorpayWebhookRoutes = require("./routes/razorpayWebhook");
 const { getHealthStatus } = require("./utils/healthStatus");
 
 const app = express();
@@ -18,7 +19,7 @@ const app = express();
 app.set("trust proxy", 1);
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
-  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .map((origin) => origin.trim().replace(/\\/+$/, ""))
   .filter(Boolean);
 const allowedOrigins = [...new Set([
   ...configuredOrigins,
@@ -42,6 +43,13 @@ app.use(cors({
     return callback(new Error("Origin not allowed by CORS"));
   },
 }));
+
+// Razorpay signs the exact raw bytes. Mount this before express.json().
+app.use(
+  "/api/v1/payments/razorpay/webhook",
+  express.raw({ type: "application/json", limit: "256kb" }),
+  razorpayWebhookRoutes
+);
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/v1/health", (req, res) => {
