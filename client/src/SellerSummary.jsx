@@ -29,7 +29,9 @@ export default function SellerSummary({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { Promise.resolve().then(loadSummary); }, [loadSummary]);
+  // This effect synchronizes the view with the remote seller summary API.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { loadSummary(); }, [loadSummary]);
 
   return (
     <section className="seller-panel seller-summary-panel" id="earnings">
