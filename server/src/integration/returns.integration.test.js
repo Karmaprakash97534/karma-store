@@ -136,6 +136,10 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(track.status, 200);
     assert.equal(trackBody.order.returnRequests.length, 1);
     assert.equal(trackBody.order.returnRequests[0].status, "Requested");
+    assert.equal(trackBody.order.returnRequests[0].statusHistory.length, 1);
+    assert.equal(trackBody.order.returnRequests[0].statusHistory[0].actor, "customer");
+    assert.equal(trackBody.order.returnRequests[0].statusHistory[0].adminId, undefined, "customer tracking must not expose internal admin IDs");
+
     assert.equal(trackBody.order.customer, undefined, "tracking must not expose delivery address or customer record");
 
     const queue = await adminRequest("/api/v1/orders/admin/returns");
