@@ -116,6 +116,9 @@ function TrackOrder() {
                     const existingReturn = (order.returnRequests || []).find((entry) => entry.itemIndex === index);
                     if (existingReturn) return <p className="track-return-status">Return: {existingReturn.status} · Qty {existingReturn.requestedQuantity}</p>;
                     if (order.status !== "Delivered") return null;
+                    if (!order.deliveredAt || Date.now() > new Date(order.deliveredAt).getTime() + 7 * 24 * 60 * 60 * 1000) {
+                      return <p className="track-return-status">7-day return window has expired or delivery date is unavailable.</p>;
+                    }
                     return (
                       <div className="track-return-action">
                         {returnItemIndex === index ? (
@@ -152,7 +155,7 @@ function TrackOrder() {
             {order.status === "Delivered" && order.paymentMethod === "COD" && !order.codCollectedAt && <p className="track-return-policy-note">COD collection confirmation is pending. Return requests will be available after KARVIO records the cash collection.</p>}
             {returnError && <p className="track-error" role="alert">{returnError}</p>}
             {returnNotice && <p className="track-return-notice" role="status">{returnNotice}</p>}
-            <p className="track-return-policy-note">Return requests are reviewed by KARVIO support. Refunds are recorded only after an actual external payment; shipping charges are not included in the item refund amount.</p>
+            <p className="track-return-policy-note">Return window: 7 days from delivery. Requests are reviewed by KARVIO support. Refunds are recorded only after an actual external payment; shipping charges are not included in the item refund amount.</p>
           </section>
         )}
       </section>
