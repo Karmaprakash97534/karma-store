@@ -192,6 +192,13 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(editOtherSellerProduct.status, 404);
 
+    const archiveOtherSellerProduct = await request(`/api/v1/sellers/me/products/${sellerBProduct._id}`, sellerIds[0], {
+      method: "DELETE",
+    });
+    assert.equal(archiveOtherSellerProduct.status, 404, "seller A must not archive seller B's product");
+    const sellerBProductAfterDeniedArchive = await Product.findById(sellerBProduct._id).lean();
+    assert.equal(sellerBProductAfterDeniedArchive.active, true, "unauthorized archive must not change seller B's product");
+
     const sellerAOrders = await request("/api/v1/sellers/me/orders", sellerIds[0]);
     assert.equal(sellerAOrders.status, 200);
     assert.equal(sellerAOrders.body.count, 2, "seller A owns one line in the mixed order and the separate seller-only order");
