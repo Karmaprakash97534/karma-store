@@ -35,7 +35,11 @@ export default function SellerWallet({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { loadWallet(); }, [loadWallet]);
+  // The loader starts an asynchronous network request; state changes occur after its response.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadWallet();
+  }, [loadWallet]);
 
   async function requestPayout(event) {
     event.preventDefault();
