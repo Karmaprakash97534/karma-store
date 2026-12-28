@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const Order = require("../models/Order");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
@@ -525,6 +526,9 @@ function validateSellerProduct(body) {
       if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
     } catch {
       return { error: "Product image must be a valid HTTP or HTTPS URL." };
+    }
+    if (isPlaceholderProductImageUrl(image)) {
+      return { error: "Use a real product image URL; placeholder or demo image URLs are not allowed." };
     }
   }
   if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };

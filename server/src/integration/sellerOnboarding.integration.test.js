@@ -150,7 +150,19 @@ test("seller onboarding works from public application through admin approval, ac
     assert.equal(sellerLogin.body.seller.email, email);
     assert.equal(sellerLogin.body.seller.businessName, "Onboarding Integration Shop");
 
-    // 6. Seller-submitted brand information is stored, but the listing remains hidden pending moderation.
+    // 6. Placeholder/demo images must be rejected before a seller listing can enter moderation.
+    const placeholderImageSubmission = await request("/api/v1/sellers/me/products", {
+      method: "POST",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify({
+        name: "Placeholder Image Test Shirt", brand: "Example Apparel", category: "Fashion",
+        description: "Must be rejected", price: 499, stock: 8, image: "https://placehold.co/600x600",
+      }),
+    });
+    assert.equal(placeholderImageSubmission.status, 400);
+    assert.match(placeholderImageSubmission.body.message, /placeholder|demo image/i);
+
+    // Seller-submitted brand information is stored, but the listing remains hidden pending moderation.
     const productSubmission = await request("/api/v1/sellers/me/products", {
       method: "POST",
       headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
