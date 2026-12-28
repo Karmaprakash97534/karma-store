@@ -8,6 +8,13 @@ const orderItemSchema = new mongoose.Schema(
       ref: "Product",
       required: true,
     },
+    // Optional for legacy orders created before seller allocation was introduced.
+    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
+    fulfillmentStatus: {
+      type: String,
+      enum: ["Pending", "Processing", "Shipped", "Delivered"],
+      default: "Pending",
+    },
     name: { type: String, required: true },
     image: { type: String, default: "" },
     price: { type: Number, required: true, min: 0 },
