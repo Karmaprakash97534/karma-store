@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
 
@@ -271,13 +272,160 @@ router.get("/track/:id", async (req, res) => {
       });
     }
 
-    return res.json({ success: true, order });
+    const returnRequests = await ReturnRequest.find({ orderId: order._id })
+      .select("_id itemIndex requestedQuantity reason status createdAt adminNote inspectionNote restockable refundedAt")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.json({ success: true, order: { ...order, returnRequests } });
   } catch (error) {
     console.error("Order tracking error:", error.message);
     return res.status(500).json({
       success: false,
       message: "Order status abhi check nahi ho pa raha. Dobara try karein.",
     });
+  }
+});
+
+// Customer can request a return only after the complete order is delivered.
+// Order ID + checkout phone are required; no delivery address or other customer data is returned.
+router.post("/:id/returns", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const phone = String(req.body?.phone || "").trim();
+    const itemIndex = Number(req.body?.itemIndex);
+    const quantity = Number(req.body?.quantity);
+    const reason = String(req.body?.reason || "");
+    const note = String(req.body?.note || "").trim();
+
+    if (!mongoose.isValidObjectId(id) || !/^[6-9]\\d{9}$/.test(phone)) {
+      return res.status(400).json({ success: false, message: "Valid order ID aur checkout mobile number required hai." });
+    }
+    if (!Number.isInteger(itemIndex) || itemIndex < 0 || !Number.isInteger(quantity) || quantity < 1) {
+      return res.status(400).json({ success: false, message: "Valid product aur return quantity select karein." });
+    }
+    const allowedReasons = ["Damaged", "Wrong item", "Size or fit", "Not as described", "Other"];
+    if (!allowedReasons.includes(reason) || note.length > 500) {
+      return res.status(400).json({ success: false, message: "Return reason valid nahi hai." });
+    }
+
+    const order = await Order.findOne({ _id: id, "customer.phone": phone }).lean();
+    if (!order) return res.status(404).json({ success: false, message: "Order nahi mila. Details check karein." });
+    if (order.status !== "Delivered") {
+      return res.status(409).json({ success: false, message: "Return request sirf Delivered order ke liye submit ho sakti hai." });
+    }
+    const item = order.items[itemIndex];
+    if (!item) return res.status(404).json({ success: false, message: "Selected order item nahi mila." });
+    if (quantity > item.quantity) {
+      return res.status(400).json({ success: false, message: "Return quantity ordered quantity se zyada nahi ho sakti." });
+    }
+
+    const refundAmountPaise = Math.round(Number(item.price) * 100) * quantity;
+    const request = await ReturnRequest.create({
+      orderId: order._id,
+      itemIndex,
+      productId: item.productId || null,
+      sellerId: item.sellerId || null,
+      productName: item.name,
+      size: item.size,
+      requestedQuantity: quantity,
+      unitPricePaise: Math.round(Number(item.price) * 100),
+      refundAmountPaise,
+      reason,
+      customerNote: note,
+    });
+    return res.status(201).json({
+      success: true,
+      message: "Return request submit ho gayi. Admin review pending hai.",
+      returnRequest: {
+        id: request._id,
+        status: request.status,
+        requestedQuantity: request.requestedQuantity,
+        refundAmount: request.refundAmountPaise / 100,
+      },
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "Is product ke liye return request pehle se submit hai." });
+    }
+    console.error("Customer return request error:", error.message);
+    return res.status(500).json({ success: false, message: "Return request submit nahi ho saki." });
+  }
+});
+
+// Admin-only return queue.
+router.get("/admin/returns", requireAdmin, async (req, res) => {
+  try {
+    const returns = await ReturnRequest.find()
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+    res.json({
+      success: true,
+      count: returns.length,
+      returns: returns.map((item) => ({
+        ...item,
+        refundAmount: item.refundAmountPaise / 100,
+        unitPrice: item.unitPricePaise / 100,
+      })),
+    });
+  } catch (error) {
+    console.error("Admin return queue error:", error.message);
+    res.status(500).json({ success: false, message: "Return requests load nahi ho sakin." });
+  }
+});
+
+router.patch("/admin/returns/:id", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid return request ID." });
+  }
+  const status = String(req.body?.status || "");
+  const adminNote = String(req.body?.adminNote || "").trim().slice(0, 500);
+  const inspectionNote = String(req.body?.inspectionNote || "").trim().slice(0, 500);
+  const externalRefundReference = String(req.body?.externalRefundReference || "").trim();
+
+  try {
+    const current = await ReturnRequest.findById(req.params.id);
+    if (!current) return res.status(404).json({ success: false, message: "Return request nahi mili." });
+
+    const validTransition =
+      (current.status === "Requested" && ["Approved", "Rejected"].includes(status)) ||
+      (current.status === "Approved" && status === "Received") ||
+      (current.status === "Received" && status === "Refunded");
+    if (!validTransition) {
+      return res.status(409).json({ success: false, message: "Invalid return status transition." });
+    }
+    if (status === "Received" && typeof req.body?.restockable !== "boolean") {
+      return res.status(400).json({ success: false, message: "Inspection ke baad restockable Yes/No select karein." });
+    }
+    if (status === "Refunded" && (!externalRefundReference || externalRefundReference.length > 120)) {
+      return res.status(400).json({ success: false, message: "Actual external refund ke baad valid UTR/payment reference enter karein." });
+    }
+
+    const update = {
+      status,
+      adminNote,
+      reviewedByAdminId: String(req.admin.id),
+      ...(status === "Received" ? { inspectionNote, restockable: req.body.restockable } : {}),
+      ...(status === "Refunded" ? { externalRefundReference, refundedAt: new Date() } : {}),
+    };
+    const saved = await ReturnRequest.findOneAndUpdate(
+      { _id: current._id, status: current.status },
+      { $set: update },
+      { new: true, runValidators: true }
+    );
+    if (!saved) return res.status(409).json({ success: false, message: "Return request concurrently update hui. Refresh karke retry karein." });
+
+    res.json({
+      success: true,
+      message: status === "Refunded"
+        ? "External refund reference record ho gaya. KARVIO ne payment transfer nahi ki."
+        : `Return request ${status.toLowerCase()}.`,
+      returnRequest: { ...saved.toObject(), refundAmount: saved.refundAmountPaise / 100 },
+    });
+  } catch (error) {
+    console.error("Admin return update error:", error.message);
+    res.status(500).json({ success: false, message: "Return request update nahi hui." });
   }
 });
 
