@@ -4,6 +4,8 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
+const SellerLedger = require("../models/SellerLedger");
+const SellerPayoutRequest = require("../models/SellerPayoutRequest");
 const requireSeller = require("../middleware/requireSeller");
 const {
   hashPassword,
@@ -21,6 +23,212 @@ const MAX_LOGIN_ATTEMPTS = 10;
 const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
+
+
+function paiseToRupees(value) {
+  return Math.round(Number(value || 0)) / 100;
+}
+
+// Admin confirms physical COD collection only after every allocated seller item is delivered.
+// Ledger credits and wallet counters are committed together and protected against duplicate confirmation.
+router.post("/admin/orders/:orderId/confirm-cod", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.orderId)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+  const session = await mongoose.startSession();
+  let ledgerEntries = [];
+  try {
+    await session.withTransaction(async () => {
+      const order = await Order.findOne({
+        _id: req.params.orderId,
+        codCollectedAt: null,
+        status: { $ne: "Cancelled" },
+      }).session(session).lean();
+      if (!order) {
+        const error = new Error("COD_ALREADY_CONFIRMED_OR_ORDER_MISSING");
+        error.code = "COD_ALREADY_CONFIRMED_OR_ORDER_MISSING";
+        throw error;
+      }
+
+      const sellerItems = order.items.filter((item) => item.sellerId);
+      if (!sellerItems.length || sellerItems.some((item) => (item.fulfillmentStatus || "Pending") !== "Delivered")) {
+        const error = new Error("SELLER_ITEMS_NOT_DELIVERED");
+        error.code = "SELLER_ITEMS_NOT_DELIVERED";
+        throw error;
+      }
+
+      const grouped = new Map();
+      for (const item of sellerItems) {
+        if (!Number.isInteger(item.commissionRateBps)) {
+          const error = new Error("COMMISSION_POLICY_MISSING");
+          error.code = "COMMISSION_POLICY_MISSING";
+          throw error;
+        }
+        const sellerId = String(item.sellerId);
+        const grossAmountPaise = Math.round(item.price * item.quantity * 100);
+        const commissionAmountPaise = Math.round(grossAmountPaise * item.commissionRateBps / 10000);
+        const current = grouped.get(sellerId) || {
+          sellerId: item.sellerId,
+          grossAmountPaise: 0,
+          commissionAmountPaise: 0,
+          commissionRateSnapshots: [],
+        };
+        current.grossAmountPaise += grossAmountPaise;
+        current.commissionAmountPaise += commissionAmountPaise;
+        current.commissionRateSnapshots.push(item.commissionRateBps);
+        grouped.set(sellerId, current);
+      }
+
+      const claimed = await Order.findOneAndUpdate(
+        { _id: order._id, codCollectedAt: null },
+        { $set: { codCollectedAt: new Date(), codCollectedByAdminId: String(req.admin.id) } },
+        { new: true, session }
+      );
+      if (!claimed) {
+        const error = new Error("COD_CONFIRMATION_CONFLICT");
+        error.code = "COD_CONFIRMATION_CONFLICT";
+        throw error;
+      }
+
+      ledgerEntries = [...grouped.values()].map((entry) => ({
+        ...entry,
+        orderId: order._id,
+        entryType: "COD_COLLECTION",
+        netAmountPaise: entry.grossAmountPaise - entry.commissionAmountPaise,
+        confirmedByAdminId: String(req.admin.id),
+      }));
+      await SellerLedger.insertMany(ledgerEntries, { session, ordered: true });
+      for (const entry of ledgerEntries) {
+        const updatedSeller = await Seller.updateOne(
+          { _id: entry.sellerId, status: "active" },
+          { $inc: { walletCreditedPaise: entry.netAmountPaise } },
+          { session }
+        );
+        if (updatedSeller.modifiedCount !== 1) {
+          const error = new Error("SELLER_WALLET_ACCOUNT_MISSING");
+          error.code = "SELLER_WALLET_ACCOUNT_MISSING";
+          throw error;
+        }
+      }
+    });
+    res.json({
+      success: true,
+      message: "COD collection confirmed. Seller ledger credits are now available for payout requests.",
+      entries: ledgerEntries.map((entry) => ({
+        sellerId: entry.sellerId,
+        grossAmount: paiseToRupees(entry.grossAmountPaise),
+        commissionAmount: paiseToRupees(entry.commissionAmountPaise),
+        netAmount: paiseToRupees(entry.netAmountPaise),
+      })),
+    });
+  } catch (error) {
+    if (["COD_ALREADY_CONFIRMED_OR_ORDER_MISSING", "COD_CONFIRMATION_CONFLICT"].includes(error.code)) {
+      return res.status(409).json({ success: false, message: "COD collection was already confirmed or the order is unavailable." });
+    }
+    if (error.code === "SELLER_ITEMS_NOT_DELIVERED") {
+      return res.status(409).json({ success: false, message: "All seller-allocated items must be delivered before COD collection confirmation." });
+    }
+    if (error.code === "COMMISSION_POLICY_MISSING") {
+      return res.status(409).json({ success: false, message: "A seller commission snapshot is missing. Resolve this order manually before confirming collection." });
+    }
+    console.error("COD collection confirmation error:", error.message);
+    res.status(500).json({ success: false, message: "COD collection could not be confirmed." });
+  } finally {
+    await session.endSession();
+  }
+});
+
+router.get("/admin/payouts", requireAdmin, async (req, res) => {
+  try {
+    const status = String(req.query.status || "");
+    const filter = ["Requested", "Approved", "Rejected", "Paid"].includes(status) ? { status } : {};
+    const payouts = await SellerPayoutRequest.find(filter)
+      .populate("sellerId", "businessName ownerName email")
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+    res.json({ success: true, count: payouts.length, payouts: payouts.map((payout) => ({
+      ...payout,
+      amount: paiseToRupees(payout.amountPaise),
+    })) });
+  } catch (error) {
+    console.error("Admin payout list error:", error.message);
+    res.status(500).json({ success: false, message: "Payout requests could not be loaded." });
+  }
+});
+
+router.patch("/admin/payouts/:id", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid payout request ID." });
+  }
+  const nextStatus = String(req.body?.status || "");
+  const adminNote = String(req.body?.adminNote || "").trim().slice(0, 300);
+  const paymentReference = String(req.body?.paymentReference || "").trim();
+  if (!["Approved", "Rejected", "Paid"].includes(nextStatus)) {
+    return res.status(400).json({ success: false, message: "Payout status must be Approved, Rejected or Paid." });
+  }
+  if (nextStatus === "Paid" && (!paymentReference || paymentReference.length > 120)) {
+    return res.status(400).json({ success: false, message: "A valid external payment reference is required before marking a payout paid." });
+  }
+
+  const session = await mongoose.startSession();
+  let payout;
+  try {
+    await session.withTransaction(async () => {
+      const current = await SellerPayoutRequest.findById(req.params.id).session(session);
+      if (!current) {
+        const error = new Error("PAYOUT_NOT_FOUND"); error.code = "PAYOUT_NOT_FOUND"; throw error;
+      }
+      const valid = (current.status === "Requested" && ["Approved", "Rejected"].includes(nextStatus)) ||
+        (current.status === "Approved" && nextStatus === "Paid");
+      if (!valid) {
+        const error = new Error("PAYOUT_TRANSITION_INVALID"); error.code = "PAYOUT_TRANSITION_INVALID"; throw error;
+      }
+
+      const updated = await SellerPayoutRequest.findOneAndUpdate(
+        { _id: current._id, status: current.status },
+        { $set: {
+          status: nextStatus,
+          adminNote,
+          reviewedByAdminId: String(req.admin.id),
+          ...(nextStatus === "Paid" ? { paymentReference, paidAt: new Date() } : {}),
+        } },
+        { new: true, session, runValidators: true }
+      );
+      if (!updated) {
+        const error = new Error("PAYOUT_CONFLICT"); error.code = "PAYOUT_CONFLICT"; throw error;
+      }
+      if (nextStatus === "Rejected") {
+        const sellerUpdate = await Seller.updateOne(
+          { _id: current.sellerId, walletReservedPaise: { $gte: current.amountPaise } },
+          { $inc: { walletReservedPaise: -current.amountPaise } },
+          { session }
+        );
+        if (sellerUpdate.modifiedCount !== 1) {
+          const error = new Error("WALLET_RESERVE_MISMATCH"); error.code = "WALLET_RESERVE_MISMATCH"; throw error;
+        }
+      }
+      if (nextStatus === "Paid") {
+        await Seller.updateOne(
+          { _id: current.sellerId },
+          { $inc: { walletPaidPaise: current.amountPaise } },
+          { session }
+        );
+      }
+      payout = updated;
+    });
+    res.json({ success: true, message: `Payout request ${nextStatus.toLowerCase()}.`, payout: {
+      ...payout.toObject(), amount: paiseToRupees(payout.amountPaise),
+    } });
+  } catch (error) {
+    if (error.code === "PAYOUT_NOT_FOUND") return res.status(404).json({ success: false, message: "Payout request not found." });
+    if (["PAYOUT_TRANSITION_INVALID", "PAYOUT_CONFLICT"].includes(error.code)) return res.status(409).json({ success: false, message: "Invalid or outdated payout status transition." });
+    console.error("Admin payout update error:", error.message);
+    res.status(500).json({ success: false, message: "Payout request could not be updated." });
+  } finally {
+    await session.endSession();
+  }
+});
 
 // Admin-only commission policy controls. Rates are stored as basis points to
 // avoid floating-point drift. No default rate is applied to existing sellers.
@@ -427,6 +635,95 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
   } catch (error) {
     console.error("Seller product archive error:", error.message);
     res.status(500).json({ success: false, message: "Product could not be archived." });
+  }
+});
+
+
+router.get("/me/wallet", requireSeller, async (req, res) => {
+  try {
+    const seller = await Seller.findById(req.seller._id)
+      .select("walletCreditedPaise walletReservedPaise walletPaidPaise")
+      .lean();
+    const payouts = await SellerPayoutRequest.find({ sellerId: req.seller._id })
+      .sort({ createdAt: -1 }).limit(50).lean();
+    const ledger = await SellerLedger.find({ sellerId: req.seller._id })
+      .sort({ createdAt: -1 }).limit(100).lean();
+    const credited = seller?.walletCreditedPaise || 0;
+    const reserved = seller?.walletReservedPaise || 0;
+    res.json({
+      success: true,
+      wallet: {
+        currency: "INR",
+        credited: paiseToRupees(credited),
+        reservedForPayouts: paiseToRupees(reserved),
+        available: paiseToRupees(Math.max(0, credited - reserved)),
+        paidOut: paiseToRupees(seller?.walletPaidPaise || 0),
+      },
+      payouts: payouts.map((payout) => ({ ...payout, amount: paiseToRupees(payout.amountPaise) })),
+      ledger: ledger.map((entry) => ({
+        ...entry,
+        grossAmount: paiseToRupees(entry.grossAmountPaise),
+        commissionAmount: paiseToRupees(entry.commissionAmountPaise),
+        netAmount: paiseToRupees(entry.netAmountPaise),
+      })),
+      note: "Wallet credits appear only after admin confirms COD collection. A paid status requires an external payment reference; this API does not transfer money.",
+    });
+  } catch (error) {
+    console.error("Seller wallet fetch error:", error.message);
+    res.status(500).json({ success: false, message: "Seller wallet could not be loaded." });
+  }
+});
+
+router.post("/me/payouts", requireSeller, async (req, res) => {
+  const amount = Number(req.body?.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+    return res.status(400).json({ success: false, message: "Payout amount must be greater than zero with at most two decimal places." });
+  }
+  const amountPaise = Math.round(amount * 100);
+  const sellerNote = String(req.body?.sellerNote || "").trim().slice(0, 300);
+  const session = await mongoose.startSession();
+  let payout;
+  try {
+    await session.withTransaction(async () => {
+      const reservedSeller = await Seller.findOneAndUpdate(
+        {
+          _id: req.seller._id,
+          status: "active",
+          $expr: {
+            $gte: [
+              { $subtract: [{ $ifNull: ["$walletCreditedPaise", 0] }, { $ifNull: ["$walletReservedPaise", 0] }] },
+              amountPaise,
+            ],
+          },
+        },
+        { $inc: { walletReservedPaise: amountPaise } },
+        { new: true, session }
+      );
+      if (!reservedSeller) {
+        const error = new Error("INSUFFICIENT_AVAILABLE_BALANCE");
+        error.code = "INSUFFICIENT_AVAILABLE_BALANCE";
+        throw error;
+      }
+      [payout] = await SellerPayoutRequest.create([{
+        sellerId: req.seller._id,
+        amountPaise,
+        sellerNote,
+        status: "Requested",
+      }], { session });
+    });
+    res.status(201).json({
+      success: true,
+      message: "Payout request submitted. Funds are reserved pending admin review.",
+      payout: { ...payout.toObject(), amount: paiseToRupees(payout.amountPaise) },
+    });
+  } catch (error) {
+    if (error.code === "INSUFFICIENT_AVAILABLE_BALANCE") {
+      return res.status(409).json({ success: false, message: "Insufficient available wallet balance." });
+    }
+    console.error("Seller payout request error:", error.message);
+    res.status(500).json({ success: false, message: "Payout request could not be submitted." });
+  } finally {
+    await session.endSession();
   }
 });
 
