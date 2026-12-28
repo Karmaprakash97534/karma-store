@@ -48,6 +48,9 @@ router.post("/admin/orders/:orderId/confirm-cod", requireAdmin, async (req, res)
     if (order.paymentMethod !== "COD") {
       return res.status(409).json({ success: false, message: "Only COD orders can use manual COD collection confirmation." });
     }
+    if (order.status !== "Delivered") {
+      return res.status(409).json({ success: false, message: "Admin must mark the complete order Delivered before confirming COD collection." });
+    }
 
     const sellerItems = order.items.filter((item) => item.sellerId);
     if (!sellerItems.length || sellerItems.some((item) => (item.fulfillmentStatus || "Pending") !== "Delivered")) {
