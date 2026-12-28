@@ -83,6 +83,50 @@ function validateProduct(body) {
   return { value: { name, slug, category, brand, description, price, stock, image, images, material, fit, features, styleCode, sourceUrl, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
 }
 
+// Public brand directory is derived only from active, approved catalogue listings.
+// Brand names are seller/admin supplied and remain unverified until a separate ownership review exists.
+router.get("/brands", async (req, res, next) => {
+  try {
+    const rows = await Product.aggregate([
+      {
+        $match: {
+          active: true,
+          approvalStatus: { $in: ["approved", null] },
+          brand: { $type: "string", $ne: "" },
+        },
+      },
+      {
+        $set: {
+          normalizedBrand: { $toLower: { $trim: { input: "$brand" } } },
+          displayBrand: { $trim: { input: "$brand" } },
+        },
+      },
+      { $match: { normalizedBrand: { $ne: "" } } },
+      { $sort: { displayBrand: 1 } },
+      {
+        $group: {
+          _id: "$normalizedBrand",
+          name: { $first: "$displayBrand" },
+          productCount: { $sum: 1 },
+          categories: { $addToSet: "$category" },
+        },
+      },
+      { $sort: { name: 1 } },
+    ]);
+    const brands = rows.map((brand) => ({
+      name: brand.name,
+      slug: brand._id.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+      productCount: brand.productCount,
+      categories: brand.categories.filter(Boolean).sort(),
+      verificationStatus: "unverified",
+    }));
+    return res.json({ success: true, count: brands.length, brands });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Public catalogue: only active products are visible to shoppers.
 // DSA: Trie-backed autocomplete endpoint, registered before the /:id route.
 router.get("/suggestions", async (req, res, next) => {
