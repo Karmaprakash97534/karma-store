@@ -271,24 +271,36 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
+      const checkoutPayload = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
+      const payloadFingerprint = JSON.stringify(checkoutPayload);
+      let savedAttempt;
+      try { savedAttempt = JSON.parse(sessionStorage.getItem("karvioCheckoutAttempt") || "null"); } catch { savedAttempt = null; }
+      if (!savedAttempt || savedAttempt.fingerprint !== payloadFingerprint || !savedAttempt.key) {
+        savedAttempt = {
+          fingerprint: payloadFingerprint,
+          key: globalThis.crypto?.randomUUID?.() || `karvio-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        };
+        sessionStorage.setItem("karvioCheckoutAttempt", JSON.stringify(savedAttempt));
+      }
       const response = await fetch(ORDERS_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": savedAttempt.key,
         },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
+        body: JSON.stringify(checkoutPayload),
       });
 
       const result = await response.json().catch(() => ({
@@ -312,6 +324,7 @@ function StoreApp() {
       setCheckoutOpen(false);
       setCartOpen(false);
       localStorage.removeItem(CART_KEY);
+      sessionStorage.removeItem("karvioCheckoutAttempt");
 
       alert(
         `Order successfully placed!
