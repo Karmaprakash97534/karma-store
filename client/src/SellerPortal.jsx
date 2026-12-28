@@ -249,7 +249,7 @@ export default function SellerPortal() {
           <p className="seller-portal-kicker">PARTNER SPACE</p>
           <h2>{seller?.businessName || "Seller dashboard"}</h2>
           <p>{seller?.email || "Loading account..."}</p>
-          <a href="#overview">Overview</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
+          <a href="#overview">Overview</a><a href="#orders">My orders</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
           <a href="/">Visit storefront ↗</a>
         </aside>
         <section className="seller-main">
