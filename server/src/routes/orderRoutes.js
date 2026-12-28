@@ -6,6 +6,7 @@ const Order = require("../models/Order");
 const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
+const { canTransitionOrderStatus } = require("../utils/orderStatus");
 
 const router = express.Router();
 
@@ -485,6 +486,17 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Invalid order status.",
+      });
+    }
+
+    const currentStatus = await Order.findById(id).select("status").lean();
+    if (!currentStatus) {
+      return res.status(404).json({ success: false, message: "Order nahi mila." });
+    }
+    if (!canTransitionOrderStatus(currentStatus.status, status)) {
+      return res.status(409).json({
+        success: false,
+        message: `Order status ${currentStatus.status} se ${status} mein change nahi ho sakta.`,
       });
     }
 
