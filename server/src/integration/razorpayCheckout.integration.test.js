@@ -6,6 +6,7 @@ const http = require("node:http");
 const express = require("express");
 const mongoose = require("mongoose");
 const Order = require("../models/Order");
+const Product = require("../models/Product");
 const PaymentAttempt = require("../models/PaymentAttempt");
 const razorpayRoutes = require("../routes/razorpayRoutes");
 const { createCheckoutSignature } = require("../utils/razorpaySecurity");
@@ -212,7 +213,8 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
 
   const suffix = `${process.pid}-${Date.now()}`;
   const idempotencyKey = `reconcile-${suffix}`;
-  const productId = new mongoose.Types.ObjectId();
+  let product;
+  let ambiguousProduct;
   const body = {
     customerName: "KARVIO Reconciliation Test",
     phone: "9876543210",
@@ -269,13 +271,17 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
   let order;
   let attempt;
   try {
+    product = await Product.create({
+      name: "Reconciliation reserved-stock product", slug: `reconciliation-stock-${suffix}`,
+      category: "Testing", price: 125, stock: 9, sizes: ["M"], active: true,
+    });
     order = await Order.create({
       customer: {
         name: body.customerName, phone: body.phone, address: body.shippingAddress,
         city: body.city, state: body.state, pincode: body.pincode,
       },
       items: [{
-        productId, name: "Reconciliation product", price: 125, size: "M", quantity: 1,
+        productId: product._id, name: product.name, price: 125, size: "M", quantity: 1,
       }],
       subtotal: 125, shippingFee: 0, total: 125,
       paymentMethod: "Razorpay", paymentStatus: "PENDING", status: "Pending",
@@ -305,14 +311,19 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const unchangedOrder = await Order.findById(order._id).lean();
     assert.equal(unchangedOrder.status, "Pending");
     assert.equal(unchangedOrder.paymentStatus, "PENDING");
+    assert.equal((await Product.findById(product._id)).stock, 9, "reconciliation must not release the existing stock reservation");
 
+    ambiguousProduct = await Product.create({
+      name: "Ambiguous reserved-stock product", slug: `ambiguous-reconciliation-stock-${suffix}`,
+      category: "Testing", price: 125, stock: 9, sizes: ["M"], active: true,
+    });
     const ambiguousOrder = await Order.create({
       customer: {
         name: body.customerName, phone: body.phone, address: body.shippingAddress,
         city: body.city, state: body.state, pincode: body.pincode,
       },
       items: [{
-        productId: new mongoose.Types.ObjectId(), name: "Ambiguous reconciliation product",
+        productId: ambiguousProduct._id, name: ambiguousProduct.name,
         price: 125, size: "M", quantity: 1,
       }],
       subtotal: 125, shippingFee: 0, total: 125,
@@ -345,6 +356,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const unresolvedOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(unresolvedOrder.status, "Pending");
     assert.equal(unresolvedOrder.paymentStatus, "PENDING");
+    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 9, "ambiguous results must not release the reservation");
 
     // An empty receipt search can be provider-visibility lag, not proof that
     // Razorpay failed to create the order. It must remain unresolved as well.
@@ -361,13 +373,17 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const stillPendingOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(stillPendingOrder.status, "Pending");
     assert.equal(stillPendingOrder.paymentStatus, "PENDING");
+    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 9, "empty results must not release the reservation");
     await PaymentAttempt.deleteOne({ _id: ambiguousAttempt._id });
     await Order.deleteOne({ _id: ambiguousOrder._id });
+    await Product.deleteOne({ _id: ambiguousProduct._id });
   } finally {
     global.fetch = previous.fetch;
     await new Promise((resolve) => server.close(resolve));
     if (attempt) await PaymentAttempt.deleteOne({ _id: attempt._id });
     if (order) await Order.deleteOne({ _id: order._id });
+    if (product) await Product.deleteOne({ _id: product._id });
+    if (ambiguousProduct) await Product.deleteOne({ _id: ambiguousProduct._id });
     await mongoose.disconnect();
     for (const [key, value] of [["RAZORPAY_KEY_ID", previous.keyId], ["RAZORPAY_KEY_SECRET", previous.keySecret], ["RAZORPAY_MODE", previous.mode]]) {
       if (value === undefined) delete process.env[key];
