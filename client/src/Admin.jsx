@@ -531,7 +531,7 @@ function Admin() {
                     </div>
                   </div>
 
-                  {order.paymentMethod === "COD" && !order.codCollectedAt && (order.items || []).some((item) => item.sellerId) && (order.items || []).filter((item) => item.sellerId).every((item) => item.fulfillmentStatus === "Delivered") && (
+                  {order.paymentMethod === "COD" && order.status === "Delivered" && !order.codCollectedAt && (order.items || []).some((item) => item.sellerId) && (order.items || []).filter((item) => item.sellerId).every((item) => item.fulfillmentStatus === "Delivered") && (
                     <div className="admin-cod-confirm">
                       <p>All seller items are delivered. Confirm only after COD cash is actually collected.</p>
                       <button type="button" disabled={updatingId === order._id} onClick={() => confirmCodCollection(order._id)}>
