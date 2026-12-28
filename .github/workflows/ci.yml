@@ -58,6 +58,9 @@ jobs:
         run: |
           node --check server/src/server.js
           node --check server/src/routes/productRoutes.js
+          node --check server/src/models/BrandRegistry.js
+          node --check server/src/models/BrandVerificationAudit.js
+          node --check server/src/integration/brandVerification.integration.test.js
           node --check server/src/routes/orderRoutes.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js

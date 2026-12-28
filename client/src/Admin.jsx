@@ -32,6 +32,9 @@ function Admin() {
   const [sellerAccounts, setSellerAccounts] = useState([]);
   const [payoutRequests, setPayoutRequests] = useState([]);
   const [returnRequests, setReturnRequests] = useState([]);
+  const [brandRegistry, setBrandRegistry] = useState([]);
+  const [brandAudit, setBrandAudit] = useState({});
+  const [loadingBrandAudit, setLoadingBrandAudit] = useState("");
   const [commissionDrafts, setCommissionDrafts] = useState({});
   const [savingCommissionId, setSavingCommissionId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
@@ -113,6 +116,60 @@ function Admin() {
       setPayoutRequests(Array.isArray(result.payouts) ? result.payouts : []);
     } catch (err) {
       setError(err.message || "Payout requests load nahi hui.");
+    }
+  }
+
+  async function loadBrandRegistry(token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/products/admin/brands`, {}, token);
+      setBrandRegistry(Array.isArray(result.brands) ? result.brands : []);
+    } catch (err) {
+      setError(err.message || "Brand verification queue could not be loaded.");
+    }
+  }
+
+  async function loadBrandAudit(slug) {
+    setLoadingBrandAudit(slug);
+    setError("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/products/admin/brands/${encodeURIComponent(slug)}/audit`);
+      setBrandAudit((current) => ({ ...current, [slug]: Array.isArray(result.audit) ? result.audit : [] }));
+    } catch (err) {
+      setError(err.message || "Brand audit history could not be loaded.");
+    } finally {
+      setLoadingBrandAudit("");
+    }
+  }
+
+  async function updateBrandVerification(brand, status) {
+    let evidenceUrl = "";
+    let note = "";
+    if (status === "verified") {
+      evidenceUrl = window.prompt("Enter the HTTP/HTTPS evidence URL reviewed for this brand:");
+      if (!evidenceUrl?.trim()) return;
+      note = window.prompt("Review note (optional):") || "";
+    } else if (status === "rejected") {
+      note = window.prompt("Explain why the submitted brand evidence was rejected:");
+      if (!note?.trim()) return;
+    } else {
+      note = window.prompt("Reason for resetting this brand to unverified (optional):") || "";
+    }
+    setUpdatingId(`brand:${brand.slug}`);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/products/admin/brands/${encodeURIComponent(brand.slug)}/verification`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, evidenceUrl: evidenceUrl.trim(), note: note.trim() }),
+      });
+      setBrandRegistry((current) => current.map((item) => item.slug === brand.slug
+        ? { ...item, ...result.brand }
+        : item));
+      setMessage(result.message || `Brand status updated to ${status}.`);
+    } catch (err) {
+      setError(err.message || "Brand verification could not be saved.");
+    } finally {
+      setUpdatingId("");
     }
   }
 
@@ -299,7 +356,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token), loadReturnRequests(token)]);
+      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token), loadReturnRequests(token), loadBrandRegistry(token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -492,6 +549,60 @@ function Admin() {
                       </button>
                       <small>{seller.commissionRatePercent == null ? "No commission policy configured" : `Current approved rate: ${seller.commissionRatePercent}%`}</small>
                     </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="admin-seller-applications admin-brand-verification-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">TRUST & CATALOGUE QUALITY</p>
+                <h2>Brand Verification</h2>
+                <p>Review evidence before marking a catalogue brand verified. This is a KARVIO review status, not a trademark or authorization certificate.</p>
+              </div>
+              <button type="button" onClick={() => loadBrandRegistry()} disabled={loading}>Refresh brands</button>
+            </div>
+            {brandRegistry.length === 0 ? (
+              <div className="admin-seller-empty">No active approved catalogue brands found.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {brandRegistry.map((brand) => (
+                  <article className="admin-seller-card" key={brand.slug}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{brand.name}</h3><span>{brand.verificationStatus}</span></div>
+                      <strong>{brand.productCount} products</strong>
+                    </div>
+                    <p>Categories: {(brand.categories || []).join(", ") || "—"}</p>
+                    {brand.evidenceUrl && <p>Evidence: <a href={brand.evidenceUrl} target="_blank" rel="noreferrer">Open reviewed evidence</a></p>}
+                    {brand.adminNote && <p>Review note: {brand.adminNote}</p>}
+                    {brand.reviewedAt && <small>Last reviewed: {new Date(brand.reviewedAt).toLocaleString("en-IN")}</small>}
+                    <div className="admin-payout-actions">
+                      <button type="button" disabled={loadingBrandAudit === brand.slug} onClick={() => loadBrandAudit(brand.slug)}>
+                        {loadingBrandAudit === brand.slug ? "Loading audit..." : brandAudit[brand.slug] ? "Refresh audit history" : "View audit history"}
+                      </button>
+                      <button type="button" disabled={updatingId === `brand:${brand.slug}` || brand.verificationStatus === "verified"} onClick={() => updateBrandVerification(brand, "verified")}>
+                        {updatingId === `brand:${brand.slug}` ? "Saving..." : "Verify with evidence"}
+                      </button>
+                      <button type="button" className="admin-seller-reject" disabled={updatingId === `brand:${brand.slug}` || brand.verificationStatus === "rejected"} onClick={() => updateBrandVerification(brand, "rejected")}>Reject claim</button>
+                      {brand.verificationStatus !== "unverified" && <button type="button" disabled={updatingId === `brand:${brand.slug}`} onClick={() => updateBrandVerification(brand, "unverified")}>Reset to unverified</button>}
+                    </div>
+                    {Object.prototype.hasOwnProperty.call(brandAudit, brand.slug) && (
+                      <div className="admin-seller-details" aria-live="polite">
+                        <h4>Verification audit history</h4>
+                        {brandAudit[brand.slug].length === 0 ? (
+                          <p>No audit events recorded for this brand.</p>
+                        ) : brandAudit[brand.slug].map((event) => (
+                          <article className="admin-seller-card" key={event._id}>
+                            <p><strong>{event.previousStatus}</strong> → <strong>{event.newStatus}</strong></p>
+                            <p>{event.createdAt ? new Date(event.createdAt).toLocaleString("en-IN") : "Date unavailable"} · Admin: {event.adminId || "—"}</p>
+                            {event.note && <p>Note: {event.note}</p>}
+                            {event.evidenceUrl && <p>Evidence: <a href={event.evidenceUrl} target="_blank" rel="noreferrer">Open evidence</a></p>}
+                          </article>
+                        ))}
+                      </div>
+                    )}
                   </article>
                 ))}
               </div>

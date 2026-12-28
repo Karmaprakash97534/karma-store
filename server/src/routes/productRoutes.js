@@ -1,6 +1,8 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const BrandRegistry = require("../models/BrandRegistry");
+const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
 
 const router = express.Router();
@@ -113,17 +115,116 @@ router.get("/brands", async (req, res, next) => {
       },
       { $sort: { name: 1 } },
     ]);
-    const brands = rows.map((brand) => ({
-      name: brand.name,
-      slug: brand._id.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
-      productCount: brand.productCount,
-      categories: brand.categories.filter(Boolean).sort(),
-      verificationStatus: "unverified",
-    }));
+    const registry = await BrandRegistry.find({ normalizedName: { $in: rows.map((brand) => brand._id) } }).lean();
+    const registryByName = new Map(registry.map((record) => [record.normalizedName, record]));
+    const brands = rows.map((brand) => {
+      const slug = brand._id.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const record = registryByName.get(brand._id);
+      return {
+        name: brand.name,
+        slug,
+        productCount: brand.productCount,
+        categories: brand.categories.filter(Boolean).sort(),
+        verificationStatus: record?.verificationStatus || "unverified",
+        verificationEvidenceUrl: record?.evidenceUrl || "",
+        verificationReviewedAt: record?.reviewedAt || null,
+      };
+    });
     return res.json({ success: true, count: brands.length, brands });
   } catch (error) {
     next(error);
+  }
+});
+
+// Admin brand verification is based on active, approved catalogue brands only.
+router.get("/admin/brands", requireAdmin, async (req, res, next) => {
+  try {
+    const rows = await Product.aggregate([
+      { $match: { active: true, approvalStatus: { $in: ["approved", null] }, brand: { $type: "string", $ne: "" } } },
+      { $set: { normalizedBrand: { $toLower: { $trim: { input: "$brand" } } }, displayBrand: { $trim: { input: "$brand" } } } },
+      { $match: { normalizedBrand: { $ne: "" } } },
+      { $group: { _id: "$normalizedBrand", name: { $first: "$displayBrand" }, productCount: { $sum: 1 }, categories: { $addToSet: "$category" } } },
+      { $sort: { name: 1 } },
+    ]);
+    const records = await BrandRegistry.find({ normalizedName: { $in: rows.map((brand) => brand._id) } }).lean();
+    const byName = new Map(records.map((record) => [record.normalizedName, record]));
+    const brands = rows.map((brand) => {
+      const slug = brand._id.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const record = byName.get(brand._id);
+      return { name: brand.name, slug, productCount: brand.productCount, categories: brand.categories.filter(Boolean).sort(),
+        verificationStatus: record?.verificationStatus || "unverified", evidenceUrl: record?.evidenceUrl || "",
+        adminNote: record?.adminNote || "", reviewedAt: record?.reviewedAt || null };
+    });
+    return res.json({ success: true, count: brands.length, brands });
+  } catch (error) { next(error); }
+});
+
+router.patch("/admin/brands/:slug/verification", requireAdmin, async (req, res) => {
+  const slug = String(req.params.slug || "").trim().toLowerCase();
+  const status = String(req.body?.status || "");
+  const evidenceUrl = String(req.body?.evidenceUrl || "").trim();
+  const note = String(req.body?.note || "").trim();
+  if (!slug || slug.length > 100 || !["unverified", "verified", "rejected"].includes(status))
+    return res.status(400).json({ success: false, message: "A valid brand slug and verification status are required." });
+  if (evidenceUrl.length > 500 || note.length > 500)
+    return res.status(400).json({ success: false, message: "Evidence URL and note must be 500 characters or fewer." });
+  if (status === "verified") {
+    try { const parsed = new URL(evidenceUrl); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid"); }
+    catch { return res.status(400).json({ success: false, message: "A valid HTTP or HTTPS evidence URL is required to verify a brand." }); }
+  }
+  if (status === "rejected" && !note)
+    return res.status(400).json({ success: false, message: "A review note is required when rejecting a brand claim." });
+  try {
+    const rows = await Product.aggregate([
+      { $match: { active: true, approvalStatus: { $in: ["approved", null] }, brand: { $type: "string", $ne: "" } } },
+      { $set: { normalizedBrand: { $toLower: { $trim: { input: "$brand" } } }, displayBrand: { $trim: { input: "$brand" } } } },
+      { $match: { normalizedBrand: { $ne: "" } } },
+      { $group: { _id: "$normalizedBrand", name: { $first: "$displayBrand" } } },
+    ]);
+    const matches = rows.filter((brand) => brand._id.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === slug);
+    if (!matches.length) return res.status(404).json({ success: false, message: "Active approved catalogue brand not found." });
+    if (matches.length > 1) return res.status(409).json({ success: false, message: "Brand slug is ambiguous. Resolve the naming collision before verification." });
+    const source = matches[0], normalizedName = source._id;
+    const session = await mongoose.startSession();
+    let saved;
+    try {
+      await session.withTransaction(async () => {
+        const current = await BrandRegistry.findOne({ normalizedName }).session(session);
+        const previousStatus = current?.verificationStatus || "unverified";
+        saved = await BrandRegistry.findOneAndUpdate({ normalizedName }, { $set: {
+          name: source.name, normalizedName, slug, verificationStatus: status,
+          evidenceUrl: status === "verified" ? evidenceUrl : "", adminNote: note,
+          reviewedByAdminId: String(req.admin.id), reviewedAt: new Date(),
+        } }, { upsert: true, new: true, runValidators: true, session, setDefaultsOnInsert: true });
+        await BrandVerificationAudit.create([{
+          brandRegistryId: saved._id, brandName: source.name, previousStatus, newStatus: status,
+          evidenceUrl: status === "verified" ? evidenceUrl : "", note, adminId: String(req.admin.id),
+        }], { session });
+      });
+    } finally { await session.endSession(); }
+    return res.json({ success: true, message: "Brand verification status and audit history saved.", brand: {
+      name: saved.name, slug: saved.slug, verificationStatus: saved.verificationStatus,
+      evidenceUrl: saved.evidenceUrl, adminNote: saved.adminNote, reviewedAt: saved.reviewedAt,
+    } });
+  } catch (error) {
+    console.error("Brand verification update error:", error.message);
+    return res.status(500).json({ success: false, message: "Brand verification could not be saved." });
+  }
+});
+
+router.get("/admin/brands/:slug/audit", requireAdmin, async (req, res) => {
+  const slug = String(req.params.slug || "").trim().toLowerCase();
+  if (!slug || slug.length > 100) return res.status(400).json({ success: false, message: "Invalid brand slug." });
+  try {
+    const records = await BrandRegistry.find({ slug }).select("_id").lean();
+    if (!records.length) return res.json({ success: true, count: 0, audit: [] });
+    if (records.length > 1) return res.status(409).json({ success: false, message: "Brand slug is ambiguous." });
+    const audit = await BrandVerificationAudit.find({ brandRegistryId: records[0]._id }).sort({ createdAt: -1 }).limit(100).lean();
+    return res.json({ success: true, count: audit.length, audit });
+  } catch (error) {
+    console.error("Brand verification audit lookup error:", error.message);
+    return res.status(500).json({ success: false, message: "Brand audit history could not be loaded." });
   }
 });
 
