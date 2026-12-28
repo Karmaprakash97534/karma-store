@@ -21,7 +21,8 @@ test("seller onboarding works from public application through admin approval, ac
   process.env.ADMIN_JWT_SECRET = "karvio-ci-admin-secret-at-least-32-bytes-long";
   process.env.SELLER_JWT_SECRET = "karvio-ci-seller-secret-at-least-32-bytes-long";
 
-  const email = `seller-onboarding-${process.pid}-${Date.now()}@example.test`;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const email = `seller-onboarding-${suffix}@example.test`;
   let applicationId;
   let server;
 
