@@ -415,3 +415,95 @@
 .admin-test-not-run{margin-top:10px;background:#f3f4f6;color:#4b5563}
 .admin-ai-steps{margin-top:10px;color:#4b5563;font-size:13px}.admin-ai-steps ol{padding-left:22px;line-height:1.6}
 @media(max-width:700px){.admin-ai-testing{padding:16px}.admin-ai-testing-heading,.admin-ollama-heading,.admin-ollama-actions,.admin-test-case-title{align-items:stretch;flex-direction:column}.admin-ai-testing-controls{width:100%;min-width:0}}
+
+
+/* KARVIO marketplace operations dashboard shell */
+.admin-dashboard-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 1150px;
+  margin: 0 auto 18px;
+  padding: 12px;
+  border: 1px solid #d9e2ec;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 4px 16px rgba(15, 35, 55, 0.06);
+  backdrop-filter: blur(12px);
+}
+.admin-dashboard-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid #d5e0eb;
+  border-radius: 7px;
+  color: #17324d;
+  background: #f7fafc;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.admin-dashboard-nav a:hover,
+.admin-dashboard-nav a:focus-visible {
+  border-color: #087e8b;
+  color: #075e68;
+  background: #e9f7f8;
+  outline: none;
+}
+.admin-overview {
+  max-width: 1150px;
+  margin: 0 auto 18px;
+  padding: 22px;
+  border: 1px solid #dce5ed;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffffff 0%, #f4f8fb 100%);
+}
+.admin-overview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.admin-overview-heading h2 { margin: 3px 0 0; }
+.admin-overview-heading > span { color: #607286; font-size: 12px; }
+.admin-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.admin-overview-grid article {
+  display: grid;
+  gap: 10px;
+  min-height: 92px;
+  padding: 16px;
+  border: 1px solid #dce5ed;
+  border-radius: 9px;
+  background: #fff;
+}
+.admin-overview-grid article span {
+  color: #607286;
+  font-size: 12px;
+  font-weight: 600;
+}
+.admin-overview-grid article strong {
+  color: #17324d;
+  font-size: 28px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.admin-page [id^="admin-"] { scroll-margin-top: 84px; }
+@media (max-width: 760px) {
+  .admin-dashboard-nav { position: static; }
+  .admin-overview-heading { align-items: flex-start; flex-direction: column; }
+  .admin-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .admin-overview-grid { grid-template-columns: 1fr; }
+  .admin-dashboard-nav a { flex: 1 1 auto; justify-content: center; }
+}
