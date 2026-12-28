@@ -8,12 +8,15 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const sellerRoutes = require("../routes/sellerRoutes");
 const { signAccessToken } = require("../utils/sellerAuth");
+const { signAdminToken } = require("../utils/adminAuth");
 
 test("seller order inbox isolates mixed-seller orders and updates only owned fulfillment lines", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
   assert.ok(uri, "TEST_MONGODB_URI must point to the CI MongoDB service");
   const previousSecret = process.env.SELLER_JWT_SECRET;
+  const previousAdminSecret = process.env.ADMIN_JWT_SECRET;
   process.env.SELLER_JWT_SECRET = "karvio-ci-seller-secret-at-least-32-bytes-long";
+  process.env.ADMIN_JWT_SECRET = "karvio-ci-admin-secret-at-least-32-bytes-long";
 
   const suffix = `${process.pid}-${Date.now()}`;
   const emails = [`seller-a-${suffix}@example.test`, `seller-b-${suffix}@example.test`];
@@ -90,6 +93,37 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       return { status: response.status, body: await response.json() };
     }
 
+    async function adminRequest(path, options = {}, authenticated = true) {
+      const response = await fetch(baseUrl + path, {
+        ...options,
+        headers: {
+          ...(options.body ? { "content-type": "application/json" } : {}),
+          ...(authenticated ? { authorization: `Bearer ${signAdminToken()}` } : {}),
+          ...(options.headers || {}),
+        },
+      });
+      return { status: response.status, body: await response.json() };
+    }
+
+    const adminDenied = await adminRequest("/api/v1/sellers/admin/accounts", {}, false);
+    assert.equal(adminDenied.status, 401);
+    const adminAccounts = await adminRequest("/api/v1/sellers/admin/accounts");
+    assert.equal(adminAccounts.status, 200);
+    assert.equal(adminAccounts.body.count, 2);
+
+    const commissionSaved = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
+      method: "PATCH",
+      body: JSON.stringify({ commissionRatePercent: 10.5 }),
+    });
+    assert.equal(commissionSaved.status, 200);
+    assert.equal(commissionSaved.body.seller.commissionRateBps, 1050);
+
+    const invalidCommission = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
+      method: "PATCH",
+      body: JSON.stringify({ commissionRatePercent: 100.001 }),
+    });
+    assert.equal(invalidCommission.status, 400);
+
     const summaryResponse = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(summaryResponse.status, 200);
     assert.equal(summaryResponse.body.summary.grossSales, 100);
@@ -160,6 +194,24 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(invalidTransition.status, 409);
 
+    const shipped = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Shipped" }),
+    });
+    assert.equal(shipped.status, 200);
+    const delivered = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Delivered" }),
+    });
+    assert.equal(delivered.status, 200);
+
+    const deliveredSummary = await request("/api/v1/sellers/me/summary", sellerIds[0]);
+    assert.equal(deliveredSummary.status, 200);
+    assert.equal(deliveredSummary.body.summary.deliveredSales, 100);
+    assert.equal(deliveredSummary.body.summary.commissionRatePercent, 10.5);
+    assert.equal(deliveredSummary.body.summary.estimatedCommission, 10.5);
+    assert.equal(deliveredSummary.body.summary.estimatedAfterCommission, 89.5);
+
     const notOwned = await Order.create({
       customer: {
         name: "Other Customer",
@@ -192,5 +244,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     }
     if (previousSecret === undefined) delete process.env.SELLER_JWT_SECRET;
     else process.env.SELLER_JWT_SECRET = previousSecret;
+    if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
+    else process.env.ADMIN_JWT_SECRET = previousAdminSecret;
   }
 });
