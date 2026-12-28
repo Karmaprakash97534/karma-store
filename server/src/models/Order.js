@@ -10,6 +10,8 @@ const orderItemSchema = new mongoose.Schema(
     },
     // Optional for legacy orders created before seller allocation was introduced.
     sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
+    // Commission rate captured at checkout; later admin policy edits must not rewrite history.
+    commissionRateBps: { type: Number, min: 0, max: 10000, default: null },
     fulfillmentStatus: {
       type: String,
       enum: ["Pending", "Processing", "Shipped", "Delivered"],
