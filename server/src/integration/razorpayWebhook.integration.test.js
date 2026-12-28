@@ -283,7 +283,6 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal(stillCancelled.paymentStatus, "REFUND_PENDING");
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    await PaymentAttempt.deleteOne({ _id: attempt._id });
     await PaymentAttempt.deleteMany({ _id: { $in: [attempt._id, ...[lateAttempt, failedAttempt, cancelledAttempt].filter(Boolean).map((item) => item._id)] } });
     await Order.deleteMany({ _id: { $in: [order._id, ...[lateOrder, failedOrder, cancelledOrder].filter(Boolean).map((item) => item._id)] } });
     if (failedProduct) await Product.deleteOne({ _id: failedProduct._id });
