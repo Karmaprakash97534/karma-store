@@ -176,6 +176,15 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(refunded.status, 200);
     assert.ok(refunded.body.returnRequest.refundedAt);
     assert.equal(refunded.body.returnRequest.refundAmount, 998);
+    assert.equal(refunded.body.returnRequest.statusHistory.length, 4);
+    assert.deepEqual(refunded.body.returnRequest.statusHistory.map((event) => event.status), [
+      "Requested", "Approved", "Received", "Refunded",
+    ]);
+    assert.equal(refunded.body.returnRequest.statusHistory[0].actor, "customer");
+    assert.equal(refunded.body.returnRequest.statusHistory[1].actor, "admin");
+    assert.equal(refunded.body.returnRequest.statusHistory[2].restockable, false);
+    assert.equal(refunded.body.returnRequest.statusHistory[3].externalRefundReference, `UTR-RETURN-${suffix}`);
+
 
     const duplicateRefund = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
       method: "PATCH",
@@ -186,6 +195,8 @@ test("customer returns require delivered orders and refunds require an external 
     const saved = await ReturnRequest.findById(returnId).lean();
     assert.equal(saved.refundAmountPaise, 99800);
     assert.equal(saved.externalRefundReference, `UTR-RETURN-${suffix}`);
+    assert.equal(saved.statusHistory.length, 4, "every valid status transition must append one audit event");
+
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
