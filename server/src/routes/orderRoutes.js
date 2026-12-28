@@ -34,14 +34,33 @@ router.post("/", async (req, res) => {
     });
   }
 
-  if (!/^[6-9]\d{9}$/.test(String(phone).trim())) {
+  const normalizedCustomerName = customerName.trim();
+  const normalizedPhone = phone.trim();
+  const normalizedAddress = shippingAddress.trim();
+  const normalizedCity = city.trim();
+  const normalizedState = state.trim();
+  const normalizedPincode = pincode.trim();
+
+  if (
+    normalizedCustomerName.length > 100 ||
+    normalizedAddress.length > 300 ||
+    normalizedCity.length > 80 ||
+    normalizedState.length > 80
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Customer details ki maximum length cross ho gayi hai.",
+    });
+  }
+
+  if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
     return res.status(400).json({
       success: false,
       message: "Sahi 10-digit Indian mobile number enter karein.",
     });
   }
 
-  if (!/^\d{6}$/.test(String(pincode).trim())) {
+  if (!/^\d{6}$/.test(normalizedPincode)) {
     return res.status(400).json({
       success: false,
       message: "Sahi 6-digit PIN code enter karein.",
@@ -61,7 +80,8 @@ router.post("/", async (req, res) => {
       !item || typeof item !== "object" || Array.isArray(item) ||
       !mongoose.isValidObjectId(item.productId) ||
       !Number.isInteger(item.quantity) || item.quantity < 1 ||
-      typeof item.size !== "string" || !item.size.trim()
+      typeof item.size !== "string" || !item.size.trim() ||
+      item.size.trim().length > 40
     ) {
       return res.status(400).json({
         success: false,
@@ -170,12 +190,12 @@ router.post("/", async (req, res) => {
 
       const created = await Order.create([{
         customer: {
-          name: customerName.trim(),
-          phone: String(phone).trim(),
-          address: shippingAddress.trim(),
-          city: city.trim(),
-          state: state.trim(),
-          pincode: String(pincode).trim(),
+          name: normalizedCustomerName,
+          phone: normalizedPhone,
+          address: normalizedAddress,
+          city: normalizedCity,
+          state: normalizedState,
+          pincode: normalizedPincode,
         },
         items: orderItems,
         subtotal,
