@@ -638,6 +638,26 @@ function Admin() {
                       {item.restockable !== null && <p><strong>Resellable:</strong> {item.restockable ? "Yes" : "No"} (inventory is not adjusted automatically)</p>}
                       {item.externalRefundReference && <p><strong>External refund reference:</strong> {item.externalRefundReference}</p>}
                     </div>
+                    <div className="admin-return-history" aria-label="Return status history">
+                      <h4>Status history</h4>
+                      {(item.statusHistory || []).length === 0 ? (
+                        <p className="admin-muted">No history recorded for this legacy request.</p>
+                      ) : (
+                        <ol>
+                          {item.statusHistory.map((event, index) => (
+                            <li key={`${event.status}-${event.createdAt || index}`}>
+                              <strong>{event.status}</strong>
+                              <span>{event.createdAt ? new Date(event.createdAt).toLocaleString("en-IN") : "Date unavailable"}</span>
+                              <span>{event.actor === "admin" ? `Admin ${event.adminId || ""}` : "Customer submitted request"}</span>
+                              {event.note && <p>Note: {event.note}</p>}
+                              {event.inspectionNote && <p>Inspection: {event.inspectionNote}</p>}
+                              {event.restockable !== null && event.restockable !== undefined && <p>Resellable: {event.restockable ? "Yes" : "No"}</p>}
+                              {event.externalRefundReference && <p>Refund reference: {event.externalRefundReference}</p>}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
                     <div className="admin-payout-actions">
                       {item.status === "Requested" && <>
                         <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Approved")}>Approve return</button>

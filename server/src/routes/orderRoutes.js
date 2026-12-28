@@ -315,6 +315,7 @@ router.post("/:id/returns", async (req, res) => {
       refundAmountPaise,
       reason,
       customerNote: note,
+      statusHistory: [{ status: "Requested", actor: "customer", note }],
     });
     return res.status(201).json({
       success: true,
@@ -418,9 +419,17 @@ router.patch("/admin/returns/:id", requireAdmin, async (req, res) => {
       ...(status === "Received" ? { inspectionNote, restockable: req.body.restockable } : {}),
       ...(status === "Refunded" ? { externalRefundReference, refundedAt: new Date() } : {}),
     };
+    const historyEvent = {
+      status,
+      actor: "admin",
+      adminId: String(req.admin.id),
+      note: adminNote,
+      ...(status === "Received" ? { inspectionNote, restockable: req.body.restockable } : {}),
+      ...(status === "Refunded" ? { externalRefundReference } : {}),
+    };
     const saved = await ReturnRequest.findOneAndUpdate(
       { _id: current._id, status: current.status },
-      { $set: update },
+      { $set: update, $push: { statusHistory: historyEvent } },
       { new: true, runValidators: true }
     );
     if (!saved) return res.status(409).json({ success: false, message: "Return request concurrently update hui. Refresh karke retry karein." });

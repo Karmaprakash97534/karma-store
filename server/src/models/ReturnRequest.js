@@ -1,5 +1,16 @@
 const mongoose = require("mongoose");
 
+const returnStatusHistorySchema = new mongoose.Schema({
+  status: { type: String, enum: ["Requested", "Approved", "Rejected", "Received", "Refunded"], required: true },
+  actor: { type: String, enum: ["customer", "admin"], required: true },
+  adminId: { type: String, default: null },
+  note: { type: String, default: "", maxlength: 500 },
+  inspectionNote: { type: String, default: "", maxlength: 500 },
+  restockable: { type: Boolean, default: null },
+  externalRefundReference: { type: String, default: null, maxlength: 120 },
+  createdAt: { type: Date, default: Date.now, required: true },
+}, { _id: false });
+
 const returnRequestSchema = new mongoose.Schema(
   {
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", required: true, index: true },
@@ -17,6 +28,7 @@ const returnRequestSchema = new mongoose.Schema(
       required: true,
     },
     customerNote: { type: String, default: "", maxlength: 500 },
+    statusHistory: { type: [returnStatusHistorySchema], default: [] },
     status: {
       type: String,
       enum: ["Requested", "Approved", "Rejected", "Received", "Refunded"],

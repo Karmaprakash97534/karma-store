@@ -330,3 +330,44 @@
 .admin-return-section .admin-seller-details{margin-top:12px}
 .admin-return-section .admin-seller-details p{overflow-wrap:anywhere}
 .admin-return-section .admin-payout-actions{margin-top:14px}
+
+
+.admin-return-history {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid #e8e8e2;
+  border-radius: 8px;
+  background: #fbfcf9;
+}
+.admin-return-history h4 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.admin-return-history ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+}
+.admin-return-history li {
+  padding: 0 0 10px 4px;
+  border-bottom: 1px solid #e8e8e2;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.admin-return-history li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.admin-return-history li > strong,
+.admin-return-history li > span {
+  display: block;
+}
+.admin-return-history li > span {
+  color: #69705f;
+  font-size: 12px;
+}
+.admin-return-history li p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
