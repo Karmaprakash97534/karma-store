@@ -31,6 +31,7 @@ function Admin() {
   const [applications, setApplications] = useState([]);
   const [sellerAccounts, setSellerAccounts] = useState([]);
   const [payoutRequests, setPayoutRequests] = useState([]);
+  const [returnRequests, setReturnRequests] = useState([]);
   const [commissionDrafts, setCommissionDrafts] = useState({});
   const [savingCommissionId, setSavingCommissionId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
@@ -112,6 +113,46 @@ function Admin() {
       setPayoutRequests(Array.isArray(result.payouts) ? result.payouts : []);
     } catch (err) {
       setError(err.message || "Payout requests load nahi hui.");
+    }
+  }
+
+  async function loadReturnRequests(token = adminToken) {
+    try {
+      const result = await apiRequest(`${ORDERS_URL}/admin/returns`, {}, token);
+      setReturnRequests(Array.isArray(result.returns) ? result.returns : []);
+    } catch (err) {
+      setError(err.message || "Return requests load nahi hui.");
+    }
+  }
+
+  async function updateReturnRequest(returnId, status) {
+    const payload = { status };
+    if (status === "Received") {
+      const restockChoice = window.prompt("Inspection ke baad item resellable hai? yes/no enter karein:");
+      if (!restockChoice || !["yes", "no"].includes(restockChoice.trim().toLowerCase())) return;
+      payload.restockable = restockChoice.trim().toLowerCase() === "yes";
+      payload.inspectionNote = window.prompt("Inspection note (optional):") || "";
+    }
+    if (status === "Refunded") {
+      const reference = window.prompt("Actual external refund transfer ka UTR/payment reference enter karein:");
+      if (!reference?.trim()) return;
+      payload.externalRefundReference = reference.trim();
+    }
+    payload.adminNote = window.prompt("Admin note (optional):") || "";
+    setUpdatingId(returnId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${ORDERS_URL}/admin/returns/${returnId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      setReturnRequests((current) => current.map((item) => item._id === returnId ? { ...item, ...result.returnRequest } : item));
+      setMessage(result.message || `Return request ${status.toLowerCase()}.`);
+    } catch (err) {
+      setError(err.message || "Return request update nahi hui.");
+    } finally {
+      setUpdatingId("");
     }
   }
 
@@ -240,7 +281,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token)]);
+      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token), loadReturnRequests(token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -282,6 +323,7 @@ function Admin() {
     setApplications([]);
     setSellerAccounts([]);
     setPayoutRequests([]);
+    setReturnRequests([]);
     setCommissionDrafts({});
     setActivationDetails(null);
     setError("");
@@ -431,6 +473,49 @@ function Admin() {
                         {savingCommissionId === seller._id ? "Saving..." : "Save approved rate"}
                       </button>
                       <small>{seller.commissionRatePercent == null ? "No commission policy configured" : `Current approved rate: ${seller.commissionRatePercent}%`}</small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="admin-seller-applications admin-return-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">CUSTOMER CARE</p>
+                <h2>Returns & Refunds</h2>
+                <p>Review requests, record physical inspection, and enter a payment reference only after an external refund is actually sent.</p>
+              </div>
+              <button type="button" onClick={() => loadReturnRequests()} disabled={loading}>Refresh returns</button>
+            </div>
+            {returnRequests.length === 0 ? (
+              <div className="admin-seller-empty">No return requests yet.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {returnRequests.map((item) => (
+                  <article className="admin-seller-card" key={item._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{item.productName} · Size {item.size}</h3><span>{item.status}</span></div>
+                      <strong>{money(item.refundAmount)}</strong>
+                    </div>
+                    <div className="admin-seller-details">
+                      <p><strong>Order:</strong> {item.orderId}</p>
+                      <p><strong>Item index:</strong> {item.itemIndex} · <strong>Quantity:</strong> {item.requestedQuantity}</p>
+                      <p><strong>Reason:</strong> {item.reason}</p>
+                      <p><strong>Customer note:</strong> {item.customerNote || "—"}</p>
+                      <p><strong>Created:</strong> {item.createdAt ? new Date(item.createdAt).toLocaleString("en-IN") : "—"}</p>
+                      {item.inspectionNote && <p><strong>Inspection:</strong> {item.inspectionNote}</p>}
+                      {item.restockable !== null && <p><strong>Resellable:</strong> {item.restockable ? "Yes" : "No"} (inventory is not adjusted automatically)</p>}
+                      {item.externalRefundReference && <p><strong>External refund reference:</strong> {item.externalRefundReference}</p>}
+                    </div>
+                    <div className="admin-payout-actions">
+                      {item.status === "Requested" && <>
+                        <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Approved")}>Approve return</button>
+                        <button type="button" className="admin-seller-reject" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Rejected")}>Reject return</button>
+                      </>}
+                      {item.status === "Approved" && <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Received")}>Record received & inspected</button>}
+                      {item.status === "Received" && <button type="button" disabled={updatingId === item._id} onClick={() => updateReturnRequest(item._id, "Refunded")}>Record external refund</button>}
                     </div>
                   </article>
                 ))}
