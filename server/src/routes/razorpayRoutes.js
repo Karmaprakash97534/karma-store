@@ -236,7 +236,8 @@ router.post("/verify", async (req, res) => {
     const attempt = await PaymentAttempt.findOne({ razorpayOrderId: providerOrderId, provider: "razorpay" });
     if (!attempt) return res.status(404).json({ success: false, message: "Payment attempt not found." });
     if (attempt.status === "CAPTURED") return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
-    if (Date.now() > attempt.expiresAt.getTime()) return res.status(409).json({ success: false, message: "Payment attempt expired. Contact support if money was deducted." });
+    // Even an expired attempt must be checked with the provider: a delayed capture
+    // needs refund reconciliation instead of being silently left unrecorded.
 
     const credentials = getRazorpayTestCredentials();
     if (!verifyCheckoutSignature({ orderId: providerOrderId, paymentId, signature, keySecret: credentials.keySecret })) {
@@ -254,21 +255,74 @@ router.post("/verify", async (req, res) => {
     }
 
     const session = await mongoose.startSession();
+    let verificationStatus = "CAPTURED";
     try {
       await session.withTransaction(async () => {
         const current = await PaymentAttempt.findById(attempt._id).session(session);
         if (!current) throw new Error("Payment attempt not found.");
-        if (current.status === "CAPTURED") return;
-        if (current.status !== "CREATED" && current.status !== "AUTHORIZED") throw new Error("Payment attempt is no longer payable.");
-        current.status = "CAPTURED";
+        if (current.status === "CAPTURED") {
+          verificationStatus = "CAPTURED";
+          return;
+        }
+        if (current.status === "REFUND_PENDING") {
+          verificationStatus = "REFUND_PENDING";
+          return;
+        }
+        if (current.status === "REFUNDED") {
+          verificationStatus = "REFUNDED";
+          return;
+        }
+
+        // Only a live attempt for a still-pending order may confirm fulfilment.
+        // A delayed capture after expiry/cancellation must be recorded for refund.
+        const attemptExpired = !current.expiresAt || current.expiresAt.getTime() <= Date.now();
+        const attemptPayable = ["CREATED", "AUTHORIZED"].includes(current.status) && !attemptExpired;
+        const orderUpdate = attemptPayable
+          ? await Order.updateOne(
+              { _id: current.orderId, status: "Pending", paymentStatus: "PENDING" },
+              { $set: { paymentStatus: "PAID", status: "Confirmed" } },
+              { session }
+            )
+          : { matchedCount: 0 };
+
         current.razorpayPaymentId = paymentId;
         current.verifiedAt = new Date();
         current.capturedAt = new Date();
+        if (orderUpdate.matchedCount !== 1) {
+          current.status = "REFUND_PENDING";
+          current.failureCode = "ORDER_NOT_PAYABLE_AFTER_CAPTURE";
+          current.reconciliation = {
+            status: "REQUIRED",
+            reason: "CAPTURE_AFTER_TERMINAL_ATTEMPT",
+            providerPaymentId: paymentId,
+            detectedAt: current.capturedAt,
+          };
+          await current.save({ session });
+          await Order.updateOne(
+            { _id: current.orderId, paymentStatus: { $in: ["PENDING", "FAILED"] } },
+            { $set: { paymentStatus: "REFUND_PENDING" } },
+            { session }
+          );
+          verificationStatus = "REFUND_PENDING";
+          return;
+        }
+
+        current.status = "CAPTURED";
         await current.save({ session });
-        await Order.updateOne({ _id: current.orderId, paymentStatus: { $ne: "PAID" } }, { $set: { paymentStatus: "PAID", status: "Confirmed" } }, { session });
       }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
     } finally {
       await session.endSession();
+    }
+    if (verificationStatus === "REFUND_PENDING") {
+      return res.status(202).json({
+        success: true,
+        status: "REFUND_PENDING",
+        orderId: attempt.orderId,
+        message: "Payment was captured after the order became unavailable. It has been flagged for refund review; the order was not confirmed.",
+      });
+    }
+    if (verificationStatus === "REFUNDED") {
+      return res.status(200).json({ success: true, status: "REFUNDED", orderId: attempt.orderId });
     }
     return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
   } catch (error) {
