@@ -345,6 +345,22 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const unresolvedOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(unresolvedOrder.status, "Pending");
     assert.equal(unresolvedOrder.paymentStatus, "PENDING");
+
+    // An empty receipt search can be provider-visibility lag, not proof that
+    // Razorpay failed to create the order. It must remain unresolved as well.
+    global.fetch = async (requestUrl) => {
+      assert.equal(new URL(requestUrl).searchParams.get("receipt"), ambiguousReceipt);
+      return { ok: true, status: 200, json: async () => ({ items: [] }) };
+    };
+    const emptyResult = await postJson(url, body, { "Idempotency-Key": ambiguousKey });
+    assert.equal(emptyResult.status, 202);
+    assert.equal(emptyResult.body.code, "CHECKOUT_RECONCILIATION_PENDING");
+    const stillUnresolvedAttempt = await PaymentAttempt.findById(ambiguousAttempt._id).lean();
+    assert.equal(stillUnresolvedAttempt.razorpayOrderId, null);
+    assert.equal(stillUnresolvedAttempt.failureCode, "PROVIDER_ORDER_OUTCOME_UNKNOWN");
+    const stillPendingOrder = await Order.findById(ambiguousOrder._id).lean();
+    assert.equal(stillPendingOrder.status, "Pending");
+    assert.equal(stillPendingOrder.paymentStatus, "PENDING");
     await PaymentAttempt.deleteOne({ _id: ambiguousAttempt._id });
     await Order.deleteOne({ _id: ambiguousOrder._id });
   } finally {
