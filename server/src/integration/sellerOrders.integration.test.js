@@ -246,15 +246,17 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(excessivePayout.status, 409);
 
-    const payoutRequest = await request("/api/v1/sellers/me/payouts", sellerIds[0], {
+    const concurrentPayoutResults = await Promise.all([60, 60].map((value) => request("/api/v1/sellers/me/payouts", sellerIds[0], {
       method: "POST",
-      body: JSON.stringify({ amount: 30, sellerNote: "Test payout" }),
-    });
-    assert.equal(payoutRequest.status, 201);
+      body: JSON.stringify({ amount: value, sellerNote: "Concurrent payout test" }),
+    })));
+    assert.equal(concurrentPayoutResults.filter((result) => result.status === 201).length, 1);
+    assert.equal(concurrentPayoutResults.filter((result) => result.status === 409).length, 1);
+    const payoutRequest = concurrentPayoutResults.find((result) => result.status === 201);
     payoutIds.push(payoutRequest.body.payout._id);
     const reservedWallet = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
-    assert.equal(reservedWallet.body.wallet.available, 59.5);
-    assert.equal(reservedWallet.body.wallet.reservedForPayouts, 30);
+    assert.equal(reservedWallet.body.wallet.available, 29.5);
+    assert.equal(reservedWallet.body.wallet.reservedForPayouts, 60);
 
     const payoutWithoutReference = await adminRequest(`/api/v1/sellers/admin/payouts/${payoutRequest.body.payout._id}`, {
       method: "PATCH",
@@ -272,12 +274,12 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(payoutPaid.status, 200);
     const paidWallet = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
-    assert.equal(paidWallet.body.wallet.available, 59.5);
-    assert.equal(paidWallet.body.wallet.paidOut, 30);
+    assert.equal(paidWallet.body.wallet.available, 29.5);
+    assert.equal(paidWallet.body.wallet.paidOut, 60);
 
     const rejectedPayout = await request("/api/v1/sellers/me/payouts", sellerIds[0], {
       method: "POST",
-      body: JSON.stringify({ amount: 20 }),
+      body: JSON.stringify({ amount: 5 }),
     });
     assert.equal(rejectedPayout.status, 201);
     payoutIds.push(rejectedPayout.body.payout._id);
@@ -287,8 +289,8 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(rejectResult.status, 200);
     const afterRejectWallet = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
-    assert.equal(afterRejectWallet.body.wallet.available, 59.5);
-    assert.equal(afterRejectWallet.body.wallet.reservedForPayouts, 30);
+    assert.equal(afterRejectWallet.body.wallet.available, 29.5);
+    assert.equal(afterRejectWallet.body.wallet.reservedForPayouts, 60);
 
     const ledgerRows = await SellerLedger.find({ orderId: order._id }).lean();
     assert.equal(ledgerRows.length, 2);
