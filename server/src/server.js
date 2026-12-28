@@ -9,6 +9,7 @@ const productRoutes = require("./routes/productRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const { getHealthStatus } = require("./utils/healthStatus");
 
 const app = express();
 
@@ -44,11 +45,8 @@ app.use(cors({
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/v1/health", (req, res) => {
-  res.json({
-    success: true,
-    message: "KARVIO API is running",
-    database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
-  });
+  const health = getHealthStatus(mongoose.connection.readyState);
+  res.status(health.httpStatus).json(health.body);
 });
 
 app.use("/api/v1/products", productRoutes);
