@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./SellerPortal.css";
 import SellerOrders from "./SellerOrders";
+import SellerSummary from "./SellerSummary";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -279,7 +280,7 @@ export default function SellerPortal() {
           <p className="seller-portal-kicker">PARTNER SPACE</p>
           <h2>{seller?.businessName || "Seller dashboard"}</h2>
           <p>{seller?.email || "Loading account..."}</p>
-          <a href="#overview">Overview</a><a href="#orders">My orders</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
+          <a href="#overview">Overview</a><a href="#earnings">Sales & earnings</a><a href="#orders">My orders</a><a href="#inventory">My inventory</a><a href="#add-product">Add product</a>
           <a href="/">Visit storefront ↗</a>
         </aside>
         <section className="seller-main">
@@ -317,6 +318,7 @@ export default function SellerPortal() {
               </tbody></table></div>
             )}
           </section>
+          <SellerSummary token={token} />
           <SellerOrders token={token} />
           <p className="seller-dashboard-footnote">Manage only the order items allocated to your seller account. Customer order totals and other sellers' items remain outside your seller controls.</p>
         </section>
