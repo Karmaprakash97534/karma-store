@@ -37,7 +37,9 @@ export default function SellerWallet({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { Promise.resolve().then(loadWallet); }, [loadWallet]);
+  // This effect synchronizes the wallet view with the remote seller wallet API.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { loadWallet(); }, [loadWallet]);
 
   async function requestPayout(event) {
     event.preventDefault();
