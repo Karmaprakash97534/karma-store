@@ -319,8 +319,8 @@ router.post("/:id/returns", async (req, res) => {
     }
     const item = order.items[itemIndex];
     if (!item) return res.status(404).json({ success: false, message: "Selected order item nahi mila." });
-    if (quantity > item.quantity) {
-      return res.status(400).json({ success: false, message: "Return quantity ordered quantity se zyada nahi ho sakti." });
+    if (quantity !== item.quantity) {
+      return res.status(400).json({ success: false, message: "MVP mein ek order line ka full quantity return request ek hi baar submit hota hai." });
     }
 
     const refundAmountPaise = Math.round(Number(item.price) * 100) * quantity;
