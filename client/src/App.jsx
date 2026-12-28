@@ -367,6 +367,11 @@ function StoreApp() {
         });
         const created = await createResponse.json().catch(() => ({ success: false, message: "Backend ne valid JSON response nahi diya." }));
         if (!createResponse.ok || !created.success || !created.payment) {
+          // Rotate the key only when the API confirms the prior attempt is terminal.
+          // Network errors and ambiguous provider responses must retain the key.
+          if (created.code === "CHECKOUT_ATTEMPT_NOT_PAYABLE") {
+            clearRazorpayAttemptKey();
+          }
           throw new Error(created.message || "Online payment start nahi ho saka.");
         }
 
