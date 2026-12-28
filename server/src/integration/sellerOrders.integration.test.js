@@ -326,7 +326,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     if (mongoose.connection.readyState === 1) {
       if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
       if (productIds.length) await Product.deleteMany({ _id: { $in: productIds } });
-      if (ledgerIds.length) await SellerLedger.deleteMany({ _id: { $in: ledgerIds } });
+      if (orderIds.length) await SellerLedger.deleteMany({ orderId: { $in: orderIds } });
       if (payoutIds.length) await SellerPayoutRequest.deleteMany({ _id: { $in: payoutIds } });
       if (sellerIds.length) await Seller.deleteMany({ _id: { $in: sellerIds } });
       if (applicationIds.length) await SellerApplication.deleteMany({ _id: { $in: applicationIds } });
