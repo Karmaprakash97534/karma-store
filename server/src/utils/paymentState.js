@@ -1,7 +1,7 @@
 "use strict";
 
 const TRANSITIONS = Object.freeze({
-  CREATED: new Set(["AUTHORIZED", "FAILED", "CANCELLED", "EXPIRED"]),
+  CREATED: new Set(["AUTHORIZED", "CAPTURED", "FAILED", "CANCELLED", "EXPIRED"]),
   AUTHORIZED: new Set(["CAPTURED", "FAILED", "REFUND_PENDING"]),
   CAPTURED: new Set(["REFUND_PENDING"]),
   FAILED: new Set(),

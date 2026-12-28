@@ -1,0 +1,130 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const express = require("express");
+const mongoose = require("mongoose");
+const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
+const webhookRoutes = require("../routes/razorpayWebhook");
+const { createWebhookSignature } = require("../utils/razorpaySecurity");
+
+test("Razorpay webhook verifies raw bytes and applies payment updates idempotently", async (t) => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI replica-set MongoDB service");
+  const previousSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const webhookSecret = "karvio-ci-webhook-secret";
+  process.env.RAZORPAY_WEBHOOK_SECRET = webhookSecret;
+  await mongoose.connect(uri);
+
+  const suffix = `${process.pid}-${Date.now()}`;
+  const order = await Order.create({
+    customer: {
+      name: "KARVIO Payment Test",
+      phone: "9876543210",
+      address: "Test Street",
+      city: "Hyderabad",
+      state: "Telangana",
+      pincode: "500001",
+    },
+    items: [{
+      productId: new mongoose.Types.ObjectId(),
+      name: "Payment test product",
+      price: 125,
+      size: "M",
+      quantity: 1,
+    }],
+    subtotal: 125,
+    shippingFee: 0,
+    total: 125,
+    paymentMethod: "Razorpay",
+  });
+  const attempt = await PaymentAttempt.create({
+    orderId: order._id,
+    amountPaise: 12500,
+    idempotencyKey: `webhook-test-${suffix}`,
+    razorpayOrderId: `order_test_${suffix}`,
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+  });
+
+  const app = express();
+  app.use(
+    "/api/v1/payments/razorpay/webhook",
+    express.raw({ type: "application/json" }),
+    webhookRoutes
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/payments/razorpay/webhook`;
+
+  async function sendEvent(eventName, eventId, entity, validSignature = true) {
+    const rawBody = Buffer.from(JSON.stringify({
+      event: eventName,
+      payload: { payment: { entity } },
+    }));
+    const signature = createWebhookSignature({ rawBody, webhookSecret });
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": eventId,
+        "x-razorpay-signature": validSignature ? signature : "0".repeat(64),
+      },
+      body: rawBody,
+    });
+    return { status: response.status, body: await response.json() };
+  }
+
+  const paymentEntity = {
+    id: `pay_test_${suffix}`,
+    order_id: attempt.razorpayOrderId,
+    amount: attempt.amountPaise,
+    currency: "INR",
+  };
+
+  try {
+    const invalid = await sendEvent("payment.captured", "evt-invalid", paymentEntity, false);
+    assert.equal(invalid.status, 400);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CREATED");
+
+    const amountMismatch = await sendEvent("payment.captured", "evt-mismatch", {
+      ...paymentEntity,
+      amount: 1,
+    });
+    assert.equal(amountMismatch.status, 409);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CREATED");
+
+    const captured = await sendEvent("payment.captured", "evt-captured", paymentEntity);
+    assert.equal(captured.status, 200);
+    const savedAttempt = await PaymentAttempt.findById(attempt._id).lean();
+    assert.equal(savedAttempt.status, "CAPTURED");
+    assert.deepEqual(savedAttempt.webhookEventIds, ["evt-captured"]);
+    assert.equal(savedAttempt.razorpayPaymentId, paymentEntity.id);
+
+    const savedOrder = await Order.findById(order._id).lean();
+    assert.equal(savedOrder.paymentStatus, "PAID");
+    assert.equal(savedOrder.status, "Confirmed");
+
+    const duplicate = await sendEvent("payment.captured", "evt-captured", paymentEntity);
+    assert.equal(duplicate.status, 200);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).webhookEventIds.length, 1);
+
+    const lateFailure = await sendEvent("payment.failed", "evt-late-failure", {
+      ...paymentEntity,
+      error_code: "PAYMENT_DECLINED",
+    });
+    assert.equal(lateFailure.status, 200);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CAPTURED");
+    assert.equal((await Order.findById(order._id)).paymentStatus, "PAID");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await PaymentAttempt.deleteOne({ _id: attempt._id });
+    await Order.deleteOne({ _id: order._id });
+    await mongoose.disconnect();
+    if (previousSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    else process.env.RAZORPAY_WEBHOOK_SECRET = previousSecret;
+  }
+});
