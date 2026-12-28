@@ -59,6 +59,7 @@ const orderSchema = new mongoose.Schema(
     },
     codCollectedAt: { type: Date, default: null },
     codCollectedByAdminId: { type: String, default: null },
+    deliveredAt: { type: Date, default: null, index: true },
   },
   { timestamps: true }
 );
