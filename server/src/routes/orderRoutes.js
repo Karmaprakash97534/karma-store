@@ -314,6 +314,9 @@ router.post("/:id/returns", async (req, res) => {
     if (order.status !== "Delivered") {
       return res.status(409).json({ success: false, message: "Return request sirf Delivered order ke liye submit ho sakti hai." });
     }
+    if (order.paymentMethod === "COD" && !order.codCollectedAt) {
+      return res.status(409).json({ success: false, message: "COD collection admin se confirm hone ke baad hi return request submit ho sakti hai." });
+    }
     const item = order.items[itemIndex];
     if (!item) return res.status(404).json({ success: false, message: "Selected order item nahi mila." });
     if (quantity > item.quantity) {
@@ -350,6 +353,33 @@ router.post("/:id/returns", async (req, res) => {
     }
     console.error("Customer return request error:", error.message);
     return res.status(500).json({ success: false, message: "Return request submit nahi ho saki." });
+  }
+});
+
+// COD-only orders without marketplace seller lines also need an explicit collection record.
+router.post("/admin/:id/confirm-cod", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+  try {
+    const order = await Order.findById(req.params.id).lean();
+    if (!order) return res.status(404).json({ success: false, message: "Order nahi mila." });
+    if (order.paymentMethod !== "COD" || order.status !== "Delivered") {
+      return res.status(409).json({ success: false, message: "Only fully delivered COD orders can be confirmed." });
+    }
+    if (order.items.some((item) => item.sellerId)) {
+      return res.status(409).json({ success: false, message: "Seller orders must use the seller-ledger COD confirmation workflow." });
+    }
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, status: "Delivered", codCollectedAt: null },
+      { $set: { codCollectedAt: new Date(), codCollectedByAdminId: String(req.admin.id) } },
+      { new: true }
+    );
+    if (!updated) return res.status(409).json({ success: false, message: "COD collection already confirmed or order changed. Refresh and retry." });
+    res.json({ success: true, message: "COD collection recorded. Return requests can now be submitted.", order: updated });
+  } catch (error) {
+    console.error("COD collection record error:", error.message);
+    res.status(500).json({ success: false, message: "COD collection could not be recorded." });
   }
 });
 
