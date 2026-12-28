@@ -105,4 +105,44 @@ async function createRazorpayOrder({
   };
 }
 
-module.exports = { createRazorpayOrder, validateOrderInput };
+
+async function fetchRazorpayOrdersByReceipt({ receipt, credentials = getRazorpayTestCredentials(), fetchImpl = globalThis.fetch }) {
+  if (typeof receipt !== "string" || !receipt.trim() || receipt.length > 40) {
+    throw new TypeError("A valid Razorpay receipt is required.");
+  }
+  if (!credentials?.keyId || !credentials?.keySecret || credentials.mode !== "test") {
+    throw providerError("Razorpay test credentials are not configured on the server.", { requestNotSent: true });
+  }
+  if (typeof fetchImpl !== "function") {
+    throw providerError("This Node.js runtime does not provide fetch.", { requestNotSent: true });
+  }
+  const authorization = Buffer.from(`${credentials.keyId}:${credentials.keySecret}`, "utf8").toString("base64");
+  let response;
+  try {
+    const url = new URL(RAZORPAY_ORDERS_URL);
+    url.searchParams.set("receipt", receipt.trim());
+    url.searchParams.set("count", "100");
+    response = await fetchImpl(url.toString(), {
+      method: "GET",
+      headers: { Authorization: `Basic ${authorization}` },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw providerError("Razorpay order reconciliation is temporarily unavailable.", { outcomeUnknown: true });
+  }
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw providerError("Razorpay reconciliation response was unreadable.", { outcomeUnknown: true }); }
+  if (!response.ok || !payload || !Array.isArray(payload.items)) {
+    throw providerError("Razorpay order reconciliation could not be confirmed.", { outcomeUnknown: true });
+  }
+  return payload.items.map((item) => ({
+    id: item?.id,
+    amount: item?.amount,
+    currency: item?.currency,
+    receipt: item?.receipt,
+    notes: item?.notes,
+  }));
+}
+
+module.exports = { createRazorpayOrder, fetchRazorpayOrdersByReceipt, validateOrderInput };
