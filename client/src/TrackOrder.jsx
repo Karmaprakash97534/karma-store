@@ -14,6 +14,13 @@ function TrackOrder() {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [returnItemIndex, setReturnItemIndex] = useState(null);
+  const [returnQuantity, setReturnQuantity] = useState(1);
+  const [returnReason, setReturnReason] = useState("Damaged");
+  const [returnNote, setReturnNote] = useState("");
+  const [returnSubmitting, setReturnSubmitting] = useState(false);
+  const [returnError, setReturnError] = useState("");
+  const [returnNotice, setReturnNotice] = useState("");
 
   async function findOrder(event) {
     event.preventDefault();
@@ -32,6 +39,42 @@ function TrackOrder() {
       setError(err.message || "Order status check nahi ho paaya.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function submitReturn(event) {
+    event.preventDefault();
+    if (!order || returnItemIndex == null) return;
+    setReturnSubmitting(true);
+    setReturnError("");
+    setReturnNotice("");
+    try {
+      const response = await fetch(`${ORDER_API}/${encodeURIComponent(order._id)}/returns`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phone.trim(), itemIndex: returnItemIndex, quantity: Number(returnQuantity), reason: returnReason, note: returnNote }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.message || "Return request submit nahi hui.");
+      setOrder((current) => ({
+        ...current,
+        returnRequests: [...(current.returnRequests || []), {
+          _id: result.returnRequest.id,
+          itemIndex: returnItemIndex,
+          requestedQuantity: result.returnRequest.requestedQuantity,
+          reason: returnReason,
+          status: result.returnRequest.status,
+          createdAt: new Date().toISOString(),
+        }],
+      }));
+      setReturnNotice(result.message || "Return request submit ho gayi.");
+      setReturnItemIndex(null);
+      setReturnNote("");
+      setReturnQuantity(1);
+    } catch (err) {
+      setReturnError(err.message || "Return request submit nahi hui.");
+    } finally {
+      setReturnSubmitting(false);
     }
   }
 
@@ -63,9 +106,39 @@ function TrackOrder() {
             <p className="track-date">Placed on {order.createdAt ? new Date(order.createdAt).toLocaleString("en-IN") : "—"}</p>
             <div className="track-items">
               {(order.items || []).map((item, index) => (
-                <div className="track-item" key={`${order._id}-${index}`}>
-                  <span>{item.name} · {item.size} × {item.quantity}</span>
-                  <strong>{money(item.price * item.quantity)}</strong>
+                <div className="track-item-wrap" key={`${order._id}-${index}`}>
+                  <div className="track-item">
+                    <span>{item.name} · {item.size} × {item.quantity}</span>
+                    <strong>{money(item.price * item.quantity)}</strong>
+                  </div>
+                  {(() => {
+                    const existingReturn = (order.returnRequests || []).find((entry) => entry.itemIndex === index);
+                    if (existingReturn) return <p className="track-return-status">Return: {existingReturn.status} · Qty {existingReturn.requestedQuantity}</p>;
+                    if (order.status !== "Delivered") return null;
+                    return (
+                      <div className="track-return-action">
+                        {returnItemIndex === index ? (
+                          <form onSubmit={submitReturn} className="track-return-form">
+                            <label>Quantity<input type="number" min="1" max={item.quantity} value={returnQuantity} onChange={(event) => setReturnQuantity(event.target.value)} required /></label>
+                            <label>Reason
+                              <select value={returnReason} onChange={(event) => setReturnReason(event.target.value)}>
+                                <option value="Damaged">Damaged</option>
+                                <option value="Wrong item">Wrong item</option>
+                                <option value="Size or fit">Size or fit</option>
+                                <option value="Not as described">Not as described</option>
+                                <option value="Other">Other</option>
+                              </select>
+                            </label>
+                            <label>Additional details (optional)<textarea maxLength={500} value={returnNote} onChange={(event) => setReturnNote(event.target.value)} /></label>
+                            <div className="track-return-buttons">
+                              <button type="submit" disabled={returnSubmitting}>{returnSubmitting ? "Submitting..." : "Submit return request"}</button>
+                              <button type="button" className="track-return-cancel" onClick={() => { setReturnItemIndex(null); setReturnError(""); }}>Cancel</button>
+                            </div>
+                          </form>
+                        ) : <button type="button" className="track-return-open" onClick={() => { setReturnItemIndex(index); setReturnQuantity(1); setReturnError(""); }}>Request return</button>}
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
@@ -75,6 +148,9 @@ function TrackOrder() {
               <span>Total</span><strong>{money(order.total)}</strong>
             </div>
             <p className="track-payment">Payment method: {order.paymentMethod || "COD"}</p>
+            {returnError && <p className="track-error" role="alert">{returnError}</p>}
+            {returnNotice && <p className="track-return-notice" role="status">{returnNotice}</p>}
+            <p className="track-return-policy-note">Return requests are reviewed by KARVIO support. Refunds are recorded only after an actual external payment; shipping charges are not included in the item refund amount.</p>
           </section>
         )}
       </section>
