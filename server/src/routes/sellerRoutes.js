@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Order = require("../models/Order");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const requireSeller = require("../middleware/requireSeller");
@@ -369,6 +370,86 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
   } catch (error) {
     console.error("Seller product archive error:", error.message);
     res.status(500).json({ success: false, message: "Product could not be archived." });
+  }
+});
+
+// Seller order inbox. Only order lines allocated to the authenticated seller are returned.
+router.get("/me/orders", requireSeller, async (req, res) => {
+  try {
+    const orders = await Order.find({ "items.sellerId": req.seller._id })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    const sellerOrders = orders.map((order) => ({
+      _id: order._id,
+      createdAt: order.createdAt,
+      customer: order.customer,
+      paymentMethod: order.paymentMethod,
+      items: order.items.filter((item) => String(item.sellerId) === String(req.seller._id)),
+    }));
+
+    res.json({ success: true, count: sellerOrders.length, orders: sellerOrders });
+  } catch (error) {
+    console.error("Seller orders fetch error:", error.message);
+    res.status(500).json({ success: false, message: "Seller orders could not be loaded." });
+  }
+});
+
+// Sellers may advance only their own order lines through the fulfillment workflow.
+router.patch("/me/orders/:id/status", requireSeller, async (req, res) => {
+  const { id } = req.params;
+  const nextStatus = String(req.body?.status || "");
+  const transitions = {
+    Pending: "Processing",
+    Processing: "Shipped",
+    Shipped: "Delivered",
+  };
+
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: "Invalid order ID." });
+  }
+  if (!["Processing", "Shipped", "Delivered"].includes(nextStatus)) {
+    return res.status(400).json({ success: false, message: "Invalid seller fulfillment status." });
+  }
+
+  try {
+    const order = await Order.findOne({
+      _id: id,
+      items: { $elemMatch: { sellerId: req.seller._id } },
+    }).lean();
+    if (!order) return res.status(404).json({ success: false, message: "Order not found for this seller." });
+
+    const sellerItems = order.items.filter(
+      (item) => String(item.sellerId) === String(req.seller._id)
+    );
+    const currentStatuses = [...new Set(sellerItems.map((item) => item.fulfillmentStatus || "Pending"))];
+    if (currentStatuses.length !== 1 || transitions[currentStatuses[0]] !== nextStatus) {
+      return res.status(409).json({ success: false, message: "Invalid or outdated fulfillment transition. Refresh seller orders and try again." });
+    }
+
+    const currentStatus = currentStatuses[0];
+    const result = await Order.updateOne(
+      {
+        _id: id,
+        items: { $elemMatch: { sellerId: req.seller._id, fulfillmentStatus: currentStatus } },
+      },
+      { $set: { "items.$[sellerItem].fulfillmentStatus": nextStatus } },
+      {
+        arrayFilters: [
+          { "sellerItem.sellerId": req.seller._id, "sellerItem.fulfillmentStatus": currentStatus },
+        ],
+      }
+    );
+
+    if (result.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, message: "Order changed concurrently. Refresh seller orders and try again." });
+    }
+
+    res.json({ success: true, message: "Seller fulfillment status updated.", status: nextStatus });
+  } catch (error) {
+    console.error("Seller order status update error:", error.message);
+    res.status(500).json({ success: false, message: "Seller order status could not be updated." });
   }
 });
 
