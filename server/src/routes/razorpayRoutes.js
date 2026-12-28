@@ -83,9 +83,19 @@ router.post("/orders", async (req, res) => {
       if (existing.requestFingerprint !== requestFingerprint) {
         return res.status(409).json({ success: false, message: "Idempotency-Key was already used for different checkout details. Generate a new key." });
       }
-      const order = await Order.findById(existing.orderId).select("_id subtotal shippingFee total").lean();
+      const order = await Order.findById(existing.orderId).select("_id subtotal shippingFee total status paymentStatus").lean();
       if (!order || !existing.razorpayOrderId) {
         return res.status(409).json({ success: false, message: "This checkout attempt is already being processed. Retry shortly with the same key." });
+      }
+      const attemptExpired = !existing.expiresAt || new Date(existing.expiresAt).getTime() <= Date.now();
+      const attemptPayable = ["CREATED", "AUTHORIZED"].includes(existing.status) &&
+        !attemptExpired && order.status === "Pending" && order.paymentStatus === "PENDING";
+      if (!attemptPayable) {
+        return res.status(409).json({
+          success: false,
+          code: "CHECKOUT_ATTEMPT_NOT_PAYABLE",
+          message: "This payment attempt is no longer payable. Refresh checkout and start a new payment only after checking your payment status.",
+        });
       }
       return res.json({
         success: true,
