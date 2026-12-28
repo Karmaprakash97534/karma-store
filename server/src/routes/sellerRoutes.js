@@ -373,6 +373,61 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
   }
 });
 
+// Seller sales summary. Amounts are gross item sales; platform commission and settlement
+// are intentionally excluded until an admin-approved commission policy exists.
+router.get("/me/summary", requireSeller, async (req, res) => {
+  try {
+    const [summary] = await Order.aggregate([
+      { $match: { "items.sellerId": req.seller._id } },
+      { $unwind: "$items" },
+      { $match: { "items.sellerId": req.seller._id } },
+      {
+        $group: {
+          _id: null,
+          grossSales: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
+          deliveredSales: {
+            $sum: {
+              $cond: [
+                { $eq: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                { $multiply: ["$items.price", "$items.quantity"] },
+                0,
+              ],
+            },
+          },
+          unitsSold: { $sum: "$items.quantity" },
+          activeOrderIds: {
+            $addToSet: {
+              $cond: [
+                { $ne: [{ $ifNull: ["$items.fulfillmentStatus", "Pending"] }, "Delivered"] },
+                "$_id",
+                null,
+              ],
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          grossSales: 1,
+          deliveredSales: 1,
+          unitsSold: 1,
+          activeOrders: { $size: { $filter: { input: "$activeOrderIds", as: "orderId", cond: { $ne: ["$orderId", null] } } } },
+        },
+      },
+    ]);
+
+    res.json({
+      success: true,
+      summary: summary || { grossSales: 0, deliveredSales: 0, unitsSold: 0, activeOrders: 0 },
+      note: "Gross item sales only. Commission, fees, refunds and payable settlement are not calculated yet.",
+    });
+  } catch (error) {
+    console.error("Seller summary error:", error.message);
+    res.status(500).json({ success: false, message: "Seller sales summary could not be loaded." });
+  }
+});
+
 // Seller order inbox. Only order lines allocated to the authenticated seller are returned.
 router.get("/me/orders", requireSeller, async (req, res) => {
   try {
