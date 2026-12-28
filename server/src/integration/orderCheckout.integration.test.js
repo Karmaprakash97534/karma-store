@@ -13,6 +13,7 @@ test("order checkout reserves stock atomically and replays duplicate requests sa
   const suffix = `${process.pid}-${Date.now()}`;
   const slug = `checkout-idempotency-${suffix}`;
   let product;
+  let scarceProduct;
   let server;
 
   try {
@@ -80,13 +81,40 @@ test("order checkout reserves stock atomically and replays duplicate requests sa
 
     const refreshedProduct = await Product.findById(product._id).lean();
     assert.equal(refreshedProduct.stock, 3, "simultaneous and repeated requests must reserve stock only once");
+
     assert.equal(await Order.countDocuments({ idempotencyKey: key }), 1);
+
+    // Two distinct customers compete for the final unit. Conditional stock
+    // reservation must allow only one checkout to commit.
+    scarceProduct = await Product.create({
+      name: "KARVIO Last Unit Race Test",
+      slug: `checkout-last-unit-${suffix}`,
+      category: "Testing",
+      price: 299,
+      sizes: ["One Size"],
+      stock: 1,
+      active: true,
+    });
+    const competingPayload = {
+      ...payload,
+      items: [{ productId: String(scarceProduct._id), quantity: 1, size: "One Size" }],
+    };
+    const [buyerOne, buyerTwo] = await Promise.all([
+      place(competingPayload, `karvio-buyer-one-${suffix}`),
+      place(competingPayload, `karvio-buyer-two-${suffix}`),
+    ]);
+    const outcomes = [buyerOne, buyerTwo];
+    assert.equal(outcomes.filter((result) => result.status === 201).length, 1);
+    assert.equal(outcomes.filter((result) => result.status === 409).length, 1);
+    assert.equal((await Product.findById(scarceProduct._id)).stock, 0);
+    assert.equal(await Order.countDocuments({ "items.productId": scarceProduct._id }), 1);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
-      if (product) {
-        await Order.deleteMany({ "items.productId": product._id });
-        await Product.deleteOne({ _id: product._id });
+      const cleanupIds = [product?._id, scarceProduct?._id].filter(Boolean);
+      if (cleanupIds.length) {
+        await Order.deleteMany({ "items.productId": { $in: cleanupIds } });
+        await Product.deleteMany({ _id: { $in: cleanupIds } });
       }
       await mongoose.disconnect();
     }
