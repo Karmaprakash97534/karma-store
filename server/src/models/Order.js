@@ -19,7 +19,9 @@ const orderItemSchema = new mongoose.Schema(
 
 const orderSchema = new mongoose.Schema(
   {
-    customer: {
+    idempotencyKey: { type: String, trim: true, minlength: 16, maxlength: 128 },
+    requestHash: { type: String, match: /^[a-f0-9]{64}$/ },
+  customer: {
       name: { type: String, required: true, trim: true },
       phone: { type: String, required: true, trim: true },
       address: { type: String, required: true, trim: true },
@@ -51,5 +53,7 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+orderSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("Order", orderSchema);
