@@ -20,6 +20,36 @@ const API_BASE_URL = (
 const API_URL = `${API_BASE_URL}/api/v1/products`;
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
 const CART_KEY = "karvioCart";
+const RAZORPAY_ATTEMPT_STORAGE_KEY = "karvioRazorpayCheckoutAttempt";
+
+function getRazorpayAttemptKey(payload) {
+  const fingerprint = JSON.stringify(payload);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RAZORPAY_ATTEMPT_STORAGE_KEY) || "null");
+    if (saved?.fingerprint === fingerprint && typeof saved.key === "string" && saved.key) {
+      return saved.key;
+    }
+  } catch {
+    // A fresh key is generated if browser storage is unavailable or corrupted.
+  }
+  const key = window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `karvio-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    sessionStorage.setItem(RAZORPAY_ATTEMPT_STORAGE_KEY, JSON.stringify({ fingerprint, key }));
+  } catch {
+    // The current request still has a stable key for this page lifetime.
+  }
+  return key;
+}
+
+function clearRazorpayAttemptKey() {
+  try {
+    sessionStorage.removeItem(RAZORPAY_ATTEMPT_STORAGE_KEY);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
 
 function loadRazorpayCheckout() {
   if (window.Razorpay) return Promise.resolve(true);
@@ -121,6 +151,7 @@ function StoreApp() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cod");
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -328,9 +359,7 @@ function StoreApp() {
 
       if (paymentMethod === "razorpay") {
         await loadRazorpayCheckout();
-        const idempotencyKey = window.crypto?.randomUUID
-          ? window.crypto.randomUUID()
-          : `karvio-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const idempotencyKey = getRazorpayAttemptKey(checkoutPayload);
         const createResponse = await fetch(`${API_BASE_URL}/api/v1/payments/razorpay/orders`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
@@ -363,6 +392,7 @@ function StoreApp() {
                 throw new Error(verified.message || "Payment confirmation is pending. Please do not pay again.");
               }
               const paidOrderId = String(verified.orderId || created.order?.id || "CONFIRMED");
+              clearRazorpayAttemptKey();
               setCart([]);
               setCheckoutOpen(false);
               setCartOpen(false);
@@ -384,6 +414,7 @@ function StoreApp() {
         };
         const checkout = new window.Razorpay(options);
         checkout.on("payment.failed", (failure) => {
+          clearRazorpayAttemptKey();
           setOrderMessage(failure?.error?.description || "Payment failed. If money was deducted, wait for verification before retrying.");
           setPlacingOrder(false);
         });
