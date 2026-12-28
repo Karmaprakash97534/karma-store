@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const { signAdminToken } = require("../utils/adminAuth");
@@ -12,12 +13,9 @@ function safeEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
   const a = Buffer.from(left);
   const b = Buffer.from(right);
-  return a.length === b.length && a.length > 0 && cryptoTimingSafeEqual(a, b);
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
 }
 
-function cryptoTimingSafeEqual(a, b) {
-  return require("crypto").timingSafeEqual(a, b);
-}
 
 router.post("/login", async (req, res) => {
   const expected = process.env.ADMIN_PASSWORD;
