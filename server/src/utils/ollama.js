@@ -125,13 +125,16 @@ async function generateTestSuggestions({ module, requirement }) {
   }
 
   const testCases = parsed.testCases.map((item, index) => {
-    const priority = ["critical", "high", "medium"].includes(item.priority) ? item.priority : "medium";
+    // Treat malformed model entries as empty suggestions instead of allowing
+    // null or primitive values to crash the API response normalization.
+    const safeItem = item && typeof item === "object" && !Array.isArray(item) ? item : {};
+    const priority = ["critical", "high", "medium"].includes(safeItem.priority) ? safeItem.priority : "medium";
     return {
       id: `OLLAMA-${String(index + 1).padStart(3, "0")}`,
-      title: String(item.title || "Untitled suggestion").slice(0, 240),
-      preconditions: String(item.preconditions || "").slice(0, 500),
-      steps: Array.isArray(item.steps) ? item.steps.slice(0, 10).map((step) => String(step).slice(0, 500)) : [],
-      expectedResult: String(item.expectedResult || "").slice(0, 500),
+      title: String(safeItem.title || "Untitled suggestion").slice(0, 240),
+      preconditions: String(safeItem.preconditions || "").slice(0, 500),
+      steps: Array.isArray(safeItem.steps) ? safeItem.steps.slice(0, 10).map((step) => String(step).slice(0, 500)) : [],
+      expectedResult: String(safeItem.expectedResult || "").slice(0, 500),
       priority,
       status: "not-run",
       generatedBy: "ollama",
