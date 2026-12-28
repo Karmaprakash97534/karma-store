@@ -54,3 +54,5 @@ jobs:
           node --check server/src/middleware/requireAdmin.js
           node --check server/src/utils/adminAuth.js
           node --check server/src/models/SellerApplication.js
+          node --check server/src/models/ReturnRequest.js
+          node --check server/src/integration/returns.integration.test.js
