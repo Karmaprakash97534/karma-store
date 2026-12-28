@@ -7,8 +7,33 @@ const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { canTransitionOrderStatus } = require("../utils/orderStatus");
+const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
+const CHECKOUT_RATE_LIMIT = 20;
+const CHECKOUT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+
+async function checkCheckoutRateLimit(req, res) {
+  const key = createRateLimitKey("checkout", req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const result = await consumeRateLimit({
+      collection: mongoose.connection.collection("seller_rate_limits"),
+      key,
+      limit: CHECKOUT_RATE_LIMIT,
+      windowMs: CHECKOUT_RATE_LIMIT_WINDOW_MS,
+    });
+    if (!result.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({ success: false, message: "Too many checkout attempts. Please wait before trying again." });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Checkout rate-limit storage error:", error.message);
+    res.status(503).json({ success: false, message: "Checkout protection is temporarily unavailable. Please try again shortly." });
+    return false;
+  }
+}
 
 router.post("/", async (req, res) => {
   const {
@@ -72,6 +97,8 @@ router.post("/", async (req, res) => {
     const id = String(item.productId);
     stockTotals.set(id, (stockTotals.get(id) || 0) + item.quantity);
   }
+
+  if (!(await checkCheckoutRateLimit(req, res))) return;
 
   const session = await mongoose.startSession();
   let order;

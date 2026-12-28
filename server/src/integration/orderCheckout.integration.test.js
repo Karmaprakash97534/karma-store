@@ -6,6 +6,7 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const checkoutRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
+const { createRateLimitKey } = require("../utils/sellerRateLimit");
 
 test("checkout atomically decrements stock and prevents overselling", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -134,6 +135,30 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.ok(cancellations.every((result) => result.status === 200), JSON.stringify(cancellations));
     assert.equal((await Order.findById(cancellableOrder._id).lean()).status, "Cancelled");
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
+    
+    // Checkout attempts are limited per client IP after request validation.
+    // Three checkout attempts above reached the limiter; 17 more reach the
+    // configured limit of 20, and the next attempt must receive HTTP 429.
+    const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
+    const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
+    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    for (let attempt = 0; attempt < 17; attempt += 1) {
+      const limited = await placeOrder({
+        ...payload,
+        items: [{ productId: String(product._id), quantity: 1, size: "M" }],
+      });
+      assert.notEqual(limited.status, 429, `attempt ${attempt + 4} should remain within the limit`);
+    }
+    const blockedCheckout = await placeOrder();
+    assert.equal(blockedCheckout.status, 429);
+    const retryAfter = Number((await fetch(baseUrl + "/api/v1/orders/", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    })).headers.get("retry-after"));
+    assert.ok(Number.isInteger(retryAfter) && retryAfter > 0, "rate-limited checkout must provide Retry-After");
+    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await Product.deleteOne({ _id: product._id });
