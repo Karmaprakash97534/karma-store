@@ -1,0 +1,206 @@
+"use strict";
+
+const express = require("express");
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const Product = require("../models/Product");
+const Seller = require("../models/Seller");
+const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
+const { createRazorpayOrder } = require("../utils/razorpayClient");
+const { getRazorpayTestCredentials, verifyCheckoutSignature } = require("../utils/razorpaySecurity");
+
+const router = express.Router();
+const ATTEMPT_TTL_MS = 30 * 60 * 1000;
+
+function validateCustomer(body) {
+  const fields = ["customerName", "phone", "shippingAddress", "city", "state", "pincode"];
+  if (fields.some((field) => typeof body?.[field] !== "string" || !body[field].trim())) {
+    return "Customer ki saari details bharna zaroori hai.";
+  }
+  if (!/^[6-9]\d{9}$/.test(body.phone.trim())) return "Sahi 10-digit Indian mobile number enter karein.";
+  if (!/^\d{6}$/.test(body.pincode.trim())) return "Sahi 6-digit PIN code enter karein.";
+  if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) return "Cart mein valid products add karein.";
+  const totals = new Map();
+  for (const item of body.items) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        !mongoose.isValidObjectId(item.productId) ||
+        !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20 ||
+        typeof item.size !== "string" || !item.size.trim()) return "Cart mein kisi product ki details galat hain.";
+    const id = String(item.productId);
+    totals.set(id, (totals.get(id) || 0) + item.quantity);
+  }
+  return totals;
+}
+
+router.post("/orders", async (req, res) => {
+  const idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(idempotencyKey)) {
+    return res.status(400).json({ success: false, message: "A valid Idempotency-Key header is required." });
+  }
+  let totals;
+  try {
+    totals = validateCustomer(req.body || {});
+    if (typeof totals === "string") return res.status(400).json({ success: false, message: totals });
+    const existing = await PaymentAttempt.findOne({ idempotencyKey }).lean();
+    if (existing) {
+      const order = await Order.findById(existing.orderId).select("_id subtotal shippingFee total").lean();
+      if (!order || !existing.razorpayOrderId) {
+        return res.status(409).json({ success: false, message: "This checkout attempt is already being processed. Retry shortly with the same key." });
+      }
+      const credentials = getRazorpayTestCredentials();
+      return res.json({
+        success: true,
+        order: { id: order._id, subtotal: order.subtotal, shippingFee: order.shippingFee, total: order.total },
+        payment: { provider: "razorpay", keyId: credentials.keyId, orderId: existing.razorpayOrderId, amount: existing.amountPaise, currency: existing.currency, attemptId: existing._id, status: existing.status },
+      });
+    }
+
+    const body = req.body;
+    const session = await mongoose.startSession();
+    let order;
+    let attempt;
+    try {
+      await session.withTransaction(async () => {
+        const productIds = [...totals.keys()];
+        const products = await Product.find({ _id: { $in: productIds }, active: true }).session(session).lean();
+        if (products.length !== productIds.length) {
+          const error = new Error("Koi product available nahi hai. Cart refresh karein."); error.status = 400; throw error;
+        }
+        const productMap = new Map(products.map((p) => [String(p._id), p]));
+        for (const [id, quantity] of totals) {
+          const product = productMap.get(id);
+          if (!product || product.stock < quantity) {
+            const error = new Error(product ? product.name + " ka required stock available nahi hai." : "Product unavailable."); error.status = 409; throw error;
+          }
+        }
+        const sellerIds = [...new Set(products.map((p) => p.sellerId).filter(Boolean).map(String))];
+        const sellers = sellerIds.length
+          ? await Seller.find({ _id: { $in: sellerIds }, status: "active" }).select("_id commissionRateBps").session(session).lean()
+          : [];
+        const commissions = new Map(sellers.map((s) => [String(s._id), s.commissionRateBps]));
+        const activeSellerIds = new Set(sellers.map((s) => String(s._id)));
+        const unavailable = products.find((p) => p.sellerId && !activeSellerIds.has(String(p.sellerId)));
+        if (unavailable) { const error = new Error(unavailable.name + " is currently unavailable from its seller."); error.status = 409; throw error; }
+
+        const orderItems = body.items.map((item) => {
+          const product = productMap.get(String(item.productId));
+          const size = item.size.trim();
+          if (!Array.isArray(product.sizes) || !product.sizes.includes(size)) {
+            const error = new Error(product.name + " ke liye selected size available nahi hai."); error.status = 400; throw error;
+          }
+          return {
+            productId: product._id, sellerId: product.sellerId || null,
+            commissionRateBps: product.sellerId ? (commissions.get(String(product.sellerId)) ?? null) : null,
+            fulfillmentStatus: "Pending", name: product.name, image: product.image,
+            price: product.price, size, quantity: item.quantity,
+          };
+        });
+        const subtotal = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        const shippingFee = subtotal >= 1999 ? 0 : 99;
+        const total = subtotal + shippingFee;
+        const amountPaise = Math.round(total * 100);
+        if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) { const error = new Error("Order amount is invalid."); error.status = 400; throw error; }
+
+        for (const [id, quantity] of totals) {
+          const updated = await Product.updateOne({ _id: id, active: true, stock: { $gte: quantity } }, { $inc: { stock: -quantity } }, { session });
+          if (updated.modifiedCount !== 1) { const error = new Error("Stock badal gaya hai. Cart dobara check karein."); error.status = 409; throw error; }
+        }
+        const [createdOrder] = await Order.create([{
+          customer: { name: body.customerName.trim(), phone: body.phone.trim(), address: body.shippingAddress.trim(), city: body.city.trim(), state: body.state.trim(), pincode: body.pincode.trim() },
+          items: orderItems, subtotal, shippingFee, total, paymentMethod: "Razorpay", paymentStatus: "PENDING", status: "Pending",
+        }], { session });
+        const [createdAttempt] = await PaymentAttempt.create([{
+          orderId: createdOrder._id, provider: "razorpay", status: "CREATED",
+          amountPaise, currency: "INR", idempotencyKey,
+          expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
+        }], { session });
+        order = createdOrder;
+        attempt = createdAttempt;
+      }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
+    } finally {
+      await session.endSession();
+    }
+
+    const credentials = getRazorpayTestCredentials();
+    const providerOrder = await createRazorpayOrder({
+      amountPaise: attempt.amountPaise,
+      receipt: "kv-" + String(attempt._id).slice(-24),
+      notes: { karvioOrderId: String(order._id), paymentAttemptId: String(attempt._id) },
+    });
+    const savedAttempt = await PaymentAttempt.findOneAndUpdate(
+      { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+      { $set: { razorpayOrderId: providerOrder.id } },
+      { new: true, runValidators: true }
+    );
+    if (!savedAttempt) {
+      return res.status(409).json({ success: false, message: "Payment attempt changed. Please contact support before retrying." });
+    }
+    return res.status(201).json({
+      success: true,
+      order: { id: order._id, subtotal: order.subtotal, shippingFee: order.shippingFee, total: order.total },
+      payment: { provider: "razorpay", keyId: credentials.keyId, orderId: providerOrder.id, amount: providerOrder.amount, currency: providerOrder.currency, attemptId: savedAttempt._id, status: savedAttempt.status },
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "Checkout request already received. Retry with the same Idempotency-Key." });
+    }
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    console.error("Razorpay checkout creation failed:", error.message);
+    return res.status(503).json({ success: false, message: "Online payment setup is temporarily unavailable. Your payment has not been confirmed." });
+  }
+});
+
+// Client signature is only one check: the provider payment is fetched server-side
+// and amount, currency, order linkage and captured status are independently verified.
+router.post("/verify", async (req, res) => {
+  const { razorpay_order_id: providerOrderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body || {};
+  if (![providerOrderId, paymentId, signature].every((v) => typeof v === "string" && v.trim())) {
+    return res.status(400).json({ success: false, message: "Razorpay verification details are incomplete." });
+  }
+  try {
+    const attempt = await PaymentAttempt.findOne({ razorpayOrderId: providerOrderId, provider: "razorpay" });
+    if (!attempt) return res.status(404).json({ success: false, message: "Payment attempt not found." });
+    if (attempt.status === "CAPTURED") return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
+    if (Date.now() > attempt.expiresAt.getTime()) return res.status(409).json({ success: false, message: "Payment attempt expired. Contact support if money was deducted." });
+
+    const credentials = getRazorpayTestCredentials();
+    if (!verifyCheckoutSignature({ orderId: providerOrderId, paymentId, signature, keySecret: credentials.keySecret })) {
+      return res.status(400).json({ success: false, message: "Payment signature verification failed." });
+    }
+    const response = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), {
+      headers: { Authorization: "Basic " + Buffer.from(credentials.keyId + ":" + credentials.keySecret).toString("base64") },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return res.status(503).json({ success: false, message: "Payment provider verification is temporarily unavailable." });
+    const payment = await response.json();
+    if (payment.id !== paymentId || payment.order_id !== providerOrderId ||
+        payment.amount !== attempt.amountPaise || payment.currency !== "INR" || payment.status !== "captured") {
+      return res.status(409).json({ success: false, message: "Payment is not captured or its amount/order does not match. Order remains pending." });
+    }
+
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const current = await PaymentAttempt.findById(attempt._id).session(session);
+        if (!current) throw new Error("Payment attempt not found.");
+        if (current.status === "CAPTURED") return;
+        if (current.status !== "CREATED" && current.status !== "AUTHORIZED") throw new Error("Payment attempt is no longer payable.");
+        current.status = "CAPTURED";
+        current.razorpayPaymentId = paymentId;
+        current.verifiedAt = new Date();
+        current.capturedAt = new Date();
+        await current.save({ session });
+        await Order.updateOne({ _id: current.orderId, paymentStatus: { $ne: "PAID" } }, { $set: { paymentStatus: "PAID", status: "Confirmed" } }, { session });
+      }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
+    } finally {
+      await session.endSession();
+    }
+    return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
+  } catch (error) {
+    console.error("Razorpay verification failed:", error.message);
+    return res.status(503).json({ success: false, message: "Payment verification could not be completed. The order remains unconfirmed until verified." });
+  }
+});
+
+module.exports = router;
