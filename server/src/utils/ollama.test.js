@@ -184,3 +184,56 @@ test("normalizes null and primitive model entries without crashing", async () =>
     else process.env.OLLAMA_BASE_URL = previousUrl;
   }
 });
+
+
+test("rejects non-string requirements before contacting Ollama", async () => {
+  for (const requirement of [123, { text: "Check stock" }, ["invalid"], null]) {
+    await assert.rejects(
+      generateTestSuggestions({ module: "order", requirement }),
+      { statusCode: 400 }
+    );
+  }
+});
+
+test("maps Ollama request timeouts to a safe 503 error", async () => {
+  const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  global.fetch = async () => {
+    const error = new Error("aborted");
+    error.name = "AbortError";
+    throw error;
+  };
+  try {
+    await assert.rejects(
+      generateTestSuggestions({ module: "order", requirement: "Check stock" }),
+      (error) => error.statusCode === 503 && /timed out/i.test(error.message)
+    );
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
+  }
+});
+
+test("rejects model responses containing more than ten suggestions", async () => {
+  const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      response: JSON.stringify({ testCases: Array.from({ length: 11 }, (_, index) => ({ title: `Case ${index + 1}` })) })
+    })
+  });
+  try {
+    await assert.rejects(
+      generateTestSuggestions({ module: "order", requirement: "Check stock" }),
+      (error) => error.statusCode === 502 && /expected test-case format/i.test(error.message)
+    );
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
+  }
+});
