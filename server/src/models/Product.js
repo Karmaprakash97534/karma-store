@@ -19,6 +19,8 @@ const productSchema = new mongoose.Schema(
     stock: { type: Number, default: 0, min: 0 },
     active: { type: Boolean, default: true },
     sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
+    approvalStatus: { type: String, enum: ["pending", "approved", "rejected"], default: "approved", index: true },
+    approvalNote: { type: String, default: "", maxlength: 300 },
   },
   { timestamps: true }
 );

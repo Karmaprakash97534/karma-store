@@ -6,6 +6,7 @@ const Order = require("../models/Order");
 const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
+const { canTransitionOrderStatus } = require("../utils/orderStatus");
 
 const router = express.Router();
 
@@ -488,6 +489,17 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
+    const currentStatus = await Order.findById(id).select("status").lean();
+    if (!currentStatus) {
+      return res.status(404).json({ success: false, message: "Order nahi mila." });
+    }
+    if (!canTransitionOrderStatus(currentStatus.status, status)) {
+      return res.status(409).json({
+        success: false,
+        message: `Order status ${currentStatus.status} se ${status} mein change nahi ho sakta.`,
+      });
+    }
+
     const session = await mongoose.startSession();
     let order;
     let alreadyCancelled = false;
@@ -498,6 +510,14 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         if (!currentOrder) {
           const error = new Error("ORDER_NOT_FOUND");
           error.code = "ORDER_NOT_FOUND";
+          throw error;
+        }
+
+        // Re-check inside the transaction so concurrent admin updates cannot
+        // bypass the state machine after the initial request validation.
+        if (!canTransitionOrderStatus(currentOrder.status, status)) {
+          const error = new Error("ORDER_STATUS_TRANSITION_INVALID");
+          error.code = "ORDER_STATUS_TRANSITION_INVALID";
           throw error;
         }
 
@@ -543,6 +563,12 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         return res.status(409).json({
           success: false,
           message: "Cancelled order ko dobara active nahi kiya ja sakta.",
+        });
+      }
+      if (transactionError.code === "ORDER_STATUS_TRANSITION_INVALID") {
+        return res.status(409).json({
+          success: false,
+          message: "Order status transition is not allowed. Refresh orders and try again.",
         });
       }
       if (transactionError.code === "ORDER_STATUS_CONFLICT") {

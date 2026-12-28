@@ -192,6 +192,13 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(editOtherSellerProduct.status, 404);
 
+    const archiveOtherSellerProduct = await request(`/api/v1/sellers/me/products/${sellerBProduct._id}`, sellerIds[0], {
+      method: "DELETE",
+    });
+    assert.equal(archiveOtherSellerProduct.status, 404, "seller A must not archive seller B's product");
+    const sellerBProductAfterDeniedArchive = await Product.findById(sellerBProduct._id).lean();
+    assert.equal(sellerBProductAfterDeniedArchive.active, true, "unauthorized archive must not change seller B's product");
+
     const sellerAOrders = await request("/api/v1/sellers/me/orders", sellerIds[0]);
     assert.equal(sellerAOrders.status, 200);
     assert.equal(sellerAOrders.body.count, 2, "seller A owns one line in the mixed order and the separate seller-only order");
@@ -207,11 +214,19 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     assert.equal(sellerBMixedOrder.items.length, 1);
     assert.equal(sellerBMixedOrder.items[0].name, "Seller B item");
 
-    const advanced = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
-      method: "PATCH",
-      body: JSON.stringify({ status: "Processing" }),
-    });
-    assert.equal(advanced.status, 200);
+    // Two concurrent requests must not both advance the same seller-owned order line.
+    const concurrentAdvances = await Promise.all([
+      request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Processing" }),
+      }),
+      request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Processing" }),
+      }),
+    ]);
+    assert.equal(concurrentAdvances.filter((result) => result.status === 200).length, 1);
+    assert.equal(concurrentAdvances.filter((result) => result.status === 409).length, 1);
 
     const updated = await Order.findById(order._id).lean();
     assert.equal(updated.items[0].fulfillmentStatus, "Processing");
@@ -367,6 +382,13 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       body: JSON.stringify({ status: "Processing" }),
     });
     assert.equal(denied.status, 404);
+
+    // Suspending a seller must revoke API access immediately, even when the
+    // seller still presents a cryptographically valid, unexpired access token.
+    await Seller.updateOne({ _id: sellerIds[0] }, { $set: { status: "suspended" } });
+    const suspendedSellerAccess = await request("/api/v1/sellers/me/orders", sellerIds[0]);
+    assert.equal(suspendedSellerAccess.status, 401);
+    assert.equal(suspendedSellerAccess.body.message, "Seller account is not active.");
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
