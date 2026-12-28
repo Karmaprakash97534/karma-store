@@ -42,13 +42,14 @@ router.post("/orders", async (req, res) => {
   try {
     totals = validateCustomer(req.body || {});
     if (typeof totals === "string") return res.status(400).json({ success: false, message: totals });
+    const credentials = getRazorpayTestCredentials();
+    if (!credentials) return res.status(503).json({ success: false, message: "Razorpay test credentials are not configured on the server." });
     const existing = await PaymentAttempt.findOne({ idempotencyKey }).lean();
     if (existing) {
       const order = await Order.findById(existing.orderId).select("_id subtotal shippingFee total").lean();
       if (!order || !existing.razorpayOrderId) {
         return res.status(409).json({ success: false, message: "This checkout attempt is already being processed. Retry shortly with the same key." });
       }
-      const credentials = getRazorpayTestCredentials();
       return res.json({
         success: true,
         order: { id: order._id, subtotal: order.subtotal, shippingFee: order.shippingFee, total: order.total },
@@ -122,7 +123,6 @@ router.post("/orders", async (req, res) => {
       await session.endSession();
     }
 
-    const credentials = getRazorpayTestCredentials();
     const providerOrder = await createRazorpayOrder({
       amountPaise: attempt.amountPaise,
       receipt: "kv-" + String(attempt._id).slice(-24),
