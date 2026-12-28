@@ -254,21 +254,65 @@ router.post("/verify", async (req, res) => {
     }
 
     const session = await mongoose.startSession();
+    let verificationStatus = "CAPTURED";
     try {
       await session.withTransaction(async () => {
         const current = await PaymentAttempt.findById(attempt._id).session(session);
         if (!current) throw new Error("Payment attempt not found.");
-        if (current.status === "CAPTURED") return;
-        if (current.status !== "CREATED" && current.status !== "AUTHORIZED") throw new Error("Payment attempt is no longer payable.");
-        current.status = "CAPTURED";
+        if (current.status === "CAPTURED") {
+          verificationStatus = "CAPTURED";
+          return;
+        }
+        if (current.status === "REFUND_PENDING") {
+          verificationStatus = "REFUND_PENDING";
+          return;
+        }
+        if (current.status === "REFUNDED") {
+          verificationStatus = "REFUNDED";
+          return;
+        }
+
+        // Fulfilment is allowed only while the order is still pending. An admin
+        // cancellation may have released stock while the customer was completing
+        // payment, so a late capture must become a refund case, never a revival.
+        const orderUpdate = await Order.updateOne(
+          { _id: current.orderId, status: "Pending", paymentStatus: "PENDING" },
+          { $set: { paymentStatus: "PAID", status: "Confirmed" } },
+          { session }
+        );
+
         current.razorpayPaymentId = paymentId;
         current.verifiedAt = new Date();
         current.capturedAt = new Date();
+        if (orderUpdate.matchedCount !== 1) {
+          current.status = "REFUND_PENDING";
+          current.failureCode = "ORDER_NOT_PAYABLE_AFTER_CAPTURE";
+          await current.save({ session });
+          await Order.updateOne(
+            { _id: current.orderId, paymentStatus: { $in: ["PENDING", "FAILED"] } },
+            { $set: { paymentStatus: "REFUND_PENDING" } },
+            { session }
+          );
+          verificationStatus = "REFUND_PENDING";
+          return;
+        }
+
+        current.status = "CAPTURED";
         await current.save({ session });
-        await Order.updateOne({ _id: current.orderId, paymentStatus: { $ne: "PAID" } }, { $set: { paymentStatus: "PAID", status: "Confirmed" } }, { session });
       }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
     } finally {
       await session.endSession();
+    }
+    if (verificationStatus === "REFUND_PENDING") {
+      return res.status(202).json({
+        success: true,
+        status: "REFUND_PENDING",
+        orderId: attempt.orderId,
+        message: "Payment was captured after the order became unavailable. It has been flagged for refund review; the order was not confirmed.",
+      });
+    }
+    if (verificationStatus === "REFUNDED") {
+      return res.status(200).json({ success: true, status: "REFUNDED", orderId: attempt.orderId });
     }
     return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
   } catch (error) {
