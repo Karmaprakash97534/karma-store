@@ -513,6 +513,14 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           throw error;
         }
 
+        // Re-check inside the transaction so concurrent admin updates cannot
+        // bypass the state machine after the initial request validation.
+        if (!canTransitionOrderStatus(currentOrder.status, status)) {
+          const error = new Error("ORDER_STATUS_TRANSITION_INVALID");
+          error.code = "ORDER_STATUS_TRANSITION_INVALID";
+          throw error;
+        }
+
         if (currentOrder.status === "Cancelled" && status !== "Cancelled") {
           const error = new Error("CANCELLED_ORDER_LOCKED");
           error.code = "CANCELLED_ORDER_LOCKED";
@@ -555,6 +563,12 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         return res.status(409).json({
           success: false,
           message: "Cancelled order ko dobara active nahi kiya ja sakta.",
+        });
+      }
+      if (transactionError.code === "ORDER_STATUS_TRANSITION_INVALID") {
+        return res.status(409).json({
+          success: false,
+          message: "Order status transition is not allowed. Refresh orders and try again.",
         });
       }
       if (transactionError.code === "ORDER_STATUS_CONFLICT") {
