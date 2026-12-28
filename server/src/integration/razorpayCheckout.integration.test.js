@@ -236,7 +236,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     })).sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)),
   };
   const requestFingerprint = crypto.createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
-  const receipt = "kv-" + suffix.slice(-24);
+  let receipt;
   const app = express();
   app.use(express.json());
   app.use("/api/v1/payments/razorpay", razorpayRoutes);
@@ -286,6 +286,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
       failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
       status: "CREATED", expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
+    receipt = "kv-" + String(attempt._id).slice(-24);
 
     const first = await postJson(url, body, { "Idempotency-Key": idempotencyKey });
     assert.equal(first.status, 200);
