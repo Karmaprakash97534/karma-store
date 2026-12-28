@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
 
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
