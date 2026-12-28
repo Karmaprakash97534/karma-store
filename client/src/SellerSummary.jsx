@@ -27,7 +27,11 @@ export default function SellerSummary({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { loadSummary(); }, [loadSummary]);
+  // The loader starts an asynchronous network request; state changes occur after its response.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadSummary();
+  }, [loadSummary]);
 
   return (
     <section className="seller-panel seller-summary-panel" id="earnings">
