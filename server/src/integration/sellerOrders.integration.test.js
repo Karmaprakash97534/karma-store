@@ -210,6 +210,9 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(delivered.status, 200);
 
+    const prematureCodConfirm = await adminRequest(`/api/v1/sellers/admin/orders/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(prematureCodConfirm.status, 409, "COD collection must not be confirmed before all seller items are delivered");
+
     const sellerBProcessing = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[1], {
       method: "PATCH",
       body: JSON.stringify({ status: "Processing" }),
