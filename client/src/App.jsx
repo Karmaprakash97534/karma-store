@@ -67,6 +67,7 @@ function StoreApp() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
   const [selectedBrand, setSelectedBrand] = useState("All");
+  const [brandDirectory, setBrandDirectory] = useState([]);
   const [maxPrice, setMaxPrice] = useState(50000);
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -180,8 +181,31 @@ function StoreApp() {
     }
   }, [cart]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchBrandDirectory() {
+      try {
+        const response = await fetch(`${API_URL}/brands`);
+        if (!response.ok) return;
+        const result = await response.json();
+        const names = Array.isArray(result.brands)
+          ? result.brands.map((brand) => String(brand.name || "").trim()).filter(Boolean)
+          : [];
+        if (!cancelled) setBrandDirectory(names);
+      } catch (err) {
+        // Product-derived brands remain available as a graceful fallback.
+        console.warn("Brand directory unavailable; using catalogue brands.", err);
+      }
+    }
+    fetchBrandDirectory();
+    return () => { cancelled = true; };
+  }, []);
+
   const wishlistCount = wishlist.length;
-  const availableBrands = [...new Set(products.map((product) => String(product.brand || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const availableBrands = [...new Set([
+    ...brandDirectory,
+    ...products.map((product) => String(product.brand || "").trim()).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b));
 
   function toggleWishlist(product) {
     const id = String(product._id || product.slug);
