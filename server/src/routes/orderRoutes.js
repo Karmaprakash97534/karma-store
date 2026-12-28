@@ -136,6 +136,8 @@ router.post("/", async (req, res) => {
 
       orderItems.push({
         productId: product._id,
+        sellerId: product.sellerId || null,
+        fulfillmentStatus: "Pending",
         name: product.name,
         image: product.image,
         price: product.price,
