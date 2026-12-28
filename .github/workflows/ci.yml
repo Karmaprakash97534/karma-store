@@ -14,6 +14,8 @@ jobs:
         ports:
           - 27017:27017
         options: >-
+          --replSet rs0
+          --bind_ip_all
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
           --health-interval 10s
           --health-timeout 5s
@@ -21,6 +23,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Initialize MongoDB replica set
+        run: |
+          for attempt in {1..20}; do
+            if mongosh "mongodb://127.0.0.1:27017/admin?directConnection=true" --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})' >/dev/null 2>&1; then break; fi
+            if mongosh "mongodb://127.0.0.1:27017/admin?directConnection=true" --quiet --eval 'rs.status().ok' 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          mongosh "mongodb://127.0.0.1:27017/admin?directConnection=true" --quiet --eval 'rs.status().ok' | grep -q 1
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -43,7 +53,7 @@ jobs:
       - name: Test backend utilities and MongoDB integration
         run: npm test --workspace server
         env:
-          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
       - name: Check backend JavaScript syntax
         run: |
           node --check server/src/server.js
