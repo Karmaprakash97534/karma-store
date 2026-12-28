@@ -50,7 +50,7 @@ export default function SellerPortal() {
   const [activation, setActivation] = useState({ token: "", password: "" });
   const [product, setProduct] = useState(EMPTY_PRODUCT);
   const [editingProductId, setEditingProductId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(sessionStorage.getItem(TOKEN_KEY)));
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -68,7 +68,6 @@ export default function SellerPortal() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    setLoading(true);
     Promise.all([
       request("/me", { token }),
       request("/me/products", { token }),
