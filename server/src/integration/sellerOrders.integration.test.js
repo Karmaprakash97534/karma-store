@@ -94,6 +94,8 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     assert.equal(summaryResponse.status, 200);
     assert.equal(summaryResponse.body.summary.grossSales, 100);
     assert.equal(summaryResponse.body.summary.unitsSold, 1);
+    assert.equal(summaryResponse.body.summary.activeOrders, 1);
+    assert.equal(summaryResponse.body.summary.deliveredSales, 0);
 
     const sellerAProduct = await Product.create({
       name: "Seller A editable product",
