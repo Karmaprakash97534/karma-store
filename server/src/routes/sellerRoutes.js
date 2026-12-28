@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
@@ -595,25 +596,53 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
 });
 
 
+async function getSellerWalletTotals(sellerId) {
+  const [ledgerRows, payoutRows] = await Promise.all([
+    SellerLedger.aggregate([
+      { $match: { sellerId: new mongoose.Types.ObjectId(String(sellerId)) } },
+      { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "order" } },
+      { $unwind: "$order" },
+      { $match: { "order.codCollectedAt": { $ne: null } } },
+      { $group: { _id: null, creditedPaise: { $sum: "$netAmountPaise" } } },
+    ]),
+    SellerPayoutRequest.aggregate([
+      { $match: { sellerId: new mongoose.Types.ObjectId(String(sellerId)), status: { $in: ["Requested", "Approved", "Paid"] } } },
+      { $group: { _id: null, reservedPaise: { $sum: "$amountPaise" } } },
+    ]),
+  ]);
+  const paidRows = await SellerPayoutRequest.aggregate([
+    { $match: { sellerId: new mongoose.Types.ObjectId(String(sellerId)), status: "Paid" } },
+    { $group: { _id: null, paidPaise: { $sum: "$amountPaise" } } },
+  ]);
+  return {
+    creditedPaise: ledgerRows[0]?.creditedPaise || 0,
+    reservedPaise: payoutRows[0]?.reservedPaise || 0,
+    paidPaise: paidRows[0]?.paidPaise || 0,
+  };
+}
+
 router.get("/me/wallet", requireSeller, async (req, res) => {
   try {
-    const seller = await Seller.findById(req.seller._id)
-      .select("walletCreditedPaise walletReservedPaise walletPaidPaise")
-      .lean();
-    const payouts = await SellerPayoutRequest.find({ sellerId: req.seller._id })
-      .sort({ createdAt: -1 }).limit(50).lean();
-    const ledger = await SellerLedger.find({ sellerId: req.seller._id })
-      .sort({ createdAt: -1 }).limit(100).lean();
-    const credited = seller?.walletCreditedPaise || 0;
-    const reserved = seller?.walletReservedPaise || 0;
+    const [totals, payouts, ledger] = await Promise.all([
+      getSellerWalletTotals(req.seller._id),
+      SellerPayoutRequest.find({ sellerId: req.seller._id }).sort({ createdAt: -1 }).limit(50).lean(),
+      SellerLedger.aggregate([
+        { $match: { sellerId: new mongoose.Types.ObjectId(String(req.seller._id)) } },
+        { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "order" } },
+        { $unwind: "$order" },
+        { $match: { "order.codCollectedAt": { $ne: null } } },
+        { $sort: { createdAt: -1 } },
+        { $limit: 100 },
+      ]),
+    ]);
     res.json({
       success: true,
       wallet: {
         currency: "INR",
-        credited: paiseToRupees(credited),
-        reservedForPayouts: paiseToRupees(reserved),
-        available: paiseToRupees(Math.max(0, credited - reserved)),
-        paidOut: paiseToRupees(seller?.walletPaidPaise || 0),
+        credited: paiseToRupees(totals.creditedPaise),
+        reservedForPayouts: paiseToRupees(totals.reservedPaise),
+        available: paiseToRupees(Math.max(0, totals.creditedPaise - totals.reservedPaise)),
+        paidOut: paiseToRupees(totals.paidPaise),
       },
       payouts: payouts.map((payout) => ({ ...payout, amount: paiseToRupees(payout.amountPaise) })),
       ledger: ledger.map((entry) => ({
@@ -637,35 +666,41 @@ router.post("/me/payouts", requireSeller, async (req, res) => {
   }
   const amountPaise = Math.round(amount * 100);
   const sellerNote = String(req.body?.sellerNote || "").trim().slice(0, 300);
-  const session = await mongoose.startSession();
-  let payout;
+  const lockToken = crypto.randomUUID();
+  const now = new Date();
+  let lockAcquired = false;
   try {
-    await session.withTransaction(async () => {
-      const reservedSeller = await Seller.findOneAndUpdate(
-        {
-          _id: req.seller._id,
-          status: "active",
-          $expr: {
-            $gte: [
-              { $subtract: [{ $ifNull: ["$walletCreditedPaise", 0] }, { $ifNull: ["$walletReservedPaise", 0] }] },
-              amountPaise,
-            ],
-          },
+    const locked = await Seller.findOneAndUpdate(
+      {
+        _id: req.seller._id,
+        status: "active",
+        $or: [
+          { walletReservationLockUntil: null },
+          { walletReservationLockUntil: { $lt: now } },
+        ],
+      },
+      {
+        $set: {
+          walletReservationLockToken: lockToken,
+          walletReservationLockUntil: new Date(now.getTime() + 15000),
         },
-        { $inc: { walletReservedPaise: amountPaise } },
-        { new: true, session }
-      );
-      if (!reservedSeller) {
-        const error = new Error("INSUFFICIENT_AVAILABLE_BALANCE");
-        error.code = "INSUFFICIENT_AVAILABLE_BALANCE";
-        throw error;
-      }
-      [payout] = await SellerPayoutRequest.create([{
-        sellerId: req.seller._id,
-        amountPaise,
-        sellerNote,
-        status: "Requested",
-      }], { session });
+      },
+      { new: true }
+    );
+    if (!locked) return res.status(409).json({ success: false, message: "Another wallet request is being processed. Please retry in a few seconds." });
+    lockAcquired = true;
+
+    const totals = await getSellerWalletTotals(req.seller._id);
+    const availablePaise = totals.creditedPaise - totals.reservedPaise;
+    if (amountPaise > availablePaise) {
+      return res.status(409).json({ success: false, message: "Insufficient available wallet balance." });
+    }
+
+    const payout = await SellerPayoutRequest.create({
+      sellerId: req.seller._id,
+      amountPaise,
+      sellerNote,
+      status: "Requested",
     });
     res.status(201).json({
       success: true,
@@ -673,13 +708,15 @@ router.post("/me/payouts", requireSeller, async (req, res) => {
       payout: { ...payout.toObject(), amount: paiseToRupees(payout.amountPaise) },
     });
   } catch (error) {
-    if (error.code === "INSUFFICIENT_AVAILABLE_BALANCE") {
-      return res.status(409).json({ success: false, message: "Insufficient available wallet balance." });
-    }
     console.error("Seller payout request error:", error.message);
     res.status(500).json({ success: false, message: "Payout request could not be submitted." });
   } finally {
-    await session.endSession();
+    if (lockAcquired) {
+      await Seller.updateOne(
+        { _id: req.seller._id, walletReservationLockToken: lockToken },
+        { $set: { walletReservationLockToken: null, walletReservationLockUntil: null } }
+      ).catch((error) => console.error("Wallet reservation lock release error:", error.message));
+    }
   }
 });
 
