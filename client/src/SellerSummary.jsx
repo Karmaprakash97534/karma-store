@@ -49,8 +49,11 @@ export default function SellerSummary({ token }) {
         <article><span>Delivered item sales</span><strong>{loading ? "—" : money(summary.deliveredSales)}</strong></article>
         <article><span>Units sold</span><strong>{loading ? "—" : Number(summary.unitsSold || 0).toLocaleString("en-IN")}</strong></article>
         <article><span>Orders in progress</span><strong>{loading ? "—" : Number(summary.activeOrders || 0).toLocaleString("en-IN")}</strong></article>
+        <article><span>Approved commission rate</span><strong>{loading ? "—" : summary.commissionRatePercent == null ? "Not set" : `${summary.commissionRatePercent}%`}</strong></article>
+        <article><span>Estimated commission</span><strong>{loading ? "—" : summary.estimatedCommission == null ? "—" : money(summary.estimatedCommission)}</strong></article>
+        <article><span>Delivered sales after commission</span><strong>{loading ? "—" : summary.estimatedAfterCommission == null ? "—" : money(summary.estimatedAfterCommission)}</strong></article>
       </div>
-      <p className="seller-summary-note">Commission, payment gateway fees, refunds, taxes and seller payouts are not deducted or calculated here. KARVIO will show settlements only after the admin-approved commercial policy and payment reconciliation are implemented.</p>
+      <p className="seller-summary-note">Commission is estimated only on delivered item sales after an admin approves a rate. This is not a wallet balance or payout. Payment gateway fees, taxes, returns, refunds and COD/payment reconciliation are not included.</p>
     </section>
   );
 }
