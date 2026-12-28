@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   getOllamaConfig,
+  checkOllamaHealth,
   generateTestSuggestions,
   MAX_REQUIREMENT_LENGTH
 } = require("./ollama");
@@ -51,4 +52,98 @@ test("validates module and requirement before contacting Ollama", async () => {
     generateTestSuggestions({ module: "order", requirement: "x".repeat(MAX_REQUIREMENT_LENGTH + 1) }),
     { statusCode: 400 }
   );
+});
+
+
+test("health check reports installed model metadata from Ollama", async () => {
+  const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  global.fetch = async (url) => {
+    assert.equal(url, "http://127.0.0.1:11434/api/tags");
+    return { ok: true, json: async () => ({ models: [{ name: "llama3.2:latest" }] }) };
+  };
+  try {
+    const status = await checkOllamaHealth();
+    assert.equal(status.available, true);
+    assert.equal(status.modelInstalled, true);
+    assert.deepEqual(status.installedModels, ["llama3.2:latest"]);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
+  }
+});
+
+test("health check degrades safely when Ollama cannot be reached", async () => {
+  const previousFetch = global.fetch;
+  global.fetch = async () => { throw new Error("connection refused"); };
+  try {
+    const status = await checkOllamaHealth();
+    assert.equal(status.available, false);
+    assert.match(status.reason, /not reachable/i);
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test("generates normalized suggestions without claiming execution", async () => {
+  const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  const previousModel = process.env.OLLAMA_MODEL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  process.env.OLLAMA_MODEL = "llama3.2";
+  global.fetch = async (url, options) => {
+    assert.equal(url, "http://127.0.0.1:11434/api/generate");
+    const request = JSON.parse(options.body);
+    assert.equal(request.stream, false);
+    assert.equal(request.format, "json");
+    return {
+      ok: true,
+      json: async () => ({
+        response: JSON.stringify({
+          testCases: [{
+            title: "Reject out-of-stock order",
+            preconditions: "Stock is zero",
+            steps: ["Open product", "Attempt checkout"],
+            expectedResult: "Order is rejected",
+            priority: "high"
+          }]
+        })
+      })
+    };
+  };
+  try {
+    const plan = await generateTestSuggestions({
+      module: "order",
+      requirement: "Prevent checkout when stock is unavailable"
+    });
+    assert.equal(plan.total, 1);
+    assert.equal(plan.testCases[0].id, "OLLAMA-001");
+    assert.equal(plan.testCases[0].status, "not-run");
+    assert.equal(plan.testCases[0].generatedBy, "ollama");
+    assert.equal(plan.executionPerformed, false);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
+    if (previousModel === undefined) delete process.env.OLLAMA_MODEL;
+    else process.env.OLLAMA_MODEL = previousModel;
+  }
+});
+
+test("rejects malformed model output with a safe validation error", async () => {
+  const previousFetch = global.fetch;
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ response: "not-json" })
+  });
+  try {
+    await assert.rejects(
+      generateTestSuggestions({ module: "product", requirement: "Validate product price" }),
+      { statusCode: 502 }
+    );
+  } finally {
+    global.fetch = previousFetch;
+  }
 });
