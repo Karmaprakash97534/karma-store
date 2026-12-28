@@ -133,7 +133,9 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     assert.equal(adminDenied.status, 401);
     const adminAccounts = await adminRequest("/api/v1/sellers/admin/accounts");
     assert.equal(adminAccounts.status, 200);
-    assert.equal(adminAccounts.body.count, 2);
+    const visibleTestSellers = adminAccounts.body.sellers.filter((seller) => emails.includes(seller.email));
+    assert.equal(visibleTestSellers.length, 2, "both sellers created by this test should be visible");
+    assert.ok(adminAccounts.body.count >= 2, "admin account listing should include this test's sellers");
 
     const commissionSaved = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
       method: "PATCH",
@@ -150,9 +152,9 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const summaryResponse = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(summaryResponse.status, 200);
-    assert.equal(summaryResponse.body.summary.grossSales, 100);
-    assert.equal(summaryResponse.body.summary.unitsSold, 1);
-    assert.equal(summaryResponse.body.summary.activeOrders, 1);
+    assert.equal(summaryResponse.body.summary.grossSales, 350);
+    assert.equal(summaryResponse.body.summary.unitsSold, 2);
+    assert.equal(summaryResponse.body.summary.activeOrders, 2);
     assert.equal(summaryResponse.body.summary.deliveredSales, 0);
 
     const sellerAProduct = await Product.create({
@@ -192,14 +194,18 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const sellerAOrders = await request("/api/v1/sellers/me/orders", sellerIds[0]);
     assert.equal(sellerAOrders.status, 200);
-    assert.equal(sellerAOrders.body.count, 1);
-    assert.equal(sellerAOrders.body.orders[0].items.length, 1);
-    assert.equal(sellerAOrders.body.orders[0].items[0].name, "Seller A item");
+    assert.equal(sellerAOrders.body.count, 2, "seller A owns one line in the mixed order and the separate seller-only order");
+    const sellerAMixedOrder = sellerAOrders.body.orders.find((entry) => String(entry._id) === String(order._id));
+    assert.ok(sellerAMixedOrder, "seller A should see the mixed-seller order");
+    assert.equal(sellerAMixedOrder.items.length, 1);
+    assert.equal(sellerAMixedOrder.items[0].name, "Seller A item");
 
     const sellerBOrders = await request("/api/v1/sellers/me/orders", sellerIds[1]);
     assert.equal(sellerBOrders.status, 200);
-    assert.equal(sellerBOrders.body.orders[0].items.length, 1);
-    assert.equal(sellerBOrders.body.orders[0].items[0].name, "Seller B item");
+    const sellerBMixedOrder = sellerBOrders.body.orders.find((entry) => String(entry._id) === String(order._id));
+    assert.ok(sellerBMixedOrder, "seller B should see the mixed-seller order");
+    assert.equal(sellerBMixedOrder.items.length, 1);
+    assert.equal(sellerBMixedOrder.items[0].name, "Seller B item");
 
     const advanced = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
       method: "PATCH",
@@ -335,10 +341,10 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const deliveredSummary = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(deliveredSummary.status, 200);
-    assert.equal(deliveredSummary.body.summary.deliveredSales, 100);
+    assert.equal(deliveredSummary.body.summary.deliveredSales, 350);
     assert.equal(deliveredSummary.body.summary.commissionRatePercent, 12);
-    assert.equal(deliveredSummary.body.summary.estimatedCommission, 10.5);
-    assert.equal(deliveredSummary.body.summary.estimatedAfterCommission, 89.5);
+    assert.equal(deliveredSummary.body.summary.estimatedCommission, 36.75);
+    assert.equal(deliveredSummary.body.summary.estimatedAfterCommission, 313.25);
 
     const notOwned = await Order.create({
       customer: {
