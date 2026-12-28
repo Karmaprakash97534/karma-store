@@ -296,7 +296,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
 
     const saved = await PaymentAttempt.findById(attempt._id).lean();
     assert.equal(saved.razorpayOrderId, "order_recovered_" + suffix);
-    assert.equal(saved.failureCode, null);
+    assert.equal(saved.failureCode, undefined);
 
     const retry = await postJson(url, body, { "Idempotency-Key": idempotencyKey });
     assert.equal(retry.status, 200);
@@ -305,6 +305,48 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const unchangedOrder = await Order.findById(order._id).lean();
     assert.equal(unchangedOrder.status, "Pending");
     assert.equal(unchangedOrder.paymentStatus, "PENDING");
+
+    const ambiguousOrder = await Order.create({
+      customer: {
+        name: body.customerName, phone: body.phone, address: body.shippingAddress,
+        city: body.city, state: body.state, pincode: body.pincode,
+      },
+      items: [{
+        productId: new mongoose.Types.ObjectId(), name: "Ambiguous reconciliation product",
+        price: 125, size: "M", quantity: 1,
+      }],
+      subtotal: 125, shippingFee: 0, total: 125,
+      paymentMethod: "Razorpay", paymentStatus: "PENDING", status: "Pending",
+    });
+    const ambiguousKey = idempotencyKey + "_ambiguous";
+    const ambiguousAttempt = await PaymentAttempt.create({
+      orderId: ambiguousOrder._id, amountPaise: 12500, currency: "INR",
+      idempotencyKey: ambiguousKey, requestFingerprint,
+      failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
+      status: "CREATED", expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    const ambiguousReceipt = "kv-" + String(ambiguousAttempt._id).slice(-24);
+    global.fetch = async (requestUrl) => {
+      const requestedReceipt = new URL(requestUrl).searchParams.get("receipt");
+      assert.equal(requestedReceipt, ambiguousReceipt);
+      const providerOrder = {
+        id: "order_ambiguous_" + suffix, amount: 12500, currency: "INR",
+        receipt: ambiguousReceipt,
+        notes: { paymentAttemptId: String(ambiguousAttempt._id), karvioOrderId: String(ambiguousOrder._id) },
+      };
+      return { ok: true, status: 200, json: async () => ({ items: [providerOrder, { ...providerOrder, id: "order_ambiguous_duplicate_" + suffix }] }) };
+    };
+    const ambiguousResult = await postJson(url, body, { "Idempotency-Key": ambiguousKey });
+    assert.equal(ambiguousResult.status, 202);
+    assert.equal(ambiguousResult.body.code, "CHECKOUT_RECONCILIATION_PENDING");
+    const unresolvedAttempt = await PaymentAttempt.findById(ambiguousAttempt._id).lean();
+    assert.equal(unresolvedAttempt.razorpayOrderId, null);
+    assert.equal(unresolvedAttempt.failureCode, "PROVIDER_ORDER_OUTCOME_UNKNOWN");
+    const unresolvedOrder = await Order.findById(ambiguousOrder._id).lean();
+    assert.equal(unresolvedOrder.status, "Pending");
+    assert.equal(unresolvedOrder.paymentStatus, "PENDING");
+    await PaymentAttempt.deleteOne({ _id: ambiguousAttempt._id });
+    await Order.deleteOne({ _id: ambiguousOrder._id });
   } finally {
     global.fetch = previous.fetch;
     await new Promise((resolve) => server.close(resolve));
