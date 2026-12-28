@@ -22,6 +22,63 @@ const MAX_ACTIVATION_ATTEMPTS = 5;
 
 const requireAdmin = require("../middleware/requireAdmin");
 
+// Admin-only commission policy controls. Rates are stored as basis points to
+// avoid floating-point drift. No default rate is applied to existing sellers.
+router.get("/admin/accounts", requireAdmin, async (req, res) => {
+  try {
+    const sellers = await Seller.find({ status: "active" })
+      .select("businessName ownerName email status commissionRateBps createdAt")
+      .sort({ businessName: 1 })
+      .lean();
+    res.json({
+      success: true,
+      count: sellers.length,
+      sellers: sellers.map((seller) => ({
+        ...seller,
+        commissionRatePercent: Number.isInteger(seller.commissionRateBps)
+          ? seller.commissionRateBps / 100
+          : null,
+      })),
+    });
+  } catch (error) {
+    console.error("Admin seller accounts error:", error.message);
+    res.status(500).json({ success: false, message: "Seller accounts could not be loaded." });
+  }
+});
+
+router.patch("/admin/:id/commission", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid seller ID." });
+  }
+  const percent = Number(req.body?.commissionRatePercent);
+  if (
+    !Number.isFinite(percent) ||
+    percent < 0 ||
+    percent > 100 ||
+    Math.round(percent * 100) !== percent * 100
+  ) {
+    return res.status(400).json({ success: false, message: "Commission must be between 0 and 100%, with at most two decimal places." });
+  }
+
+  try {
+    const seller = await Seller.findOneAndUpdate(
+      { _id: req.params.id, status: "active" },
+      { $set: { commissionRateBps: Math.round(percent * 100) } },
+      { new: true, runValidators: true }
+    ).select("businessName ownerName email status commissionRateBps");
+    if (!seller) return res.status(404).json({ success: false, message: "Active seller account not found." });
+    res.json({
+      success: true,
+      message: "Seller commission policy saved.",
+      seller: { ...seller.toObject(), commissionRatePercent: seller.commissionRateBps / 100 },
+    });
+  } catch (error) {
+    console.error("Admin commission update error:", error.message);
+    res.status(500).json({ success: false, message: "Commission policy could not be saved." });
+  }
+});
+
+
 async function checkSellerRateLimit(req, res, bucket, limit, message) {
   const key = createRateLimitKey(bucket, req.ip || req.socket.remoteAddress || "unknown");
   try {
