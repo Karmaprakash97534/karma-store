@@ -249,11 +249,34 @@ router.get("/track/:id", async (req, res) => {
     }
 
     const returnRequests = await ReturnRequest.find({ orderId: order._id })
-      .select("_id itemIndex requestedQuantity reason status createdAt adminNote inspectionNote restockable refundedAt")
+      .select("_id itemIndex requestedQuantity reason status createdAt adminNote inspectionNote restockable refundedAt externalRefundReference statusHistory")
       .sort({ createdAt: -1 })
       .lean();
 
-    return res.json({ success: true, order: { ...order, returnRequests } });
+    const customerSafeReturns = returnRequests.map((request) => ({
+      _id: request._id,
+      itemIndex: request.itemIndex,
+      requestedQuantity: request.requestedQuantity,
+      reason: request.reason,
+      status: request.status,
+      createdAt: request.createdAt,
+      adminNote: request.adminNote,
+      inspectionNote: request.inspectionNote,
+      restockable: request.restockable,
+      refundedAt: request.refundedAt,
+      externalRefundReference: request.externalRefundReference,
+      statusHistory: (request.statusHistory || []).map((event) => ({
+        status: event.status,
+        actor: event.actor,
+        note: event.note,
+        inspectionNote: event.inspectionNote,
+        restockable: event.restockable,
+        externalRefundReference: event.externalRefundReference,
+        createdAt: event.createdAt,
+      })),
+    }));
+
+    return res.json({ success: true, order: { ...order, returnRequests: customerSafeReturns } });
   } catch (error) {
     console.error("Order tracking error:", error.message);
     return res.status(500).json({
