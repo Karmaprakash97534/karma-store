@@ -90,6 +90,40 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
   };
 
   try {
+    const malformedBody = Buffer.from("{\\"event\\":");
+    const malformedSignature = createWebhookSignature({ rawBody: malformedBody, webhookSecret });
+    const malformedResponse = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": "evt-malformed",
+        "x-razorpay-signature": malformedSignature,
+      },
+      body: malformedBody,
+    });
+    assert.equal(malformedResponse.status, 400, "signed malformed JSON must be rejected");
+
+    const unknownPayload = Buffer.from(JSON.stringify({
+      event: "payment.captured",
+      payload: { payment: { entity: {
+        id: "pay_unknown_attempt",
+        order_id: "order_unknown_attempt",
+        amount: 12500,
+        currency: "INR",
+      } } },
+    }));
+    const unknownSignature = createWebhookSignature({ rawBody: unknownPayload, webhookSecret });
+    const unknownResponse = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": "evt-unknown-attempt",
+        "x-razorpay-signature": unknownSignature,
+      },
+      body: unknownPayload,
+    });
+    assert.equal(unknownResponse.status, 404, "unknown provider order must not be acknowledged as processed");
+
     const invalid = await sendEvent("payment.captured", "evt-invalid", paymentEntity, false);
     assert.equal(invalid.status, 400);
     assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CREATED");
