@@ -236,7 +236,7 @@ router.post("/orders", async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({ success: false, message: "Checkout request already received. Retry with the same Idempotency-Key." });
     }
-    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    if (error.status) return res.status(error.status).json({ success: false, ...(error.checkoutCode ? { code: error.checkoutCode } : {}), message: error.message });
     console.error("Razorpay checkout creation failed:", error.message);
     return res.status(503).json({ success: false, message: "Online payment setup is temporarily unavailable. Your payment has not been confirmed." });
   }
