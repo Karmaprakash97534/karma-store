@@ -474,10 +474,27 @@ router.get("/me/summary", requireSeller, async (req, res) => {
       },
     ]);
 
+    const seller = await Seller.findById(req.seller._id).select("commissionRateBps").lean();
+    const metrics = summary || { grossSales: 0, deliveredSales: 0, unitsSold: 0, activeOrders: 0 };
+    const commissionRateBps = Number.isInteger(seller?.commissionRateBps)
+      ? seller.commissionRateBps
+      : null;
+    const estimatedCommission = commissionRateBps === null
+      ? null
+      : Math.round(metrics.deliveredSales * commissionRateBps) / 10000;
+
     res.json({
       success: true,
-      summary: summary || { grossSales: 0, deliveredSales: 0, unitsSold: 0, activeOrders: 0 },
-      note: "Gross item sales only. Commission, fees, refunds and payable settlement are not calculated yet.",
+      summary: {
+        ...metrics,
+        commissionRateBps,
+        commissionRatePercent: commissionRateBps === null ? null : commissionRateBps / 100,
+        estimatedCommission,
+        estimatedAfterCommission: estimatedCommission === null
+          ? null
+          : Math.round((metrics.deliveredSales - estimatedCommission) * 100) / 100,
+      },
+      note: "Commission is an estimate on delivered item sales only. This is not a payable balance or settlement statement; fees, taxes, refunds and payment reconciliation are excluded.",
     });
   } catch (error) {
     console.error("Seller summary error:", error.message);
