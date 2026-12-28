@@ -22,6 +22,8 @@ jobs:
         run: npm run build
       - name: Test product image resolver
         run: node --test client/src/productImages.test.js
+      - name: Test brand filter normalization
+        run: node --test client/src/brandFilters.test.js
       - name: Test product detail API and stock logic
         run: node --test client/src/productDetailUtils.test.js
       - name: Test shopping cart logic
