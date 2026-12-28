@@ -78,6 +78,15 @@ router.post("/", async (req, res) => {
       if (entity.id.startsWith("pay_")) update.razorpayPaymentId = entity.id;
       if (transition.status === "AUTHORIZED") update.verifiedAt = new Date();
       if (transition.status === "CAPTURED") update.capturedAt = new Date();
+      if (transition.reconciliationRequired) {
+        update.capturedAt = new Date();
+        update.reconciliation = {
+          status: "REQUIRED",
+          reason: "CAPTURE_AFTER_TERMINAL_ATTEMPT",
+          providerPaymentId: entity.id,
+          detectedAt: new Date(),
+        };
+      }
       if (transition.status === "FAILED" && typeof entity.error_code === "string") {
         update.failureCode = entity.error_code.slice(0, 80);
       }
@@ -99,6 +108,9 @@ router.post("/", async (req, res) => {
         orderUpdate.status = "Confirmed";
       } else if (transition.status === "FAILED") {
         orderUpdate.paymentStatus = "FAILED";
+      } else if (transition.reconciliationRequired) {
+        // Funds are captured, but this terminal attempt is not safe to fulfil.
+        orderUpdate.paymentStatus = "REFUND_PENDING";
       }
       if (Object.keys(orderUpdate).length) {
         await Order.updateOne({ _id: attempt.orderId }, { $set: orderUpdate }, { session });
