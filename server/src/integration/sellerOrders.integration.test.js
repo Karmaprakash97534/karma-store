@@ -1,0 +1,151 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const express = require("express");
+const mongoose = require("mongoose");
+const SellerApplication = require("../models/SellerApplication");
+const Seller = require("../models/Seller");
+const Order = require("../models/Order");
+const sellerRoutes = require("../routes/sellerRoutes");
+const { signAccessToken } = require("../utils/sellerAuth");
+
+test("seller order inbox isolates mixed-seller orders and updates only owned fulfillment lines", async (t) => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI MongoDB service");
+  const previousSecret = process.env.SELLER_JWT_SECRET;
+  process.env.SELLER_JWT_SECRET = "karvio-ci-seller-secret-at-least-32-bytes-long";
+
+  const suffix = `${process.pid}-${Date.now()}`;
+  const emails = [`seller-a-${suffix}@example.test`, `seller-b-${suffix}@example.test`];
+  const applicationIds = [];
+  const sellerIds = [];
+  const orderIds = [];
+  let server;
+
+  try {
+    await mongoose.connect(uri);
+    await Promise.all([SellerApplication.init(), Seller.init(), Order.init()]);
+
+    for (let index = 0; index < 2; index += 1) {
+      const application = await SellerApplication.create({
+        businessName: `Seller ${index + 1} Shop`,
+        ownerName: `Seller ${index + 1}`,
+        email: emails[index],
+        phone: index === 0 ? "9876543210" : "9876543211",
+        businessAddress: "Hyderabad, Telangana",
+      });
+      applicationIds.push(application._id);
+      const seller = await Seller.create({
+        applicationId: application._id,
+        businessName: application.businessName,
+        ownerName: application.ownerName,
+        email: application.email,
+        phone: application.phone,
+        status: "active",
+      });
+      sellerIds.push(seller._id);
+    }
+
+    const order = await Order.create({
+      customer: {
+        name: "KARVIO Test Customer",
+        phone: "9876543212",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [
+        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[0], name: "Seller A item", price: 100, size: "M", quantity: 1 },
+        { productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[1], name: "Seller B item", price: 200, size: "L", quantity: 2 },
+        { productId: new mongoose.Types.ObjectId(), sellerId: null, name: "Legacy item", price: 50, size: "One Size", quantity: 1 },
+      ],
+      subtotal: 350,
+      shippingFee: 99,
+      total: 449,
+      paymentMethod: "COD",
+    });
+    orderIds.push(order._id);
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api/v1/sellers", sellerRoutes);
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    async function request(path, sellerId, options = {}) {
+      const response = await fetch(baseUrl + path, {
+        ...options,
+        headers: {
+          ...(options.body ? { "content-type": "application/json" } : {}),
+          authorization: `Bearer ${signAccessToken(sellerId)}`,
+          ...(options.headers || {}),
+        },
+      });
+      return { status: response.status, body: await response.json() };
+    }
+
+    const sellerAOrders = await request("/api/v1/sellers/me/orders", sellerIds[0]);
+    assert.equal(sellerAOrders.status, 200);
+    assert.equal(sellerAOrders.body.count, 1);
+    assert.equal(sellerAOrders.body.orders[0].items.length, 1);
+    assert.equal(sellerAOrders.body.orders[0].items[0].name, "Seller A item");
+
+    const sellerBOrders = await request("/api/v1/sellers/me/orders", sellerIds[1]);
+    assert.equal(sellerBOrders.status, 200);
+    assert.equal(sellerBOrders.body.orders[0].items.length, 1);
+    assert.equal(sellerBOrders.body.orders[0].items[0].name, "Seller B item");
+
+    const advanced = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Processing" }),
+    });
+    assert.equal(advanced.status, 200);
+
+    const updated = await Order.findById(order._id).lean();
+    assert.equal(updated.items[0].fulfillmentStatus, "Processing");
+    assert.equal(updated.items[1].fulfillmentStatus, "Pending");
+    assert.equal(updated.items[2].fulfillmentStatus, "Pending");
+
+    const invalidTransition = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Delivered" }),
+    });
+    assert.equal(invalidTransition.status, 409);
+
+    const notOwned = await Order.create({
+      customer: {
+        name: "Other Customer",
+        phone: "9876543213",
+        address: "Other Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500002",
+      },
+      items: [{ productId: new mongoose.Types.ObjectId(), sellerId: sellerIds[1], name: "Only B item", price: 80, size: "S", quantity: 1 }],
+      subtotal: 80,
+      shippingFee: 99,
+      total: 179,
+      paymentMethod: "COD",
+    });
+    orderIds.push(notOwned._id);
+    const denied = await request(`/api/v1/sellers/me/orders/${notOwned._id}/status`, sellerIds[0], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Processing" }),
+    });
+    assert.equal(denied.status, 404);
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    if (mongoose.connection.readyState === 1) {
+      if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
+      if (sellerIds.length) await Seller.deleteMany({ _id: { $in: sellerIds } });
+      if (applicationIds.length) await SellerApplication.deleteMany({ _id: { $in: applicationIds } });
+      await mongoose.disconnect();
+    }
+    if (previousSecret === undefined) delete process.env.SELLER_JWT_SECRET;
+    else process.env.SELLER_JWT_SECRET = previousSecret;
+  }
+});
