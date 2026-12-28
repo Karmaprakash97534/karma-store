@@ -126,6 +126,16 @@ router.post("/", async (req, res) => {
     const sellers = sellerIds.length
       ? await Seller.find({ _id: { $in: sellerIds }, status: "active" }).select("_id commissionRateBps").lean()
       : [];
+    const activeSellerIds = new Set(sellers.map((seller) => String(seller._id)));
+    const unavailableSellerProduct = products.find(
+      (product) => product.sellerId && !activeSellerIds.has(String(product.sellerId))
+    );
+    if (unavailableSellerProduct) {
+      return res.status(409).json({
+        success: false,
+        message: `${unavailableSellerProduct.name} is currently unavailable from its seller.`,
+      });
+    }
     const sellerCommissionMap = new Map(sellers.map((seller) => [String(seller._id), seller.commissionRateBps]));
 
     const orderItems = [];
