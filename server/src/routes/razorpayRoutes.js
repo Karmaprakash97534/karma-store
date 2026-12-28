@@ -178,8 +178,22 @@ router.post("/orders", async (req, res) => {
         notes: { karvioOrderId: String(order._id), paymentAttemptId: String(attempt._id) },
       });
     } catch (providerError) {
-      // No provider order details were returned to the browser, so no customer
-      // checkout can be opened. Release the reservation and close this attempt.
+      // Only a provider-confirmed 4xx rejection or a failure before dispatch is
+      // safe to roll back. Timeouts, 5xx, unreadable responses and mismatches
+      // may mean Razorpay created an order even though we did not receive its ID.
+      if (!providerError.definitiveRejection && !providerError.requestNotSent) {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, status: "CREATED" },
+          { $set: { failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN" } }
+        );
+        const outcomeError = new Error(
+          "Razorpay order creation could not be confirmed. Inventory remains reserved; retry with the same checkout attempt or contact support."
+        );
+        outcomeError.status = 503;
+        outcomeError.checkoutCode = "CHECKOUT_OUTCOME_UNKNOWN";
+        throw outcomeError;
+      }
+
       const rollbackSession = await mongoose.startSession();
       try {
         await rollbackSession.withTransaction(async () => {
@@ -200,7 +214,10 @@ router.post("/orders", async (req, res) => {
       } finally {
         await rollbackSession.endSession();
       }
-      throw providerError;
+      const rejectedError = new Error("Razorpay rejected the order request. The stock reservation was released; start checkout again.");
+      rejectedError.status = 503;
+      rejectedError.checkoutCode = "CHECKOUT_ATTEMPT_NOT_PAYABLE";
+      throw rejectedError;
     }
     const savedAttempt = await PaymentAttempt.findOneAndUpdate(
       { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
