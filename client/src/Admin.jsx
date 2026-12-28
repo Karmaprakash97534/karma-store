@@ -29,6 +29,9 @@ function Admin() {
   const [adminToken, setAdminToken] = useState("");
   const [orders, setOrders] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [sellerAccounts, setSellerAccounts] = useState([]);
+  const [commissionDrafts, setCommissionDrafts] = useState({});
+  const [savingCommissionId, setSavingCommissionId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
   const [activationDetails, setActivationDetails] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -85,6 +88,44 @@ function Admin() {
       setApplications(Array.isArray(result.applications) ? result.applications : []);
     } catch (err) {
       setError(err.message || "Seller applications load nahi hui.");
+    }
+  }
+
+  async function loadSellerAccounts(token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/accounts`, {}, token);
+      const accounts = Array.isArray(result.sellers) ? result.sellers : [];
+      setSellerAccounts(accounts);
+      setCommissionDrafts(Object.fromEntries(accounts.map((seller) => [
+        seller._id,
+        seller.commissionRatePercent == null ? "" : String(seller.commissionRatePercent),
+      ])));
+    } catch (err) {
+      setError(err.message || "Seller accounts load nahi hue.");
+    }
+  }
+
+  async function saveCommission(sellerId) {
+    const raw = commissionDrafts[sellerId];
+    if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0 || Number(raw) > 100 || Math.round(Number(raw) * 100) !== Number(raw) * 100) {
+      setError("Commission 0 se 100% ke beech, maximum 2 decimal places mein enter karein.");
+      return;
+    }
+    setSavingCommissionId(sellerId);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest(`${API_ROOT}/sellers/admin/${sellerId}/commission`, {
+        method: "PATCH",
+        body: JSON.stringify({ commissionRatePercent: Number(raw) }),
+      });
+      setSellerAccounts((current) => current.map((seller) => seller._id === sellerId ? result.seller : seller));
+      setCommissionDrafts((current) => ({ ...current, [sellerId]: String(result.seller.commissionRatePercent) }));
+      setMessage(`Commission policy saved: ${result.seller.businessName} — ${result.seller.commissionRatePercent}%.`);
+    } catch (err) {
+      setError(err.message || "Commission policy save nahi hui.");
+    } finally {
+      setSavingCommissionId("");
     }
   }
 
@@ -149,7 +190,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await Promise.all([loadOrders(token), loadApplications(token)]);
+      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
@@ -189,6 +230,8 @@ function Admin() {
     setAdminToken("");
     setOrders([]);
     setApplications([]);
+    setSellerAccounts([]);
+    setCommissionDrafts({});
     setActivationDetails(null);
     setError("");
     setMessage("");
@@ -295,6 +338,49 @@ function Admin() {
                         <button type="button" className="admin-seller-reject" disabled={reviewingId === application._id} onClick={() => reviewApplication(application._id, "rejected")}>Reject</button>
                       </div>
                     ) : <p className="admin-seller-reviewed">Reviewed: {application.reviewedAt ? new Date(application.reviewedAt).toLocaleString("en-IN") : application.status}</p>}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="admin-seller-applications admin-commission-section">
+            <div className="admin-seller-heading">
+              <div>
+                <p className="admin-eyebrow">SELLER COMMERCIAL POLICY</p>
+                <h2>Seller Commission Settings</h2>
+                <p>Set an approved rate for each active seller. No default rate is applied.</p>
+              </div>
+              <button type="button" onClick={() => loadSellerAccounts()} disabled={loading}>Refresh sellers</button>
+            </div>
+            {sellerAccounts.length === 0 ? (
+              <div className="admin-seller-empty">No active seller accounts found.</div>
+            ) : (
+              <div className="admin-seller-list">
+                {sellerAccounts.map((seller) => (
+                  <article className="admin-seller-card" key={seller._id}>
+                    <div className="admin-seller-card-top">
+                      <div><h3>{seller.businessName}</h3><span>{seller.status}</span></div>
+                      <small>{seller.email}</small>
+                    </div>
+                    <div className="admin-commission-controls">
+                      <label htmlFor={`commission-${seller._id}`}>Commission rate (%)</label>
+                      <input
+                        id={`commission-${seller._id}`}
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder="e.g. 8.50"
+                        value={commissionDrafts[seller._id] ?? ""}
+                        onChange={(event) => setCommissionDrafts((current) => ({ ...current, [seller._id]: event.target.value }))}
+                      />
+                      <button type="button" disabled={savingCommissionId === seller._id} onClick={() => saveCommission(seller._id)}>
+                        {savingCommissionId === seller._id ? "Saving..." : "Save approved rate"}
+                      </button>
+                      <small>{seller.commissionRatePercent == null ? "No commission policy configured" : `Current approved rate: ${seller.commissionRatePercent}%`}</small>
+                    </div>
                   </article>
                 ))}
               </div>
