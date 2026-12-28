@@ -367,6 +367,13 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       body: JSON.stringify({ status: "Processing" }),
     });
     assert.equal(denied.status, 404);
+
+    // Suspending a seller must revoke API access immediately, even when the
+    // seller still presents a cryptographically valid, unexpired access token.
+    await Seller.updateOne({ _id: sellerIds[0] }, { $set: { status: "suspended" } });
+    const suspendedSellerAccess = await request("/api/v1/sellers/me/orders", sellerIds[0]);
+    assert.equal(suspendedSellerAccess.status, 401);
+    assert.equal(suspendedSellerAccess.body.message, "Seller account is not active.");
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
