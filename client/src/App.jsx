@@ -7,6 +7,7 @@ import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
+import { getAvailableBrands, normalizeBrand } from "./brandFilters";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -202,10 +203,7 @@ function StoreApp() {
   }, []);
 
   const wishlistCount = wishlist.length;
-  const availableBrands = [...new Set([
-    ...brandDirectory,
-    ...products.map((product) => String(product.brand || "").trim()).filter(Boolean),
-  ])].sort((a, b) => a.localeCompare(b));
+  const availableBrands = getAvailableBrands(brandDirectory, products);
 
   function toggleWishlist(product) {
     const id = String(product._id || product.slug);
@@ -231,7 +229,7 @@ function StoreApp() {
       const query = searchTerm.trim().toLowerCase();
       const matchesSearch = !query || [product.name, product.brand, product.category, product.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
-      const matchesBrand = selectedBrand === "All" || String(product.brand || "").trim() === selectedBrand;
+      const matchesBrand = selectedBrand === "All" || normalizeBrand(product.brand) === normalizeBrand(selectedBrand);
       const matchesPrice = Number(product.price || 0) <= maxPrice;
       const ratingData = getProductRating(product);
       const matchesRating = minRating === 0 || (ratingData && ratingData.value >= minRating);
