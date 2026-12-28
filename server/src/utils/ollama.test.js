@@ -81,6 +81,8 @@ test("health check reports installed model metadata from Ollama", async () => {
 
 test("health check degrades safely when Ollama cannot be reached", async () => {
   const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
   global.fetch = async () => { throw new Error("connection refused"); };
   try {
     const status = await checkOllamaHealth();
@@ -153,5 +155,7 @@ test("rejects malformed model output with a safe validation error", async () => 
     );
   } finally {
     global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
   }
 });
