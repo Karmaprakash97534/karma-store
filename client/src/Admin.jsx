@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AiTestingPanel from "./AiTestingPanel";
 import "./Admin.css";
 
 const API_BASE_URL = (
@@ -480,8 +481,9 @@ function Admin() {
             </div>
           </section>
 
+          <AiTestingPanel adminToken={adminToken} />
           {error && <p className="admin-error" role="alert">{error}</p>}
-          {message && <p className="admin-message" role="status">{message}</p>}
+          {message && <p className="admin-message" role="status">{message}</p>
 
           <section className="admin-seller-applications">
             <div className="admin-seller-heading">
