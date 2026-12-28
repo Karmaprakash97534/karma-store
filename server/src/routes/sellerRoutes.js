@@ -631,6 +631,7 @@ router.get("/me/wallet", requireSeller, async (req, res) => {
         { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "order" } },
         { $unwind: "$order" },
         { $match: { "order.codCollectedAt": { $ne: null } } },
+        { $project: { _id: 1, sellerId: 1, orderId: 1, entryType: 1, grossAmountPaise: 1, commissionAmountPaise: 1, netAmountPaise: 1, commissionRateSnapshots: 1, currency: 1, createdAt: 1 } },
         { $sort: { createdAt: -1 } },
         { $limit: 100 },
       ]),
