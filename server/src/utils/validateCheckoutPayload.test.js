@@ -25,6 +25,9 @@ test("accepts and normalizes a valid checkout payload", () => {
   assert.equal(result.value.customerName, "Prakash");
   assert.equal(result.value.shippingAddress, "12 Main Road");
   assert.equal(result.value.items[0].size, "M");
+  const uppercaseId = validPayload.items[0].productId.toUpperCase();
+  const uppercaseResult = validateCheckoutPayload({ ...validPayload, items: [{ ...validPayload.items[0], productId: uppercaseId }] });
+  assert.equal(uppercaseResult.value.items[0].productId, validPayload.items[0].productId);
 });
 
 test("rejects non-object request bodies and malformed customer field types", () => {
