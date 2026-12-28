@@ -4,8 +4,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
+const Product = require("../models/Product");
 const sellerRoutes = require("../routes/sellerRoutes");
 const adminRoutes = require("../routes/adminRoutes");
+const productRoutes = require("../routes/productRoutes");
 
 test("seller onboarding works from public application through admin approval, activation, and login", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -26,12 +28,13 @@ test("seller onboarding works from public application through admin approval, ac
 
   try {
     await mongoose.connect(uri);
-    await Promise.all([SellerApplication.init(), Seller.init()]);
+    await Promise.all([SellerApplication.init(), Seller.init(), Product.init()]);
 
     const app = express();
     app.use(express.json());
     app.use("/api/v1/sellers", sellerRoutes);
     app.use("/api/v1/admin", adminRoutes);
+    app.use("/api/v1/products", productRoutes);
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve, reject) => {
       server.once("listening", resolve);
@@ -152,12 +155,69 @@ test("seller onboarding works from public application through admin approval, ac
     assert.equal(profile.status, 200);
     assert.equal(profile.body.seller.email, email);
     assert.equal(profile.body.seller.status, "active");
+
+    // 6. Seller listings remain private until admin approval and cannot escape ownership.
+    const listingPayload = {
+      name: "Seller Moderation Test Item",
+      category: "Testing",
+      description: "Integration test listing",
+      price: 499,
+      stock: 7,
+      sizes: ["M", "L"],
+      image: "https://example.test/karvio-test-item.jpg",
+      active: true,
+    };
+    const submittedListing = await request("/api/v1/sellers/me/products", {
+      method: "POST",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify(listingPayload),
+    });
+    assert.equal(submittedListing.status, 201);
+    assert.equal(submittedListing.body.product.active, false, "seller cannot publish without admin approval");
+    const listingId = submittedListing.body.product._id;
+
+    const sellerInventory = await request("/api/v1/sellers/me/products", {
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+    });
+    assert.equal(sellerInventory.status, 200);
+    assert.ok(sellerInventory.body.products.some((item) => item._id === listingId));
+
+    const publicCatalogue = await request("/api/v1/products");
+    assert.equal(publicCatalogue.status, 200);
+    assert.ok(!publicCatalogue.body.products.some((item) => item._id === listingId), "pending seller listings must not appear publicly");
+
+    const attemptedPublish = await request(`/api/v1/sellers/me/products/${listingId}`, {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify({ ...listingPayload, name: "Seller Moderation Updated Item", active: true }),
+    });
+    assert.equal(attemptedPublish.status, 200);
+    assert.equal(attemptedPublish.body.product.active, false, "seller edits must return listing to moderation");
+
+    const unrelatedProduct = await Product.create({
+      name: "Unowned Seller Test Product",
+      slug: `unowned-seller-test-${process.pid}-${Date.now()}`,
+      category: "Testing",
+      price: 100,
+      stock: 1,
+      sizes: ["One Size"],
+      active: true,
+    });
+    const crossSellerEdit = await request(`/api/v1/sellers/me/products/${unrelatedProduct._id}`, {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${sellerLogin.body.accessToken}` },
+      body: JSON.stringify({ ...listingPayload, name: "Unauthorized Edit Attempt" }),
+    });
+    assert.equal(crossSellerEdit.status, 404, "seller must not edit another seller's or platform-owned product");
+    await Product.deleteOne({ _id: unrelatedProduct._id });
   } finally {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
     if (mongoose.connection.readyState === 1) {
       if (applicationId) {
+        const seller = await Seller.findOne({ applicationId }).select("_id");
+        if (seller) await Product.deleteMany({ sellerId: seller._id });
         await Seller.deleteOne({ applicationId });
         await SellerApplication.deleteOne({ _id: applicationId });
       }

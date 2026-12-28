@@ -8,17 +8,24 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     steps:
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name karvio-mongodb -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec karvio-mongodb mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' 2>/dev/null | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec karvio-mongodb mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]})'
+          for attempt in {1..30}; do
+            if docker exec karvio-mongodb mongosh --quiet --eval 'rs.status().ok' 2>/dev/null | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec karvio-mongodb mongosh --quiet --eval 'rs.status().ok' | grep -q 1
       - name: Checkout repository
         uses: actions/checkout@v4
       - name: Set up Node.js
@@ -28,6 +35,19 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Report dependency security advisories
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/npm-audit.json", "utf8"));
+            console.log("NPM_AUDIT_SUMMARY", JSON.stringify(report.metadata?.vulnerabilities || {}));
+            for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+              const via = (item.via || []).filter(x => typeof x === "object").map(x => ({ title: x.title, url: x.url, range: x.range }));
+              console.log("NPM_AUDIT_PACKAGE", JSON.stringify({ name, severity: item.severity, isDirect: item.isDirect, range: item.range, fixAvailable: item.fixAvailable, via }));
+            }
+          '
       - name: Build React storefront
         run: npm run build
       - name: Test product image resolver
@@ -43,7 +63,7 @@ jobs:
       - name: Test backend utilities and MongoDB integration
         run: npm test --workspace server
         env:
-          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
       - name: Check backend JavaScript syntax
         run: |
           node --check server/src/server.js

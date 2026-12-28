@@ -9,7 +9,7 @@ const productRoutes = require("./routes/productRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
-const { getHealthStatus } = require("./utils/healthStatus");
+const { getHealthStatus, getTransactionSupport } = require("./utils/healthStatus");
 
 const app = express();
 
@@ -44,8 +44,17 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 
-app.get("/api/v1/health", (req, res) => {
-  const health = getHealthStatus(mongoose.connection.readyState);
+app.get("/api/v1/health", async (req, res) => {
+  let transactionSupport = "unknown";
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+      transactionSupport = getTransactionSupport(hello);
+    } catch {
+      // Keep liveness independent from topology-diagnostic command availability.
+    }
+  }
+  const health = getHealthStatus(mongoose.connection.readyState, transactionSupport);
   res.status(health.httpStatus).json(health.body);
 });
 

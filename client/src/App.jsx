@@ -7,7 +7,7 @@ import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -99,6 +99,7 @@ function StoreApp() {
   const [cartOpen, setCartOpen] = useState(() => new URLSearchParams(window.location.search).get("cart") === "open");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const checkoutAttemptRef = useRef(null);
   const [orderMessage, setOrderMessage] = useState("");
 
   const [customer, setCustomer] = useState({
@@ -271,24 +272,50 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
+      const checkoutPayload = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
+      const payloadFingerprint = JSON.stringify(checkoutPayload);
+      let savedAttempt = checkoutAttemptRef.current;
+      if (!savedAttempt || savedAttempt.fingerprint !== payloadFingerprint || !savedAttempt.key) {
+        try {
+          const storedAttempt = JSON.parse(sessionStorage.getItem("karvioCheckoutAttempt") || "null");
+          if (storedAttempt?.fingerprint === payloadFingerprint && storedAttempt?.key) {
+            savedAttempt = storedAttempt;
+          }
+        } catch {
+          // Browser storage may be unavailable in private or restricted contexts.
+        }
+      }
+      if (!savedAttempt || savedAttempt.fingerprint !== payloadFingerprint || !savedAttempt.key) {
+        savedAttempt = {
+          fingerprint: payloadFingerprint,
+          key: globalThis.crypto?.randomUUID?.() || `karvio-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        };
+      }
+      checkoutAttemptRef.current = savedAttempt;
+      try {
+        sessionStorage.setItem("karvioCheckoutAttempt", JSON.stringify(savedAttempt));
+      } catch {
+        // Keep the idempotency key in memory so retries in this page session remain safe.
+      }
       const response = await fetch(ORDERS_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": savedAttempt.key,
         },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
+        body: JSON.stringify(checkoutPayload),
       });
 
       const result = await response.json().catch(() => ({
@@ -312,6 +339,10 @@ function StoreApp() {
       setCheckoutOpen(false);
       setCartOpen(false);
       localStorage.removeItem(CART_KEY);
+      checkoutAttemptRef.current = null;
+      try { sessionStorage.removeItem("karvioCheckoutAttempt"); } catch {
+        // Checkout is already confirmed; storage cleanup must not turn success into an error.
+      }
 
       alert(
         `Order successfully placed!
