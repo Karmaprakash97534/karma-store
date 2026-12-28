@@ -6,6 +6,7 @@ const Order = require("../models/Order");
 const ReturnRequest = require("../models/ReturnRequest");
 const orderRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
+const { createRateLimitKey } = require("../utils/sellerRateLimit");
 
 test("customer returns require delivered orders and refunds require an external reference", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -131,12 +132,40 @@ test("customer returns require delivered orders and refunds require an external 
     });
     assert.equal(duplicate.status, 409);
 
+    // Public return requests are throttled per client IP after ten attempts.
+    const returnRateLimitKey = createRateLimitKey("order-return", "::ffff:127.0.0.1");
+    const allowedTenthReturnAttempt = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Invalid reason",
+    });
+    assert.equal(allowedTenthReturnAttempt.status, 400, "the tenth request should still reach input validation");
+    const blockedEleventhReturnAttempt = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Invalid reason",
+    });
+    assert.equal(blockedEleventhReturnAttempt.status, 429);
+    const returnRetryAfter = Number((await fetch(`${baseUrl}/api/v1/orders/${order._id}/returns`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ phone, itemIndex: 0, quantity: 2, reason: "Invalid reason" }),
+    })).headers.get("retry-after"));
+    assert.ok(Number.isInteger(returnRetryAfter) && returnRetryAfter > 0);
+
     const track = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
     const trackBody = await track.json();
     assert.equal(track.status, 200);
     assert.equal(trackBody.order.returnRequests.length, 1);
     assert.equal(trackBody.order.returnRequests[0].status, "Requested");
     assert.equal(trackBody.order.customer, undefined, "tracking must not expose delivery address or customer record");
+
+    // Order tracking allows sixty requests per IP in the rolling window.
+    const trackRateLimitKey = createRateLimitKey("order-track", "::ffff:127.0.0.1");
+    for (let attempt = 1; attempt < 60; attempt += 1) {
+      const allowedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+      assert.equal(allowedTrack.status, 200, `tracking attempt ${attempt + 1} should be allowed`);
+    }
+    const blockedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+    assert.equal(blockedTrack.status, 429);
+    const trackRetryAfter = Number(blockedTrack.headers.get("retry-after"));
+    assert.ok(Number.isInteger(trackRetryAfter) && trackRetryAfter > 0);
 
     const queue = await adminRequest("/api/v1/orders/admin/returns");
     assert.equal(queue.status, 200);
@@ -191,6 +220,12 @@ test("customer returns require delivered orders and refunds require an external 
     if (mongoose.connection.readyState === 1) {
       if (returnIds.length) await ReturnRequest.deleteMany({ _id: { $in: returnIds } });
       if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
+      await mongoose.connection.collection("seller_rate_limits").deleteMany({
+        key: { $in: [
+          createRateLimitKey("order-return", "::ffff:127.0.0.1"),
+          createRateLimitKey("order-track", "::ffff:127.0.0.1"),
+        ] },
+      });
       await mongoose.disconnect();
     }
     if (previousSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
