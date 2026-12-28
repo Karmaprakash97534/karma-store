@@ -236,7 +236,8 @@ router.post("/verify", async (req, res) => {
     const attempt = await PaymentAttempt.findOne({ razorpayOrderId: providerOrderId, provider: "razorpay" });
     if (!attempt) return res.status(404).json({ success: false, message: "Payment attempt not found." });
     if (attempt.status === "CAPTURED") return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
-    if (Date.now() > attempt.expiresAt.getTime()) return res.status(409).json({ success: false, message: "Payment attempt expired. Contact support if money was deducted." });
+    // Even an expired attempt must be checked with the provider: a delayed capture
+    // needs refund reconciliation instead of being silently left unrecorded.
 
     const credentials = getRazorpayTestCredentials();
     if (!verifyCheckoutSignature({ orderId: providerOrderId, paymentId, signature, keySecret: credentials.keySecret })) {
@@ -272,14 +273,17 @@ router.post("/verify", async (req, res) => {
           return;
         }
 
-        // Fulfilment is allowed only while the order is still pending. An admin
-        // cancellation may have released stock while the customer was completing
-        // payment, so a late capture must become a refund case, never a revival.
-        const orderUpdate = await Order.updateOne(
-          { _id: current.orderId, status: "Pending", paymentStatus: "PENDING" },
-          { $set: { paymentStatus: "PAID", status: "Confirmed" } },
-          { session }
-        );
+        // Only a live attempt for a still-pending order may confirm fulfilment.
+        // A delayed capture after expiry/cancellation must be recorded for refund.
+        const attemptExpired = !current.expiresAt || current.expiresAt.getTime() <= Date.now();
+        const attemptPayable = ["CREATED", "AUTHORIZED"].includes(current.status) && !attemptExpired;
+        const orderUpdate = attemptPayable
+          ? await Order.updateOne(
+              { _id: current.orderId, status: "Pending", paymentStatus: "PENDING" },
+              { $set: { paymentStatus: "PAID", status: "Confirmed" } },
+              { session }
+            )
+          : { matchedCount: 0 };
 
         current.razorpayPaymentId = paymentId;
         current.verifiedAt = new Date();
