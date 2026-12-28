@@ -83,7 +83,13 @@ test("customer returns require delivered orders and refunds require an external 
     });
     assert.equal(pendingOrderReturn.status, 409);
 
-    await Order.updateOne({ _id: order._id }, { $set: { status: "Delivered" } });
+    await Order.updateOne({ _id: order._id }, { $set: { status: "Delivered", deliveredAt: new Date() } });
+    await Order.updateOne({ _id: order._id }, { $set: { deliveredAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
+    const expiredWindow = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
+      phone, itemIndex: 0, quantity: 2, reason: "Size or fit",
+    });
+    assert.equal(expiredWindow.status, 409, "return requests after seven days must be rejected");
+    await Order.updateOne({ _id: order._id }, { $set: { deliveredAt: new Date() } });
     const uncollectedCodReturn = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
       phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
     });
