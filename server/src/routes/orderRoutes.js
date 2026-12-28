@@ -298,7 +298,7 @@ router.post("/:id/returns", async (req, res) => {
     const reason = String(req.body?.reason || "");
     const note = String(req.body?.note || "").trim();
 
-    if (!mongoose.isValidObjectId(id) || !/^[6-9]\\d{9}$/.test(phone)) {
+    if (!mongoose.isValidObjectId(id) || !/^[6-9]\d{9}$/.test(phone)) {
       return res.status(400).json({ success: false, message: "Valid order ID aur checkout mobile number required hai." });
     }
     if (!Number.isInteger(itemIndex) || itemIndex < 0 || !Number.isInteger(quantity) || quantity < 1) {
