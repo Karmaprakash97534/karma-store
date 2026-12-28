@@ -728,13 +728,10 @@ router.post("/me/payouts", requireSeller, async (req, res) => {
 // are intentionally excluded until an admin-approved commission policy exists.
 router.get("/me/summary", requireSeller, async (req, res) => {
   try {
-    const sellerId = String(req.seller._id);
     const [summary] = await Order.aggregate([
-      { $match: { status: { $ne: "Cancelled" } } },
+      { $match: { "items.sellerId": req.seller._id, status: { $ne: "Cancelled" } } },
       { $unwind: "$items" },
-      // Compare normalized IDs after unwind so only this seller's lines enter
-      // the summary, even if historical documents contain string/ObjectId variants.
-      { $match: { $expr: { $eq: [{ $toString: "$items.sellerId" }, sellerId] } } },
+      { $match: { "items.sellerId": req.seller._id } },
       {
         $group: {
           _id: null,

@@ -33,14 +33,14 @@ router.post("/", async (req, res) => {
     });
   }
 
-  if (!/^[6-9]\\d{9}$/.test(String(phone).trim())) {
+  if (!/^[6-9]\d{9}$/.test(String(phone).trim())) {
     return res.status(400).json({
       success: false,
       message: "Sahi 10-digit Indian mobile number enter karein.",
     });
   }
 
-  if (!/^\\d{6}$/.test(String(pincode).trim())) {
+  if (!/^\d{6}$/.test(String(pincode).trim())) {
     return res.status(400).json({
       success: false,
       message: "Sahi 6-digit PIN code enter karein.",

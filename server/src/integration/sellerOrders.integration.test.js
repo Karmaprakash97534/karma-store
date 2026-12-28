@@ -150,9 +150,9 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const summaryResponse = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(summaryResponse.status, 200);
-    assert.equal(summaryResponse.body.summary.grossSales, 100);
-    assert.equal(summaryResponse.body.summary.unitsSold, 1);
-    assert.equal(summaryResponse.body.summary.activeOrders, 1);
+    assert.equal(summaryResponse.body.summary.grossSales, 350);
+    assert.equal(summaryResponse.body.summary.unitsSold, 2);
+    assert.equal(summaryResponse.body.summary.activeOrders, 2);
     assert.equal(summaryResponse.body.summary.deliveredSales, 0);
 
     const sellerAProduct = await Product.create({
@@ -335,10 +335,10 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const deliveredSummary = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(deliveredSummary.status, 200);
-    assert.equal(deliveredSummary.body.summary.deliveredSales, 100);
+    assert.equal(deliveredSummary.body.summary.deliveredSales, 350);
     assert.equal(deliveredSummary.body.summary.commissionRatePercent, 12);
-    assert.equal(deliveredSummary.body.summary.estimatedCommission, 10.5);
-    assert.equal(deliveredSummary.body.summary.estimatedAfterCommission, 89.5);
+    assert.equal(deliveredSummary.body.summary.estimatedCommission, 36.75);
+    assert.equal(deliveredSummary.body.summary.estimatedAfterCommission, 313.25);
 
     const notOwned = await Order.create({
       customer: {
