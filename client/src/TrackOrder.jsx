@@ -66,6 +66,7 @@ function TrackOrder() {
           requestedQuantity: result.returnRequest.requestedQuantity,
           reason: returnReason,
           status: result.returnRequest.status,
+          statusHistory: [{ status: "Requested", actor: "customer", note: returnNote, createdAt: new Date().toISOString() }],
           createdAt: new Date().toISOString(),
         }],
       }));
@@ -114,7 +115,28 @@ function TrackOrder() {
                   </div>
                   {(() => {
                     const existingReturn = (order.returnRequests || []).find((entry) => entry.itemIndex === index);
-                    if (existingReturn) return <p className="track-return-status">Return: {existingReturn.status} · Qty {existingReturn.requestedQuantity}</p>;
+                    if (existingReturn) return (
+                      <section className="track-return-timeline" aria-label="Return request progress">
+                        <div className="track-return-summary">
+                          <strong>Return: {existingReturn.status}</strong>
+                          <span>Qty {existingReturn.requestedQuantity} · {existingReturn.reason}</span>
+                        </div>
+                        {(existingReturn.statusHistory || []).length > 0 ? (
+                          <ol>
+                            {existingReturn.statusHistory.map((event, eventIndex) => (
+                              <li key={event.status + "-" + (event.createdAt || eventIndex)}>
+                                <strong>{event.status}</strong>
+                                <time>{event.createdAt ? new Date(event.createdAt).toLocaleString("en-IN") : "Date unavailable"}</time>
+                                {event.note && <p>{event.note}</p>}
+                                {event.inspectionNote && <p>Inspection: {event.inspectionNote}</p>}
+                                {event.restockable !== null && event.restockable !== undefined && <p>Item resellable: {event.restockable ? "Yes" : "No"}</p>}
+                                {event.externalRefundReference && <p>Refund reference: {event.externalRefundReference}</p>}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : <p className="track-return-legacy">Detailed history is not available for this older request.</p>}
+                      </section>
+                    );
                     if (order.status !== "Delivered") return null;
                     if (!order.deliveredAt || Date.now() > new Date(order.deliveredAt).getTime() + 7 * 24 * 60 * 60 * 1000) {
                       return <p className="track-return-status">7-day return window has expired or delivery date is unavailable.</p>;
