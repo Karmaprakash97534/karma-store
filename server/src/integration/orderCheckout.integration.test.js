@@ -40,16 +40,36 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     items: [{ productId: String(product._id), quantity: 1, size: "M" }],
   };
 
-  async function placeOrder() {
+  async function placeOrder(requestPayload = payload) {
     const response = await fetch(baseUrl + "/api/v1/orders/", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(requestPayload),
     });
     return { status: response.status, body: await response.json() };
   }
 
   try {
+    // Malformed customer/cart payloads must fail validation with HTTP 400,
+    // before any transaction, stock reservation, or order write is attempted.
+    const malformedPayloads = [
+      { ...payload, customerName: 123 },
+      { ...payload, phone: 9876543210 },
+      { ...payload, phone: { value: "9876543210" } },
+      { ...payload, pincode: 500001 },
+      { ...payload, pincode: { value: "500001" } },
+      { ...payload, items: [null] },
+      { ...payload, items: [[]] },
+      { ...payload, items: [{ productId: String(product._id), quantity: "1", size: "M" }] },
+    ];
+    for (const malformed of malformedPayloads) {
+      const response = await placeOrder(malformed);
+      assert.equal(response.status, 400, JSON.stringify(malformed));
+      assert.equal(response.body.success, false);
+    }
+    assert.equal((await Product.findById(product._id).lean()).stock, 1);
+    assert.equal(await Order.countDocuments({ "items.productId": product._id }), 0);
+
     const results = await Promise.all([placeOrder(), placeOrder()]);
     assert.equal(results.filter((result) => result.status === 201).length, 1);
     assert.equal(results.filter((result) => result.status === 409).length, 1);

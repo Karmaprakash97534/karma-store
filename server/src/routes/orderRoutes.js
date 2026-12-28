@@ -22,10 +22,11 @@ router.post("/", async (req, res) => {
 
   if (
     typeof customerName !== "string" || !customerName.trim() ||
-    !phone || typeof shippingAddress !== "string" || !shippingAddress.trim() ||
+    typeof phone !== "string" || !phone.trim() ||
+    typeof shippingAddress !== "string" || !shippingAddress.trim() ||
     typeof city !== "string" || !city.trim() ||
     typeof state !== "string" || !state.trim() ||
-    !pincode
+    typeof pincode !== "string" || !pincode.trim()
   ) {
     return res.status(400).json({
       success: false,
@@ -57,7 +58,8 @@ router.post("/", async (req, res) => {
   const stockTotals = new Map();
   for (const item of items) {
     if (
-      !item || !mongoose.isValidObjectId(item.productId) ||
+      !item || typeof item !== "object" || Array.isArray(item) ||
+      !mongoose.isValidObjectId(item.productId) ||
       !Number.isInteger(item.quantity) || item.quantity < 1 ||
       typeof item.size !== "string" || !item.size.trim()
     ) {
