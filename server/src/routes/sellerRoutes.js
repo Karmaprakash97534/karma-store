@@ -378,7 +378,7 @@ router.delete("/me/products/:id", requireSeller, async (req, res) => {
 router.get("/me/summary", requireSeller, async (req, res) => {
   try {
     const [summary] = await Order.aggregate([
-      { $match: { "items.sellerId": req.seller._id } },
+      { $match: { "items.sellerId": req.seller._id, status: { $ne: "Cancelled" } } },
       { $unwind: "$items" },
       { $match: { "items.sellerId": req.seller._id } },
       {
