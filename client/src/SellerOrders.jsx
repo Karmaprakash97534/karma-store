@@ -50,7 +50,9 @@ export default function SellerOrders({ token }) {
     }
   }, [token]);
 
+  // The loader starts an asynchronous network request; state changes occur after its response.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOrders();
   }, [loadOrders]);
 
