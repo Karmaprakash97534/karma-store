@@ -10,11 +10,11 @@ const PaymentAttempt = require("../models/PaymentAttempt");
 const razorpayRoutes = require("../routes/razorpayRoutes");
 const { createCheckoutSignature } = require("../utils/razorpaySecurity");
 
-function postJson(url, body) {
+function postJson(url, body, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const request = http.request(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...extraHeaders },
     }, (response) => {
       const chunks = [];
       response.on("data", (chunk) => chunks.push(chunk));
@@ -184,6 +184,131 @@ test("Razorpay verify confirms only payable orders and reconciles late captures"
     });
     await PaymentAttempt.deleteMany({ idempotencyKey: { $in: [`verify-live-${suffix}`, `verify-late-${suffix}`] } });
     await Order.deleteMany({ _id: { $in: testOrderIds } });
+    await mongoose.disconnect();
+    for (const [key, value] of [["RAZORPAY_KEY_ID", previous.keyId], ["RAZORPAY_KEY_SECRET", previous.keySecret], ["RAZORPAY_MODE", previous.mode]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+
+test("Razorpay retry reconciles one exact provider order without releasing stock or rotating the key", async (t) => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI replica-set MongoDB service");
+  const crypto = require("node:crypto");
+  const previous = {
+    keyId: process.env.RAZORPAY_KEY_ID,
+    keySecret: process.env.RAZORPAY_KEY_SECRET,
+    mode: process.env.RAZORPAY_MODE,
+    fetch: global.fetch,
+  };
+  const keyId = "rzp_test_karvioCI123";
+  const keySecret = "karvio-ci-payment-secret";
+  process.env.RAZORPAY_KEY_ID = keyId;
+  process.env.RAZORPAY_KEY_SECRET = keySecret;
+  process.env.RAZORPAY_MODE = "test";
+  await mongoose.connect(uri);
+
+  const suffix = `${process.pid}-${Date.now()}`;
+  const idempotencyKey = `reconcile-${suffix}`;
+  const productId = new mongoose.Types.ObjectId();
+  const body = {
+    customerName: "KARVIO Reconciliation Test",
+    phone: "9876543210",
+    shippingAddress: "Test Street",
+    city: "Hyderabad",
+    state: "Telangana",
+    pincode: "500001",
+    items: [{ productId: String(productId), quantity: 1, size: "M" }],
+  };
+  const normalized = {
+    customerName: body.customerName.trim(),
+    phone: body.phone.trim(),
+    shippingAddress: body.shippingAddress.trim(),
+    city: body.city.trim(),
+    state: body.state.trim(),
+    pincode: body.pincode.trim(),
+    items: body.items.map((item) => ({
+      productId: String(item.productId),
+      quantity: item.quantity,
+      size: item.size.trim(),
+    })).sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)),
+  };
+  const requestFingerprint = crypto.createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+  const receipt = "kv-" + suffix.slice(-24);
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/payments/razorpay", razorpayRoutes);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/payments/razorpay/orders`;
+  let lookupCount = 0;
+  global.fetch = async (requestUrl, options) => {
+    lookupCount += 1;
+    assert.equal(options.method, "GET");
+    const parsed = new URL(requestUrl);
+    assert.equal(parsed.searchParams.get("receipt"), receipt);
+    assert.equal(options.headers.Authorization, "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64"));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ items: [{
+        id: "order_recovered_" + suffix,
+        amount: 12500,
+        currency: "INR",
+        receipt,
+        notes: { paymentAttemptId: String(attempt._id), karvioOrderId: String(order._id) },
+      }] }),
+    };
+  };
+
+  let order;
+  let attempt;
+  try {
+    order = await Order.create({
+      customer: {
+        name: body.customerName, phone: body.phone, address: body.shippingAddress,
+        city: body.city, state: body.state, pincode: body.pincode,
+      },
+      items: [{
+        productId, name: "Reconciliation product", price: 125, size: "M", quantity: 1,
+      }],
+      subtotal: 125, shippingFee: 0, total: 125,
+      paymentMethod: "Razorpay", paymentStatus: "PENDING", status: "Pending",
+    });
+    attempt = await PaymentAttempt.create({
+      orderId: order._id, amountPaise: 12500, currency: "INR",
+      idempotencyKey, requestFingerprint,
+      failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
+      status: "CREATED", expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+
+    const first = await postJson(url, body, { "Idempotency-Key": idempotencyKey });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.success, true);
+    assert.equal(first.body.payment.orderId, "order_recovered_" + suffix);
+    assert.equal(lookupCount, 1);
+
+    const saved = await PaymentAttempt.findById(attempt._id).lean();
+    assert.equal(saved.razorpayOrderId, "order_recovered_" + suffix);
+    assert.equal(saved.failureCode, null);
+
+    const retry = await postJson(url, body, { "Idempotency-Key": idempotencyKey });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.payment.orderId, "order_recovered_" + suffix);
+    assert.equal(lookupCount, 1, "a persisted provider order ID must prevent a second lookup");
+    const unchangedOrder = await Order.findById(order._id).lean();
+    assert.equal(unchangedOrder.status, "Pending");
+    assert.equal(unchangedOrder.paymentStatus, "PENDING");
+  } finally {
+    global.fetch = previous.fetch;
+    await new Promise((resolve) => server.close(resolve));
+    if (attempt) await PaymentAttempt.deleteOne({ _id: attempt._id });
+    if (order) await Order.deleteOne({ _id: order._id });
     await mongoose.disconnect();
     for (const [key, value] of [["RAZORPAY_KEY_ID", previous.keyId], ["RAZORPAY_KEY_SECRET", previous.keySecret], ["RAZORPAY_MODE", previous.mode]]) {
       if (value === undefined) delete process.env[key];
