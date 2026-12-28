@@ -11,11 +11,10 @@ jobs:
     services:
       mongodb:
         image: mongo:7
-        command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
         ports:
           - 27017:27017
         options: >-
-          --health-cmd "mongosh --quiet --eval 'try { rs.status().ok } catch (e) { rs.initiate().ok }'"
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -44,7 +43,7 @@ jobs:
       - name: Test backend utilities and MongoDB integration
         run: npm test --workspace server
         env:
-          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci
       - name: Check backend JavaScript syntax
         run: |
           node --check server/src/server.js
