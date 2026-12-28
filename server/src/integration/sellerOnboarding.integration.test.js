@@ -206,7 +206,7 @@ test("seller onboarding works from public application through admin approval, ac
         body: JSON.stringify({ ...sellerProduct, image }),
       });
       assert.equal(rejectedImage.status, 400);
-      assert.match(rejectedImage.body.message, /image URL|placeholder image URLs/i);
+      assert.match(rejectedImage.body.message, /absolute HTTP|image URL|placeholder image URLs/i);
     }
 
     const acceptedProduct = await request("/api/v1/sellers/me/products", {
