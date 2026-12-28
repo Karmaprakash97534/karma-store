@@ -1035,9 +1035,29 @@ function StoreApp() {
                 </div>
               </div>
 
-              <p className="cod-note">
-                Payment Method: Cash on Delivery (COD)
-              </p>
+              <fieldset className="payment-methods">
+                <legend>Choose Payment Method</legend>
+                <label className="payment-method-option">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="cod"
+                    checked={paymentMethod === "cod"}
+                    onChange={() => setPaymentMethod("cod")}
+                  />
+                  <span><strong>Cash on Delivery</strong><small>Pay when your order arrives</small></span>
+                </label>
+                <label className="payment-method-option">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="razorpay"
+                    checked={paymentMethod === "razorpay"}
+                    onChange={() => setPaymentMethod("razorpay")}
+                  />
+                  <span><strong>Pay Online with Razorpay</strong><small>UPI, cards and supported payment methods · Test mode</small></span>
+                </label>
+              </fieldset>
 
               {orderMessage && (
                 <p className="order-error" role="alert">
@@ -1050,7 +1070,7 @@ function StoreApp() {
                 type="submit"
                 disabled={placingOrder || cart.length === 0}
               >
-                {placingOrder ? "Placing Order..." : "Place COD Order"}
+                {placingOrder ? "Processing..." : paymentMethod === "razorpay" ? "Continue to Secure Payment" : "Place COD Order"}
               </button>
             </form>
           </section>
