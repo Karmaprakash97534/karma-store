@@ -157,8 +157,11 @@ test("Razorpay verify confirms only payable orders and reconciles late captures"
   } finally {
     global.fetch = previous.fetch;
     await new Promise((resolve) => server.close(resolve));
+    const testOrderIds = await PaymentAttempt.distinct("orderId", {
+      idempotencyKey: { $in: [`verify-live-${suffix}`, `verify-late-${suffix}`] },
+    });
     await PaymentAttempt.deleteMany({ idempotencyKey: { $in: [`verify-live-${suffix}`, `verify-late-${suffix}`] } });
-    await Order.deleteMany({ _id: { $in: await PaymentAttempt.distinct("orderId", { idempotencyKey: { $in: [`verify-live-${suffix}`, `verify-late-${suffix}`] } }) } });
+    await Order.deleteMany({ _id: { $in: testOrderIds } });
     await mongoose.disconnect();
     for (const [key, value] of [["RAZORPAY_KEY_ID", previous.keyId], ["RAZORPAY_KEY_SECRET", previous.keySecret], ["RAZORPAY_MODE", previous.mode]]) {
       if (value === undefined) delete process.env[key];
