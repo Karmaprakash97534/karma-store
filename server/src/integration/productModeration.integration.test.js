@@ -21,18 +21,21 @@ test("seller product moderation keeps pending and rejected listings private unti
   const sellerId = new mongoose.Types.ObjectId();
   const pendingSlug = `moderation-pending-${suffix}`;
   const rejectedSlug = `moderation-rejected-${suffix}`;
+  const placeholderSlug = `moderation-placeholder-${suffix}`;
+  const malformedSlug = `moderation-malformed-${suffix}`;
   const legacySlug = `moderation-legacy-${suffix}`;
   let server;
 
   try {
     await mongoose.connect(uri);
-    const [pending, rejected, legacy] = await Product.create([
+    const [pending, rejected, placeholder, malformed, legacy] = await Product.create([
       {
         name: "Moderation pending product",
         slug: pendingSlug,
         category: "Testing",
         price: 100,
         stock: 5,
+        image: "https://cdn.example.com/products/moderation-pending.jpg",
         active: false,
         sellerId,
         approvalStatus: "pending",
@@ -43,6 +46,28 @@ test("seller product moderation keeps pending and rejected listings private unti
         category: "Testing",
         price: 120,
         stock: 4,
+        active: false,
+        sellerId,
+        approvalStatus: "pending",
+      },
+      {
+        name: "Moderation placeholder image product",
+        slug: placeholderSlug,
+        category: "Testing",
+        price: 130,
+        stock: 2,
+        image: "https://placehold.co/600x800?text=Product",
+        active: false,
+        sellerId,
+        approvalStatus: "pending",
+      },
+      {
+        name: "Moderation malformed image product",
+        slug: malformedSlug,
+        category: "Testing",
+        price: 140,
+        stock: 2,
+        image: "javascript:alert(1)",
         active: false,
         sellerId,
         approvalStatus: "pending",
@@ -103,6 +128,35 @@ test("seller product moderation keeps pending and rejected listings private unti
     assert.ok(queue.body.products.some((item) => String(item._id) === String(pending._id)));
     assert.ok(queue.body.products.some((item) => String(item._id) === String(rejected._id)));
 
+    for (const product of [placeholder, malformed]) {
+      const approvalAttempt = await request(`/api/v1/products/admin/${product._id}/review`, {
+        method: "PATCH",
+        headers: authorization,
+        body: JSON.stringify({ decision: "approved" }),
+      });
+      assert.equal(approvalAttempt.status, 400);
+      assert.match(approvalAttempt.body.message, /product image|placeholder/i);
+      const unchanged = await Product.findById(product._id).lean();
+      assert.equal(unchanged.approvalStatus, "pending");
+      assert.equal(unchanged.active, false);
+    }
+
+    const directPublishAttempt = await request(`/api/v1/products/${placeholder._id}`, {
+      method: "PATCH",
+      headers: authorization,
+      body: JSON.stringify({
+        name: placeholder.name,
+        category: placeholder.category,
+        price: placeholder.price,
+        stock: placeholder.stock,
+        image: placeholder.image,
+        active: true,
+      }),
+    });
+    assert.equal(directPublishAttempt.status, 400);
+    assert.match(directPublishAttempt.body.message, /placeholder/i);
+    assert.equal((await Product.findById(placeholder._id).lean()).active, false);
+
     const approved = await request(`/api/v1/products/admin/${pending._id}/review`, {
       method: "PATCH",
       headers: authorization,
@@ -132,7 +186,7 @@ test("seller product moderation keeps pending and rejected listings private unti
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
-      await Product.deleteMany({ slug: { $in: [pendingSlug, rejectedSlug, legacySlug] } });
+      await Product.deleteMany({ slug: { $in: [pendingSlug, rejectedSlug, placeholderSlug, malformedSlug, legacySlug] } });
       await mongoose.disconnect();
     }
     for (const [key, value] of Object.entries(previousEnv)) {
