@@ -6,6 +6,8 @@ const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
+const SellerLedger = require("../models/SellerLedger");
+const SellerPayoutRequest = require("../models/SellerPayoutRequest");
 const sellerRoutes = require("../routes/sellerRoutes");
 const { signAccessToken } = require("../utils/sellerAuth");
 const { signAdminToken } = require("../utils/adminAuth");
@@ -24,11 +26,13 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
   const sellerIds = [];
   const orderIds = [];
   const productIds = [];
+  const ledgerIds = [];
+  const payoutIds = [];
   let server;
 
   try {
     await mongoose.connect(uri);
-    await Promise.all([SellerApplication.init(), Seller.init(), Order.init(), Product.init()]);
+    await Promise.all([SellerApplication.init(), Seller.init(), Order.init(), Product.init(), SellerLedger.init(), SellerPayoutRequest.init()]);
 
     for (let index = 0; index < 2; index += 1) {
       const application = await SellerApplication.create({
@@ -46,7 +50,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
         email: application.email,
         phone: application.phone,
         status: "active",
-        commissionRateBps: index === 0 ? 1050 : null,
+        commissionRateBps: index === 0 ? 1050 : 500,
       });
       sellerIds.push(seller._id);
     }
@@ -206,6 +210,89 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(delivered.status, 200);
 
+    const sellerBProcessing = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[1], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Processing" }),
+    });
+    assert.equal(sellerBProcessing.status, 200);
+    const sellerBShipped = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[1], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Shipped" }),
+    });
+    assert.equal(sellerBShipped.status, 200);
+    const sellerBDelivered = await request(`/api/v1/sellers/me/orders/${order._id}/status`, sellerIds[1], {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Delivered" }),
+    });
+    assert.equal(sellerBDelivered.status, 200);
+
+    const codConfirmed = await adminRequest(`/api/v1/sellers/admin/orders/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(codConfirmed.status, 200);
+    assert.equal(codConfirmed.body.entries.length, 2);
+    const duplicateCodConfirm = await adminRequest(`/api/v1/sellers/admin/orders/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(duplicateCodConfirm.status, 409);
+
+    const walletA = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
+    assert.equal(walletA.status, 200);
+    assert.equal(walletA.body.wallet.credited, 89.5);
+    assert.equal(walletA.body.wallet.available, 89.5);
+    const walletB = await request("/api/v1/sellers/me/wallet", sellerIds[1]);
+    assert.equal(walletB.body.wallet.credited, 380);
+
+    const excessivePayout = await request("/api/v1/sellers/me/payouts", sellerIds[0], {
+      method: "POST",
+      body: JSON.stringify({ amount: 100 }),
+    });
+    assert.equal(excessivePayout.status, 409);
+
+    const payoutRequest = await request("/api/v1/sellers/me/payouts", sellerIds[0], {
+      method: "POST",
+      body: JSON.stringify({ amount: 30, sellerNote: "Test payout" }),
+    });
+    assert.equal(payoutRequest.status, 201);
+    payoutIds.push(payoutRequest.body.payout._id);
+    const reservedWallet = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
+    assert.equal(reservedWallet.body.wallet.available, 59.5);
+    assert.equal(reservedWallet.body.wallet.reservedForPayouts, 30);
+
+    const payoutWithoutReference = await adminRequest(`/api/v1/sellers/admin/payouts/${payoutRequest.body.payout._id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Paid" }),
+    });
+    assert.equal(payoutWithoutReference.status, 400);
+    const payoutApproved = await adminRequest(`/api/v1/sellers/admin/payouts/${payoutRequest.body.payout._id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Approved", adminNote: "Reviewed" }),
+    });
+    assert.equal(payoutApproved.status, 200);
+    const payoutPaid = await adminRequest(`/api/v1/sellers/admin/payouts/${payoutRequest.body.payout._id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Paid", paymentReference: "UTR-KARVIO-TEST-001" }),
+    });
+    assert.equal(payoutPaid.status, 200);
+    const paidWallet = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
+    assert.equal(paidWallet.body.wallet.available, 59.5);
+    assert.equal(paidWallet.body.wallet.paidOut, 30);
+
+    const rejectedPayout = await request("/api/v1/sellers/me/payouts", sellerIds[0], {
+      method: "POST",
+      body: JSON.stringify({ amount: 20 }),
+    });
+    assert.equal(rejectedPayout.status, 201);
+    payoutIds.push(rejectedPayout.body.payout._id);
+    const rejectResult = await adminRequest(`/api/v1/sellers/admin/payouts/${rejectedPayout.body.payout._id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "Rejected", adminNote: "Bank details verification required" }),
+    });
+    assert.equal(rejectResult.status, 200);
+    const afterRejectWallet = await request("/api/v1/sellers/me/wallet", sellerIds[0]);
+    assert.equal(afterRejectWallet.body.wallet.available, 59.5);
+    assert.equal(afterRejectWallet.body.wallet.reservedForPayouts, 30);
+
+    const ledgerRows = await SellerLedger.find({ orderId: order._id }).lean();
+    assert.equal(ledgerRows.length, 2);
+    ledgerIds.push(...ledgerRows.map((row) => row._id));
+
     const deliveredSummary = await request("/api/v1/sellers/me/summary", sellerIds[0]);
     assert.equal(deliveredSummary.status, 200);
     assert.equal(deliveredSummary.body.summary.deliveredSales, 100);
@@ -239,6 +326,8 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     if (mongoose.connection.readyState === 1) {
       if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
       if (productIds.length) await Product.deleteMany({ _id: { $in: productIds } });
+      if (ledgerIds.length) await SellerLedger.deleteMany({ _id: { $in: ledgerIds } });
+      if (payoutIds.length) await SellerPayoutRequest.deleteMany({ _id: { $in: payoutIds } });
       if (sellerIds.length) await Seller.deleteMany({ _id: { $in: sellerIds } });
       if (applicationIds.length) await SellerApplication.deleteMany({ _id: { $in: applicationIds } });
       await mongoose.disconnect();
