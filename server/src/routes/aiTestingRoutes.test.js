@@ -123,3 +123,41 @@ test("AI testing plans reject non-integer and below-range limits", async () => {
     }
   });
 });
+
+
+test("Ollama routes reject unauthenticated requests", async () => {
+  await withServer(async (baseUrl) => {
+    const status = await fetch(`${baseUrl}/ollama/status`);
+    assert.equal(status.status, 401);
+    assert.equal((await status.json()).success, false);
+
+    const suggestions = await fetch(`${baseUrl}/ollama/test-suggestions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ module: "order", requirement: "Check stock" })
+    });
+    assert.equal(suggestions.status, 401);
+    assert.equal((await suggestions.json()).success, false);
+  });
+});
+
+test("Ollama suggestions validate bad input before contacting the local model", async () => {
+  await withServer(async (baseUrl) => {
+    const headers = {
+      Authorization: `Bearer ${signAdminToken()}`,
+      "Content-Type": "application/json"
+    };
+    for (const payload of [
+      { module: "payments", requirement: "Check payment" },
+      { module: "order", requirement: "   " }
+    ]) {
+      const response = await fetch(`${baseUrl}/ollama/test-suggestions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).success, false);
+    }
+  });
+});
