@@ -72,7 +72,12 @@ async function checkOllamaHealth() {
 
 async function generateTestSuggestions({ module, requirement }) {
   const moduleName = String(module || "").trim().toLowerCase();
-  const cleanRequirement = String(requirement || "").trim();
+  if (typeof requirement !== "string") {
+    const error = new Error("Requirement must be a string.");
+    error.statusCode = 400;
+    throw error;
+  }
+  const cleanRequirement = requirement.trim();
   if (!VALID_MODULES.has(moduleName)) {
     const error = new Error("Unsupported module. Choose product, seller, cart, order, or security.");
     error.statusCode = 400;
