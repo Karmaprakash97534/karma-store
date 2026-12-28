@@ -15,6 +15,7 @@ const TOKEN_KEY = "karvioSellerToken";
 
 const EMPTY_PRODUCT = {
   name: "",
+  brand: "",
   category: "Fashion",
   description: "",
   price: "",
@@ -179,6 +180,7 @@ export default function SellerPortal() {
     setEditingProductId(item._id);
     setProduct({
       name: item.name || "",
+      brand: item.brand || "",
       category: item.category || "Other",
       description: item.description || "",
       price: String(item.price ?? ""),
@@ -302,6 +304,7 @@ export default function SellerPortal() {
             <div className="seller-panel-heading"><div><p className="seller-portal-kicker">NEW LISTING</p><h2>{editingProductId ? "Edit product" : "Submit a product"}</h2><p>New and edited listings admin approval tak storefront par live nahi hongi.</p></div></div>
             <form className="seller-product-form" onSubmit={submitProduct}>
               <label>Product name<input value={product.name} onChange={(e) => setProduct((v) => ({ ...v, name: e.target.value }))} maxLength={120} required /></label>
+              <label>Brand (if applicable)<input value={product.brand} onChange={(e) => setProduct((v) => ({ ...v, brand: e.target.value }))} maxLength={80} placeholder="Enter the genuine brand name" /></label>
               <label>Category<select value={product.category} onChange={(e) => setProduct((v) => ({ ...v, category: e.target.value }))}>{["Fashion","Electronics","Home & Kitchen","Beauty","Sports","Toys & Baby","Books","Grocery","Other"].map((item) => <option key={item}>{item}</option>)}</select></label>
               <label>Price (₹)<input type="number" min="0" max="10000000" step="0.01" value={product.price} onChange={(e) => setProduct((v) => ({ ...v, price: e.target.value }))} required /></label>
               <label>Available stock<input type="number" min="0" max="1000000" step="1" value={product.stock} onChange={(e) => setProduct((v) => ({ ...v, stock: e.target.value }))} required /></label>
