@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./SellerPortal.css";
+import SellerOrders from "./SellerOrders";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -286,7 +287,8 @@ export default function SellerPortal() {
               </tbody></table></div>
             )}
           </section>
-          <p className="seller-dashboard-footnote">Order management is not enabled in this seller portal yet. KARVIO will show seller-specific orders after order-to-seller allocation is implemented and verified.</p>
+          <SellerOrders token={token} />
+          <p className="seller-dashboard-footnote">Manage only the order items allocated to your seller account. Customer order totals and other sellers' items remain outside your seller controls.</p>
         </section>
       </div>
     </main>
