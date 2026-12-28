@@ -330,3 +330,58 @@
 .admin-return-section .admin-seller-details{margin-top:12px}
 .admin-return-section .admin-seller-details p{overflow-wrap:anywhere}
 .admin-return-section .admin-payout-actions{margin-top:14px}
+
+
+.admin-order-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(160px, 1fr) auto auto;
+  align-items: end;
+  gap: 12px;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-order-filters label {
+  display: grid;
+  gap: 6px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+}
+.admin-order-filters input,
+.admin-order-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cfd5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #111827;
+  font: inherit;
+}
+.admin-order-filters p {
+  margin: 0;
+  color: #596273;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.admin-order-filters button {
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid #cfd5dd;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .admin-order-filters {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+  .admin-order-filters p {
+    white-space: normal;
+  }
+}
