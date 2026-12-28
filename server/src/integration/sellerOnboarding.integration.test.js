@@ -7,6 +7,7 @@ const Seller = require("../models/Seller");
 const Product = require("../models/Product");
 const sellerRoutes = require("../routes/sellerRoutes");
 const adminRoutes = require("../routes/adminRoutes");
+const productRoutes = require("../routes/productRoutes");
 
 test("seller onboarding works from public application through admin approval, activation, and login", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -33,6 +34,7 @@ test("seller onboarding works from public application through admin approval, ac
     app.use(express.json());
     app.use("/api/v1/sellers", sellerRoutes);
     app.use("/api/v1/admin", adminRoutes);
+    app.use("/api/v1/products", productRoutes);
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve, reject) => {
       server.once("listening", resolve);
@@ -214,6 +216,8 @@ test("seller onboarding works from public application through admin approval, ac
     }
     if (mongoose.connection.readyState === 1) {
       if (applicationId) {
+        const seller = await Seller.findOne({ applicationId }).select("_id");
+        if (seller) await Product.deleteMany({ sellerId: seller._id });
         await Seller.deleteOne({ applicationId });
         await SellerApplication.deleteOne({ _id: applicationId });
       }
