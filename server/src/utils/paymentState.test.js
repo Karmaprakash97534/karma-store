@@ -1,0 +1,60 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  canTransitionPayment,
+  resolveRazorpayEvent,
+  applyPaymentEvent,
+} = require("../utils/paymentState");
+
+test("allows only forward payment lifecycle transitions", () => {
+  assert.equal(canTransitionPayment("CREATED", "AUTHORIZED"), true);
+  assert.equal(canTransitionPayment("AUTHORIZED", "CAPTURED"), true);
+  assert.equal(canTransitionPayment("CAPTURED", "REFUND_PENDING"), true);
+  assert.equal(canTransitionPayment("REFUND_PENDING", "REFUNDED"), true);
+  assert.equal(canTransitionPayment("CAPTURED", "FAILED"), false);
+  assert.equal(canTransitionPayment("REFUNDED", "CAPTURED"), false);
+  assert.equal(canTransitionPayment("UNKNOWN", "CAPTURED"), false);
+});
+
+test("maps supported Razorpay events and ignores unknown events", () => {
+  assert.equal(resolveRazorpayEvent("payment.captured"), "CAPTURED");
+  assert.equal(resolveRazorpayEvent("payment.failed"), "FAILED");
+  assert.equal(resolveRazorpayEvent("unknown.event"), null);
+});
+
+test("accepts first valid webhook and returns event ID for atomic persistence", () => {
+  const result = applyPaymentEvent(
+    { status: "AUTHORIZED", webhookEventIds: [] },
+    { id: "evt_123", event: "payment.captured" }
+  );
+  assert.equal(result.accepted, true);
+  assert.equal(result.status, "CAPTURED");
+  assert.deepEqual(result.webhookEventIds, ["evt_123"]);
+});
+
+test("detects duplicate webhook event IDs", () => {
+  const result = applyPaymentEvent(
+    { status: "CAPTURED", webhookEventIds: ["evt_123"] },
+    { id: "evt_123", event: "payment.captured" }
+  );
+  assert.equal(result.accepted, false);
+  assert.equal(result.duplicate, true);
+  assert.equal(result.status, "CAPTURED");
+});
+
+test("does not allow a late failed event to downgrade a captured payment", () => {
+  const result = applyPaymentEvent(
+    { status: "CAPTURED", webhookEventIds: [] },
+    { id: "evt_late_failure", event: "payment.failed" }
+  );
+  assert.equal(result.accepted, false);
+  assert.equal(result.conflict, true);
+  assert.equal(result.status, "CAPTURED");
+});
+
+test("rejects malformed webhook envelopes", () => {
+  assert.throws(() => applyPaymentEvent(null, { id: "evt", event: "payment.captured" }), TypeError);
+  assert.throws(() => applyPaymentEvent({ status: "CREATED", webhookEventIds: [] }, { event: "payment.captured" }), TypeError);
+});
