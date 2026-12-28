@@ -9,6 +9,7 @@ const Order = require("../models/Order");
 const PaymentAttempt = require("../models/PaymentAttempt");
 const { createRazorpayOrder } = require("../utils/razorpayClient");
 const { getRazorpayTestCredentials, verifyCheckoutSignature } = require("../utils/razorpaySecurity");
+const { buildRestockOperations } = require("../utils/orderStock");
 
 const router = express.Router();
 const ATTEMPT_TTL_MS = 30 * 60 * 1000;
@@ -123,11 +124,38 @@ router.post("/orders", async (req, res) => {
       await session.endSession();
     }
 
-    const providerOrder = await createRazorpayOrder({
-      amountPaise: attempt.amountPaise,
-      receipt: "kv-" + String(attempt._id).slice(-24),
-      notes: { karvioOrderId: String(order._id), paymentAttemptId: String(attempt._id) },
-    });
+    let providerOrder;
+    try {
+      providerOrder = await createRazorpayOrder({
+        amountPaise: attempt.amountPaise,
+        receipt: "kv-" + String(attempt._id).slice(-24),
+        notes: { karvioOrderId: String(order._id), paymentAttemptId: String(attempt._id) },
+      });
+    } catch (providerError) {
+      // No provider order details were returned to the browser, so no customer
+      // checkout can be opened. Release the reservation and close this attempt.
+      const rollbackSession = await mongoose.startSession();
+      try {
+        await rollbackSession.withTransaction(async () => {
+          const currentOrder = await Order.findById(order._id).session(rollbackSession);
+          if (currentOrder && currentOrder.status === "Pending" && currentOrder.paymentStatus === "PENDING") {
+            const operations = buildRestockOperations(currentOrder.items);
+            if (operations.length) await Product.bulkWrite(operations, { ordered: true, session: rollbackSession });
+            currentOrder.status = "Cancelled";
+            currentOrder.paymentStatus = "FAILED";
+            await currentOrder.save({ session: rollbackSession });
+          }
+          await PaymentAttempt.updateOne(
+            { _id: attempt._id, status: "CREATED" },
+            { $set: { status: "FAILED", failureCode: "PROVIDER_ORDER_CREATION_FAILED" } },
+            { session: rollbackSession }
+          );
+        });
+      } finally {
+        await rollbackSession.endSession();
+      }
+      throw providerError;
+    }
     const savedAttempt = await PaymentAttempt.findOneAndUpdate(
       { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
       { $set: { razorpayOrderId: providerOrder.id } },
