@@ -412,7 +412,7 @@ router.get("/me/summary", requireSeller, async (req, res) => {
           grossSales: 1,
           deliveredSales: 1,
           unitsSold: 1,
-          activeOrders: { $size: { $filter: { input: "$activeOrderIds", as: "orderId", cond: { $ne: ["$orderId", null] } } } },
+          activeOrders: { $size: { $filter: { input: "$activeOrderIds", as: "orderId", cond: { $ne: ["$$orderId", null] } } } },
         },
       },
     ]);
