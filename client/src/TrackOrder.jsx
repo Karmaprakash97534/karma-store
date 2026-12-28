@@ -149,6 +149,7 @@ function TrackOrder() {
               <span>Total</span><strong>{money(order.total)}</strong>
             </div>
             <p className="track-payment">Payment method: {order.paymentMethod || "COD"}</p>
+            {order.status === "Delivered" && order.paymentMethod === "COD" && !order.codCollectedAt && <p className="track-return-policy-note">COD collection confirmation is pending. Return requests will be available after KARVIO records the cash collection.</p>}
             {returnError && <p className="track-error" role="alert">{returnError}</p>}
             {returnNotice && <p className="track-return-notice" role="status">{returnNotice}</p>}
             <p className="track-return-policy-note">Return requests are reviewed by KARVIO support. Refunds are recorded only after an actual external payment; shipping charges are not included in the item refund amount.</p>
