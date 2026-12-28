@@ -58,6 +58,8 @@ test("seller product moderation keeps pending and rejected listings private unti
     ]);
 
     const app = express();
+    // Give this integration test an isolated rate-limit identity so prior tests cannot exhaust admin login attempts.
+    app.set("trust proxy", true);
     app.use(express.json());
     app.use("/api/v1/products", productRoutes);
     app.use("/api/v1/admin", adminRoutes);
@@ -90,6 +92,7 @@ test("seller product moderation keeps pending and rejected listings private unti
     assert.equal((await request("/api/v1/products/admin/review-queue")).status, 401);
     const login = await request("/api/v1/admin/login", {
       method: "POST",
+      headers: { "x-forwarded-for": `2001:db8::${Date.now().toString(16)}` },
       body: JSON.stringify({ password: process.env.ADMIN_PASSWORD }),
     });
     assert.equal(login.status, 200);
