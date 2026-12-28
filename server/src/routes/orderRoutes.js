@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const { buildRestockOperations } = require("../utils/orderStock");
 
 const router = express.Router();
 
@@ -311,22 +312,56 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
       });
     }
 
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
-
-    if (!order) {
+    const currentOrder = await Order.findById(id).lean();
+    if (!currentOrder) {
       return res.status(404).json({
         success: false,
         message: "Order nahi mila.",
       });
     }
 
+    if (currentOrder.status === "Cancelled" && status !== "Cancelled") {
+      return res.status(409).json({
+        success: false,
+        message: "Cancelled order ko dobara active nahi kiya ja sakta.",
+      });
+    }
+
+    if (currentOrder.status === "Cancelled" && status === "Cancelled") {
+      return res.json({
+        success: true,
+        message: "Order pehle se cancelled hai.",
+        order: currentOrder,
+      });
+    }
+
+    // Compare-and-set prevents two concurrent cancellation requests from
+    // restoring the same order's inventory more than once.
+    const order = await Order.findOneAndUpdate(
+      { _id: id, status: currentOrder.status },
+      { $set: { status } },
+      { new: true, runValidators: true }
+    );
+
+    if (!order) {
+      return res.status(409).json({
+        success: false,
+        message: "Order status abhi badla hai. Orders refresh karke dobara try karein.",
+      });
+    }
+
+    if (status === "Cancelled") {
+      const operations = buildRestockOperations(order.items);
+      if (operations.length) {
+        await Product.bulkWrite(operations, { ordered: true });
+      }
+    }
+
     res.json({
       success: true,
-      message: "Order status update ho gaya.",
+      message: status === "Cancelled"
+        ? "Order cancel ho gaya aur stock restore kar diya gaya."
+        : "Order status update ho gaya.",
       order,
     });
   } catch (error) {
