@@ -24,6 +24,15 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     sizes: ["M"],
     active: true,
   });
+  const idempotentProduct = await Product.create({
+    name: "Idempotent checkout test product",
+    slug: `idempotent-checkout-${suffix}`,
+    category: "Testing",
+    price: 150,
+    stock: 2,
+    sizes: ["M"],
+    active: true,
+  });
   const app = express();
   app.use(express.json());
   app.use("/api/v1/orders", checkoutRoutes);
@@ -81,6 +90,29 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     const afterConcurrentCheckout = await Product.findById(product._id).lean();
     assert.equal(afterConcurrentCheckout.stock, 0);
 
+    // Retrying the same checkout request concurrently must return one order
+    // and decrement stock only once, even when both requests reach the server.
+    const idempotentPayload = {
+      ...payload,
+      checkoutRequestId: "8e3a7e6d-7f4c-4e95-9c2a-4e4a98a14d21",
+      items: [{ productId: String(idempotentProduct._id), quantity: 1, size: "M" }],
+    };
+    const idempotentResults = await Promise.all([
+      placeOrder(idempotentPayload),
+      placeOrder(idempotentPayload),
+    ]);
+    assert.deepEqual(idempotentResults.map((result) => result.status).sort(), [200, 201]);
+    assert.equal(String(idempotentResults[0].body.order.id), String(idempotentResults[1].body.order.id));
+    assert.equal(await Order.countDocuments({ checkoutRequestId: idempotentPayload.checkoutRequestId }), 1);
+    assert.equal((await Product.findById(idempotentProduct._id).lean()).stock, 1);
+
+    const conflictingRetry = await placeOrder({
+      ...idempotentPayload,
+      items: [{ productId: String(idempotentProduct._id), quantity: 2, size: "M" }],
+    });
+    assert.equal(conflictingRetry.status, 409);
+    assert.equal((await Product.findById(idempotentProduct._id).lean()).stock, 1);
+
     // Simulate an order persistence failure after the stock decrement. The
     // transaction must abort, leaving inventory unchanged.
     await Product.updateOne({ _id: product._id }, { $set: { stock: 1 } });
@@ -136,7 +168,7 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    await Product.deleteOne({ _id: product._id });
+    await Product.deleteMany({ _id: { $in: [product._id, idempotentProduct._id] } });
     await Order.deleteMany({ "items.productId": product._id });
     await mongoose.disconnect();
     if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
