@@ -88,7 +88,10 @@ test("customer returns require delivered orders and refunds require an external 
       phone, itemIndex: 0, quantity: 1, reason: "Size or fit",
     });
     assert.equal(uncollectedCodReturn.status, 409, "COD returns must wait for confirmed cash collection");
-    await Order.updateOne({ _id: order._id }, { $set: { codCollectedAt: new Date(), codCollectedByAdminId: "test-admin" } });
+    const codCollected = await adminRequest(`/api/v1/orders/admin/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(codCollected.status, 200);
+    const duplicateCodCollected = await adminRequest(`/api/v1/orders/admin/${order._id}/confirm-cod`, { method: "POST" });
+    assert.equal(duplicateCodCollected.status, 409);
     const wrongPhone = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
       phone: "9876543219", itemIndex: 0, quantity: 1, reason: "Size or fit",
     });
