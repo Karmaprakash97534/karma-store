@@ -39,22 +39,37 @@ export default function SellerOrders({ token }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async () => {
+    const result = await sellerRequest("/me/orders", token);
+    return Array.isArray(result.orders) ? result.orders : [];
+  }, [token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchOrders()
+      .then((nextOrders) => {
+        if (!cancelled) setOrders(nextOrders);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || "Seller orders could not be loaded.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [fetchOrders]);
+
+  async function loadOrders() {
     setLoading(true);
     setError("");
     try {
-      const result = await sellerRequest("/me/orders", token);
-      setOrders(Array.isArray(result.orders) ? result.orders : []);
+      setOrders(await fetchOrders());
     } catch (err) {
       setError(err.message || "Seller orders could not be loaded.");
     } finally {
       setLoading(false);
     }
-  }, [token]);
-
-  useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+  }
 
   async function advanceOrder(orderId, status) {
     setSavingId(orderId);
