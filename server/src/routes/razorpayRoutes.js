@@ -235,14 +235,21 @@ router.post("/verify", async (req, res) => {
   try {
     const attempt = await PaymentAttempt.findOne({ razorpayOrderId: providerOrderId, provider: "razorpay" });
     if (!attempt) return res.status(404).json({ success: false, message: "Payment attempt not found." });
-    if (attempt.status === "CAPTURED") return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
-    // Even an expired attempt must be checked with the provider: a delayed capture
-    // needs refund reconciliation instead of being silently left unrecorded.
 
+    // Authenticate every callback before returning an idempotent success.
+    // Knowing a provider order ID alone must never be enough to receive success.
     const credentials = getRazorpayTestCredentials();
     if (!verifyCheckoutSignature({ orderId: providerOrderId, paymentId, signature, keySecret: credentials.keySecret })) {
       return res.status(400).json({ success: false, message: "Payment signature verification failed." });
     }
+    if (attempt.status === "CAPTURED") {
+      if (attempt.razorpayPaymentId !== paymentId) {
+        return res.status(409).json({ success: false, message: "This payment attempt was already captured with a different payment reference." });
+      }
+      return res.json({ success: true, status: "CAPTURED", orderId: attempt.orderId });
+    }
+    // Even an expired attempt must be checked with the provider: a delayed capture
+    // needs refund reconciliation instead of being silently left unrecorded.
     const response = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), {
       headers: { Authorization: "Basic " + Buffer.from(credentials.keyId + ":" + credentials.keySecret).toString("base64") },
       signal: AbortSignal.timeout(10000),
