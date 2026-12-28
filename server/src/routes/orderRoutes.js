@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
 
 const router = express.Router();
@@ -121,6 +122,12 @@ router.post("/", async (req, res) => {
       }
     }
 
+    const sellerIds = [...new Set(products.map((product) => product.sellerId).filter(Boolean).map((id) => String(id)))];
+    const sellers = sellerIds.length
+      ? await Seller.find({ _id: { $in: sellerIds }, status: "active" }).select("_id commissionRateBps").lean()
+      : [];
+    const sellerCommissionMap = new Map(sellers.map((seller) => [String(seller._id), seller.commissionRateBps]));
+
     const orderItems = [];
 
     for (const item of items) {
@@ -137,6 +144,7 @@ router.post("/", async (req, res) => {
       orderItems.push({
         productId: product._id,
         sellerId: product.sellerId || null,
+        commissionRateBps: product.sellerId ? (sellerCommissionMap.get(String(product.sellerId)) ?? null) : null,
         fulfillmentStatus: "Pending",
         name: product.name,
         image: product.image,
