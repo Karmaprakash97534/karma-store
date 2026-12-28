@@ -57,6 +57,8 @@ const orderSchema = new mongoose.Schema(
       enum: ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"],
       default: "Pending",
     },
+    codCollectedAt: { type: Date, default: null },
+    codCollectedByAdminId: { type: String, default: null },
   },
   { timestamps: true }
 );
