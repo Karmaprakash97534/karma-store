@@ -61,6 +61,11 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
       { ...payload, items: [null] },
       { ...payload, items: [[]] },
       { ...payload, items: [{ productId: String(product._id), quantity: "1", size: "M" }] },
+      { ...payload, customerName: "N".repeat(101) },
+      { ...payload, shippingAddress: "A".repeat(301) },
+      { ...payload, city: "C".repeat(81) },
+      { ...payload, state: "S".repeat(81) },
+      { ...payload, items: [{ productId: String(product._id), quantity: 1, size: "M".repeat(41) }] },
     ];
     for (const malformed of malformedPayloads) {
       const response = await placeOrder(malformed);
