@@ -10,6 +10,32 @@ const { canTransitionOrderStatus } = require("../utils/orderStatus");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
+
+const PUBLIC_ORDER_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const ORDER_TRACK_RATE_LIMIT = 60;
+const ORDER_RETURN_RATE_LIMIT = 10;
+
+async function checkPublicOrderRateLimit(req, res, bucket, limit, message) {
+  const key = createRateLimitKey(bucket, req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const result = await consumeRateLimit({
+      collection: mongoose.connection.collection("seller_rate_limits"),
+      key,
+      limit,
+      windowMs: PUBLIC_ORDER_RATE_LIMIT_WINDOW_MS,
+    });
+    if (!result.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({ success: false, message });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Public order rate-limit storage error:", error.message);
+    res.status(503).json({ success: false, message: "Order protection is temporarily unavailable. Please try again shortly." });
+    return false;
+  }
+}
 const CHECKOUT_RATE_LIMIT = 20;
 const CHECKOUT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -250,6 +276,7 @@ const requireAdmin = require("../middleware/requireAdmin");
 // Customer order tracking: order ID + checkout mobile number are required.
 // Only shipment details are returned; private delivery address is never exposed.
 router.get("/track/:id", async (req, res) => {
+  if (!await checkPublicOrderRateLimit(req, res, "order-track", ORDER_TRACK_RATE_LIMIT, "Too many order tracking attempts. Please wait before trying again.")) return;
   try {
     const { id } = req.params;
     const phone = String(req.query.phone || "").trim();
@@ -293,6 +320,7 @@ router.get("/track/:id", async (req, res) => {
 // Customer can request a return only after the complete order is delivered.
 // Order ID + checkout phone are required; no delivery address or other customer data is returned.
 router.post("/:id/returns", async (req, res) => {
+  if (!await checkPublicOrderRateLimit(req, res, "order-return", ORDER_RETURN_RATE_LIMIT, "Too many return requests. Please wait before trying again.")) return;
   try {
     const { id } = req.params;
     const phone = String(req.body?.phone || "").trim();
