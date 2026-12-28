@@ -29,7 +29,7 @@ export default function SellerSummary({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { loadSummary(); }, [loadSummary]);
+  useEffect(() => { Promise.resolve().then(loadSummary); }, [loadSummary]);
 
   return (
     <section className="seller-panel seller-summary-panel" id="earnings">
