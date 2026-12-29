@@ -164,18 +164,48 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     });
     assert.equal(conflictingReplayResponse.status, 409);
 
+    // Two simultaneous requests with the same key and payload must converge
+    // on one persisted order, even when both requests pass the initial lookup.
+    await Product.updateOne({ _id: product._id }, { $set: { stock: 1 } });
+    const concurrentIdempotencyKey = "6c8f2d1a-7b4e-4f91-8a2c-3d5e6f708192";
+    async function placeConcurrentIdempotentOrder() {
+      const response = await fetch(baseUrl + "/api/v1/orders/", {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": concurrentIdempotencyKey },
+        body: JSON.stringify(payload),
+      });
+      return { status: response.status, body: await response.json() };
+    }
+    const concurrentReplays = await Promise.all([
+      placeConcurrentIdempotentOrder(),
+      placeConcurrentIdempotentOrder(),
+    ]);
+    assert.ok(
+      concurrentReplays.every((result) => [200, 201].includes(result.status)),
+      JSON.stringify(concurrentReplays)
+    );
+    assert.equal(concurrentReplays.filter((result) => result.status === 201).length, 1);
+    assert.equal(concurrentReplays.filter((result) => result.status === 200).length, 1);
+    assert.equal(
+      concurrentReplays[0].body.order.id,
+      concurrentReplays[1].body.order.id,
+      "concurrent retries must return the same order"
+    );
+    assert.equal(await Order.countDocuments({ idempotencyKey: concurrentIdempotencyKey }), 1);
+    assert.equal((await Product.findById(product._id).lean()).stock, 0);
+
     // Checkout attempts are limited per client IP after request validation.
-    // Four checkout attempts above reached the limiter; 16 more reach the
+    // Six checkout attempts above reached the limiter; 14 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
     const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
     await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
-    for (let attempt = 0; attempt < 16; attempt += 1) {
+    for (let attempt = 0; attempt < 14; attempt += 1) {
       const limited = await placeOrder({
         ...payload,
         items: [{ productId: String(product._id), quantity: 1, size: "M" }],
       });
-      assert.notEqual(limited.status, 429, `attempt ${attempt + 5} should remain within the limit`);
+      assert.notEqual(limited.status, 429, `attempt ${attempt + 7} should remain within the limit`);
     }
     const blockedCheckout = await placeOrder();
     assert.equal(blockedCheckout.status, 429);
