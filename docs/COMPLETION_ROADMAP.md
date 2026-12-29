@@ -1,6 +1,6 @@
 # KARVIO Completion Roadmap
 
-This roadmap tracks work on the isolated `feature/karvio-completion` branch. The `main` branch and production deployments must remain unchanged until the owner explicitly approves a reviewed pull request and deployment.
+This roadmap tracks work on the isolated `feature/karvio-completion` branch. **Microservices are explicitly out of scope** for this completion pass; focus is the existing React storefront, Express/MongoDB API, and Angular admin/seller portal. The `main` branch and production deployments must remain unchanged until the owner explicitly approves a reviewed pull request and deployment.
 
 ## Baseline verified from the repository
 
@@ -13,7 +13,7 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. The
 ## Completion workstreams
 
 ### P0 — Establish safe baseline
-- [ ] Run and record all existing CI checks on this branch.
+- [ ] Run and record the non-microservice CI checks on this branch (React, Express/MongoDB, Angular).
 - [ ] Verify deployed API health, CORS, and production frontend API configuration without changing production.
 - [x] Review auth, authorization, validation, rate limiting, error handling, and secret handling (findings in `docs/READ_ONLY_AUDIT.md`).
 - [ ] Add or repair automated tests for customer checkout, order status, seller ownership, and admin authorization.
@@ -36,8 +36,8 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. The
 - [ ] Add pagination, filtering, and operational error states to management screens.
 
 ### P2 — Release readiness
-- [ ] Add end-to-end browser tests for customer, seller, and admin journeys.
-- [ ] Add dependency/security checks and CI coverage for all services.
+- [ ] Add end-to-end browser tests for customer, seller, and admin journeys in the existing web application.
+- [ ] Add dependency/security checks and CI coverage for the existing web application only.
 - [ ] Document environment variables, backup/restore, monitoring, incident response, and deployment rollback.
 - [ ] Perform staging QA and produce a release checklist.
 
@@ -55,3 +55,9 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. The
 - [x] Complete read-only source audit and record findings (`docs/READ_ONLY_AUDIT.md`).
 - [ ] Run branch CI and complete read-only deployment checks.
 - [ ] Implementation and regression testing.
+
+## Scope decision — 2026-12-30
+
+- [x] Exclude Java/Spring microservices and API gateway from this completion pass, as requested.
+- [x] Add checkout regression coverage for trusted database pricing, duplicate product lines, inactive products, and invalid sizes in `server/src/integration/orderCheckout.integration.test.js`.
+- [ ] Run the Express/MongoDB integration suite and React/Angular checks; no test run is claimed until CI or a local runner reports the result.
