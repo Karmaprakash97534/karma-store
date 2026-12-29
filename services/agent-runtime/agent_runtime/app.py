@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from .catalogue import CatalogueClient, CatalogueError
 from .config import Settings, get_settings
 from .providers import ProviderError, build_provider
+from .ranking import rank_catalogue_products
 from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse, ShoppingRecommendationResponse
 
 
@@ -86,7 +87,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail=str(exc),
             ) from exc
 
-        products = result["products"]
+        products, ranking_source = await rank_catalogue_products(
+            provider, payload.query, result["products"]
+        )
         if not products:
             answer = f'No published catalogue products matched "{payload.query}". Try a different product name, brand or category.'
         else:
@@ -108,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_id=request_id,
             query=result["query"],
             answer=answer,
+            ranking_source=ranking_source,
             count=result["count"],
             products=products,
         )
