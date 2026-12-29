@@ -35,7 +35,7 @@ mvn test
 mvn spring-boot:run
 ```
 
-Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Never commit credentials.
+Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, `PRODUCT_SERVICE_TOKEN`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Set `PRODUCT_SERVICE_TOKEN` to the identical high-entropy secret in Product Service. Never commit credentials.
 
 ## Production gates still open
 
