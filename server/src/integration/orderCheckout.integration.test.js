@@ -6,7 +6,6 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const checkoutRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
-const { createRateLimitKey } = require("../utils/sellerRateLimit");
 
 test("checkout atomically decrements stock and prevents overselling", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -180,7 +179,6 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     // Start with a clean bucket, then verify the configured 20-attempt
     // checkout limit and Retry-After response deterministically.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
-    const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
     await rateLimitCollection.deleteMany({ key: { $regex: /^checkout:/ } });
     for (let attempt = 0; attempt < 17; attempt += 1) {
       const limited = await placeOrder({
@@ -197,7 +195,7 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
       body: JSON.stringify(payload),
     })).headers.get("retry-after"));
     assert.ok(Number.isInteger(retryAfter) && retryAfter > 0, "rate-limited checkout must provide Retry-After");
-    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    await rateLimitCollection.deleteMany({ key: { $regex: /^checkout:/ } });
 
   } finally {
     await new Promise((resolve) => server.close(resolve));
