@@ -124,7 +124,7 @@ router.post("/login", async (req, res) => {
     return res.json({
       success: true,
       message: "Login successful.",
-      token: signAccessToken(customer._id),
+      token: signAccessToken(customer._id, customer.sessionVersion ?? 0),
       customer: publicCustomer(customer),
     });
   } catch (error) {
@@ -172,7 +172,7 @@ router.get("/orders", requireCustomer, async (req, res) => {
 router.post("/logout", requireCustomer, async (req, res) => {
   try {
     await Customer.updateOne(
-      { _id: req.customer._id, status: "active", sessionVersion: req.customer.sessionVersion ?? 0 },
+      { _id: req.customer._id, status: "active" },
       { $inc: { sessionVersion: 1 } }
     );
     return res.json({ success: true, message: "Customer session revoked successfully." });
