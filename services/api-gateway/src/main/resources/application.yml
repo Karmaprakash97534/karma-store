@@ -16,6 +16,10 @@ spring:
               uri: lb://KARVIO-PRODUCT-SERVICE
               predicates:
                 - Path=/api/v1/products/**
+            - id: java-inventory-service
+              uri: lb://KARVIO-INVENTORY-SERVICE
+              predicates:
+                - Path=/api/v1/inventory/**
             - id: java-order-service
               uri: lb://KARVIO-ORDER-SERVICE
               predicates:
