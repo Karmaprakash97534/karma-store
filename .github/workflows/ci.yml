@@ -19,7 +19,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright test runner
-        run: npm install --no-save --package-lock=false @playwright/test
+        run: npm install --no-save --package-lock=false --workspaces=false @playwright/test
       - name: Install Chromium for Playwright
         run: ./node_modules/.bin/playwright install --with-deps chromium
       - name: Start Vite for browser tests
