@@ -39,6 +39,7 @@ Open `http://localhost:5173`. Check API health at `http://localhost:5000/api/v1/
 
 - Never commit `.env` files or paste real database credentials into public issues or chat. If a credential was exposed, rotate it.
 - Product photos currently use Unsplash-hosted fashion photography, so internet access is required to display them. These are editorial/demo photos, not proof of the exact physical item for sale. Use your own licensed product photos for the actual catalogue.
+- Product listing and approval endpoints require absolute HTTP(S) image URLs and reject known placeholder-image services. URLs are syntax/provider-checked, not fetched or verified for image content; use a stable, authorized product-photo host.
 - Current checkout is Cash on Delivery only. Do not advertise online payments until a server-side payment provider and verified payment webhooks are implemented.
 - The admin page uses a shared password mechanism. Before a public launch, replace it with proper accounts, hashed credentials, short-lived sessions/tokens, rate limiting, and audit logging.
 - A successful frontend build does not prove that MongoDB, CORS, product images, checkout, or deployed environment variables work. Test the live API and a complete test order before launch.

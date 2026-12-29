@@ -2,10 +2,10 @@ const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
-const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const Order = require("../models/Order");
 const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
+const { validateProductImageUrl } = require("../utils/productImageValidation");
 const SellerLedger = require("../models/SellerLedger");
 const SellerPayoutRequest = require("../models/SellerPayoutRequest");
 const requireSeller = require("../middleware/requireSeller");
@@ -520,17 +520,8 @@ function validateSellerProduct(body) {
   if (brand.length > 80) return { error: "Brand name must be 80 characters or fewer." };
   if (!Number.isFinite(price) || price < 0 || price > 10000000) return { error: "Enter a valid product price." };
   if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: "Stock must be a whole number from 0 to 1,000,000." };
-  if (image) {
-    try {
-      const parsed = new URL(image);
-      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
-    } catch {
-      return { error: "Product image must be a valid HTTP or HTTPS URL." };
-    }
-    if (isPlaceholderProductImageUrl(image)) {
-      return { error: "Use a real product image URL; placeholder or demo image URLs are not allowed." };
-    }
-  }
+  const imageError = validateProductImageUrl(image, { required: true });
+  if (imageError) return { error: imageError };
   if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };
   const slug = name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

@@ -1,10 +1,13 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
-const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
+const {
+  validateProductImageSet,
+  validateProductImageUrl,
+} = require("../utils/productImageValidation");
 
 const router = express.Router();
 
@@ -58,25 +61,19 @@ function validateProduct(body) {
   if (brand.length > 80) return { error: "Brand name must be 80 characters or fewer." };
   if (!Number.isFinite(price) || price < 0 || price > 10000000) return { error: "Enter a valid product price." };
   if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: "Stock must be a whole number from 0 to 1,000,000." };
-  if (image) {
-    try {
-      const parsed = new URL(image);
-      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
-    } catch {
-      return { error: "Product image must be a valid HTTP or HTTPS URL." };
-    }
-    if (isPlaceholderProductImageUrl(image)) return { error: "Use a real product image URL; placeholder or demo image URLs are not allowed." };
-  }
+  const imageError = validateProductImageUrl(image, {
+    required: body.active !== false,
+  });
+  if (imageError) return { error: imageError };
   if (sizes.length > 30 || sizes.some((size) => size.length > 20)) return { error: "Please check the product sizes." };
   if (material.length > 160 || fit.length > 80 || styleCode.length > 60) return { error: "Please check the product quality details." };
   if (features.length > 20 || features.some((feature) => feature.length > 160)) return { error: "Please check the product feature list." };
   if (images.length > 12) return { error: "A product can have up to 12 gallery images." };
   for (const url of images) {
-    if (isPlaceholderProductImageUrl(url)) {
-      return { error: "Use real product gallery images; placeholder or demo image URLs are not allowed." };
-    }
+    const imageError = validateProductImageUrl(url, { required: true });
+    if (imageError) return { error: imageError };
   }
-  for (const url of [...images, sourceUrl].filter(Boolean)) {
+  for (const url of [sourceUrl].filter(Boolean)) {
     try {
       const parsed = new URL(url);
       if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("invalid");
@@ -280,9 +277,34 @@ router.patch("/admin/:id/review", requireAdmin, async (req, res) => {
   if (!["approved", "rejected"].includes(decision)) {
     return res.status(400).json({ success: false, message: "Decision must be approved or rejected." });
   }
+  let reviewedUpdatedAt;
   try {
+    if (decision === "approved") {
+      const pendingProduct = await Product.findOne({
+        _id: req.params.id,
+        sellerId: { $ne: null },
+        approvalStatus: "pending",
+      }).select("image images updatedAt").lean();
+      if (!pendingProduct) {
+        return res.status(404).json({ success: false, message: "Pending seller product not found." });
+      }
+      const imageError = validateProductImageSet(pendingProduct);
+      if (imageError) {
+        return res.status(400).json({ success: false, message: imageError });
+      }
+      reviewedUpdatedAt = pendingProduct.updatedAt;
+    }
+
+    const reviewFilter = {
+      _id: req.params.id,
+      sellerId: { $ne: null },
+      approvalStatus: "pending",
+    };
+    if (decision === "approved") {
+      reviewFilter.updatedAt = reviewedUpdatedAt || null;
+    }
     const product = await Product.findOneAndUpdate(
-      { _id: req.params.id, sellerId: { $ne: null }, approvalStatus: "pending" },
+      reviewFilter,
       {
         $set: {
           approvalStatus: decision,
@@ -293,7 +315,12 @@ router.patch("/admin/:id/review", requireAdmin, async (req, res) => {
       { new: true, runValidators: true }
     );
     if (!product) {
-      return res.status(404).json({ success: false, message: "Pending seller product not found." });
+      return res.status(decision === "approved" ? 409 : 404).json({
+        success: false,
+        message: decision === "approved"
+          ? "This listing changed during review. Refresh the queue and check its image before approving."
+          : "Pending seller product not found.",
+      });
     }
     invalidateSuggestionIndex();
     return res.json({

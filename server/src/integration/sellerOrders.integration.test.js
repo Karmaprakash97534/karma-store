@@ -180,7 +180,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const editOwnProduct = await request(`/api/v1/sellers/me/products/${sellerAProduct._id}`, sellerIds[0], {
       method: "PATCH",
-      body: JSON.stringify({ name: "Seller A updated product", category: "Fashion", price: 549, stock: 7, description: "Updated by owner", image: "", sizes: ["M", "L"] }),
+      body: JSON.stringify({ name: "Seller A updated product", category: "Fashion", price: 549, stock: 7, description: "Updated by owner", image: "https://cdn.example.com/seller-a-updated.jpg", sizes: ["M", "L"] }),
     });
     assert.equal(editOwnProduct.status, 200);
     assert.equal(editOwnProduct.body.product.active, false);
@@ -188,7 +188,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
     const editOtherSellerProduct = await request(`/api/v1/sellers/me/products/${sellerBProduct._id}`, sellerIds[0], {
       method: "PATCH",
-      body: JSON.stringify({ name: "Unauthorized edit", category: "Fashion", price: 1, stock: 1, description: "", image: "", sizes: ["One Size"] }),
+      body: JSON.stringify({ name: "Unauthorized edit", category: "Fashion", price: 1, stock: 1, description: "", image: "https://cdn.example.com/unauthorized-edit.jpg", sizes: ["One Size"] }),
     });
     assert.equal(editOtherSellerProduct.status, 404);
 

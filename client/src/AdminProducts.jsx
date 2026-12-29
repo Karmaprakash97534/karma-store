@@ -259,8 +259,8 @@ export default function AdminProducts() {
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
-                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
-                <label className="catalog-wide">Gallery image URLs (one per line)<textarea rows="3" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder="https://…" /></label>
+                <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" required={form.active} /><small>Use a real product photo URL. Placeholder image services are not accepted for publishing.</small></label>
+                <label className="catalog-wide">Gallery image URLs (one per line)<textarea rows="3" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder="https://…" /><small>Every gallery URL must use HTTP or HTTPS and point to a real product photo.</small></label>
                 <label>Material / composition<input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} maxLength={160} placeholder="e.g. 100% cotton" /></label>
                 <label>Fit<input value={form.fit} onChange={(e) => setForm({ ...form, fit: e.target.value })} maxLength={80} placeholder="e.g. Regular / Slim / Boxy" /></label>
                 <label>Style / SKU code<input value={form.styleCode} onChange={(e) => setForm({ ...form, styleCode: e.target.value })} maxLength={60} /></label>

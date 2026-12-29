@@ -21,7 +21,8 @@ test("seller onboarding works from public application through admin approval, ac
   process.env.ADMIN_JWT_SECRET = "karvio-ci-admin-secret-at-least-32-bytes-long";
   process.env.SELLER_JWT_SECRET = "karvio-ci-seller-secret-at-least-32-bytes-long";
 
-  const email = `seller-onboarding-${process.pid}-${Date.now()}@example.test`;
+  const suffix = `${process.pid}-${Date.now()}`;
+  const email = `seller-onboarding-${suffix}@example.test`;
   let applicationId;
   let productId;
   let server;
@@ -183,6 +184,42 @@ test("seller onboarding works from public application through admin approval, ac
     assert.equal(profile.status, 200);
     assert.equal(profile.body.seller.email, email);
     assert.equal(profile.body.seller.status, "active");
+
+    const sellerAuthorization = { authorization: `Bearer ${sellerLogin.body.accessToken}` };
+    const sellerProduct = {
+      name: `Image Validation Product ${suffix}`,
+      category: "Testing",
+      description: "Seller image validation integration test.",
+      price: 250,
+      stock: 3,
+      sizes: ["One Size"],
+    };
+    for (const image of [
+      "",
+      "not a URL",
+      "https://placehold.co/600x800?text=Product",
+      "javascript:alert(1)",
+    ]) {
+      const rejectedImage = await request("/api/v1/sellers/me/products", {
+        method: "POST",
+        headers: sellerAuthorization,
+        body: JSON.stringify({ ...sellerProduct, image }),
+      });
+      assert.equal(rejectedImage.status, 400);
+      assert.match(rejectedImage.body.message, /absolute HTTP|image URL|placeholder image URLs/i);
+    }
+
+    const acceptedProduct = await request("/api/v1/sellers/me/products", {
+      method: "POST",
+      headers: sellerAuthorization,
+      body: JSON.stringify({
+        ...sellerProduct,
+        image: "https://cdn.example.com/products/seller-submitted.jpg",
+      }),
+    });
+    assert.equal(acceptedProduct.status, 201);
+    assert.equal(acceptedProduct.body.product.active, false);
+    assert.equal(acceptedProduct.body.product.approvalStatus, "pending");
   } finally {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
@@ -190,6 +227,8 @@ test("seller onboarding works from public application through admin approval, ac
     if (mongoose.connection.readyState === 1) {
       if (productId) await Product.deleteOne({ _id: productId });
       if (applicationId) {
+        const seller = await Seller.findOne({ applicationId }).select("_id");
+        if (seller) await Product.deleteMany({ sellerId: seller._id });
         await Seller.deleteOne({ applicationId });
         await SellerApplication.deleteOne({ _id: applicationId });
       }
