@@ -67,6 +67,28 @@ class OrderServiceTest {
     }
 
     @Test
+    void rejectsSkippingOrderLifecycleStages() {
+        var placed = new OrderDocument("customer-1", null, List.of(), BigDecimal.ZERO, java.time.Instant.now());
+        when(repository.findById("order-2")).thenReturn(Optional.of(placed));
+
+        assertThrows(IllegalOrderStateException.class,
+                () -> service.updateStatus("order-2", OrderStatus.SHIPPED));
+        verify(repository, never()).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void allowsValidOrderLifecycleTransition() {
+        var placed = new OrderDocument("customer-1", null, List.of(), BigDecimal.ZERO, java.time.Instant.now());
+        when(repository.findById("order-3")).thenReturn(Optional.of(placed));
+        when(repository.save(any(OrderDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderDocument updated = service.updateStatus("order-3", OrderStatus.CONFIRMED);
+
+        assertEquals(OrderStatus.CONFIRMED, updated.getStatus());
+        verify(repository).save(placed);
+    }
+
+    @Test
     void throwsWhenOrderDoesNotExist() {
         when(repository.findById("missing")).thenReturn(Optional.empty());
         assertThrows(OrderNotFoundException.class, () -> service.getById("missing"));
