@@ -39,6 +39,9 @@ const orderSchema = new mongoose.Schema(
     subtotal: { type: Number, required: true, min: 0 },
     shippingFee: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
+    // Unique checkout key makes client retries safe after network timeouts.
+    idempotencyKey: { type: String, default: undefined },
+    idempotencyRequestHash: { type: String, default: undefined },
     paymentMethod: { type: String, enum: ["COD", "Razorpay"], default: "COD" },
     paymentStatus: {
       type: String,
@@ -56,6 +59,11 @@ const orderSchema = new mongoose.Schema(
     deliveredAt: { type: Date, default: null, index: true },
   },
   { timestamps: true }
+);
+
+orderSchema.index(
+  { idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } }
 );
 
 module.exports = mongoose.model("Order", orderSchema);
