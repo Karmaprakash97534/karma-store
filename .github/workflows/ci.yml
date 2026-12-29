@@ -22,6 +22,10 @@ jobs:
         run: npm run lint --workspace client
       - name: Build React storefront
         run: npm run build
+      - name: Block retired API hostnames in production bundle
+        run: npm run audit:production-api --workspace client
+      - name: Test production API hostname guard
+        run: node --test client/scripts/check-production-api-host.test.mjs
       - name: Test product image resolver
         run: node --test client/src/productImages.test.js
       - name: Test brand filter normalization

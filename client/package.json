@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "audit:production-api": "node scripts/check-production-api-host.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
