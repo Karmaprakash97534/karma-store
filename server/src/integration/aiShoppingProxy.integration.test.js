@@ -147,3 +147,72 @@ test("AI shopping recommendation proxy validates the grounded answer contract", 
     await app.close();
   }
 });
+
+test("AI shopping proxy uses shared Redis rate limiting when configured", async () => {
+  let redisCount = 0;
+  let redisCalls = 0;
+  const router = aiRoutes.createAiRouter({
+    env: {
+      AI_SHOPPING_ENABLED: "true",
+      NODE_ENV: "production",
+      AGENT_RUNTIME_URL: "http://agent.internal",
+      AGENT_SERVICE_TOKEN: "x".repeat(40),
+      UPSTASH_REDIS_REST_URL: "https://redis.example.test",
+      UPSTASH_REDIS_REST_TOKEN: "redis-secret-token",
+    },
+    redisFetchImpl: async (url, options) => {
+      redisCalls += 1;
+      assert.equal(url, "https://redis.example.test/pipeline");
+      assert.equal(options.headers.authorization, "Bearer redis-secret-token");
+      const command = JSON.parse(options.body)[0];
+      assert.equal(command[0], "EVAL");
+      redisCount += 1;
+      return { ok: true, json: async () => [{ result: [redisCount, 60000] }] };
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ count: 0, products: [], query: "shirt", request_id: "run" }),
+    }),
+  });
+  const app = await startApp(router);
+  try {
+    let last;
+    for (let i = 0; i < 31; i += 1) {
+      last = await fetch(`${app.baseUrl}/shopping/search`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: "shirt" }),
+      });
+    }
+    assert.equal(last.status, 429);
+    assert.equal(redisCalls, 31);
+    assert.ok(last.headers.get("retry-after"));
+  } finally {
+    await app.close();
+  }
+});
+
+test("AI shopping fails closed in production when shared Redis is not configured", async () => {
+  const router = aiRoutes.createAiRouter({
+    env: {
+      NODE_ENV: "production",
+      AI_SHOPPING_ENABLED: "true",
+      AGENT_RUNTIME_URL: "http://agent.internal",
+      AGENT_SERVICE_TOKEN: "x".repeat(40),
+    },
+    fetchImpl: async () => {
+      throw new Error("runtime must not be called without shared rate limiting");
+    },
+  });
+  const app = await startApp(router);
+  try {
+    const response = await fetch(`${app.baseUrl}/shopping/search`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "shirt" }),
+    });
+    assert.equal(response.status, 503);
+  } finally {
+    await app.close();
+  }
+});
