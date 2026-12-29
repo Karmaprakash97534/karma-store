@@ -5,6 +5,9 @@ karvio:
   security:
     # Must match the Identity Service secret exactly.
     jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+  services:
+    product:
+      base-url: ${PRODUCT_SERVICE_URL:http://localhost:8081}
 
 spring:
   application:
