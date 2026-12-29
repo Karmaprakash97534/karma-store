@@ -15,11 +15,12 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
+  // CI starts Vite in a dedicated workflow step. Local runs start it automatically.
+  webServer: process.env.CI ? undefined : {
     command: "npm run dev -- --host 127.0.0.1 --port 4173 --strictPort",
     cwd: "client",
     url: "http://127.0.0.1:4173",
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     timeout: 30_000,
   },
 });
