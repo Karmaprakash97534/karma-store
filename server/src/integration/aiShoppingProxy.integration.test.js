@@ -216,3 +216,37 @@ test("AI shopping fails closed in production when shared Redis is not configured
     await app.close();
   }
 });
+
+test("AI shopping fails closed when the configured shared Redis limiter is unavailable", async () => {
+  let runtimeCalled = false;
+  const router = aiRoutes.createAiRouter({
+    env: {
+      NODE_ENV: "production",
+      AI_SHOPPING_ENABLED: "true",
+      AGENT_RUNTIME_URL: "http://agent.internal",
+      AGENT_SERVICE_TOKEN: "x".repeat(40),
+      UPSTASH_REDIS_REST_URL: "https://redis.example.test",
+      UPSTASH_REDIS_REST_TOKEN: "redis-secret-token",
+    },
+    redisFetchImpl: async () => {
+      throw new Error("simulated Redis outage");
+    },
+    fetchImpl: async () => {
+      runtimeCalled = true;
+      throw new Error("agent runtime must not be called when Redis is unavailable");
+    },
+  });
+  const app = await startApp(router);
+  try {
+    const response = await fetch(`${app.baseUrl}/shopping/search`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "shirt" }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(runtimeCalled, false);
+  } finally {
+    await app.close();
+  }
+});
+
