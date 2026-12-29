@@ -28,10 +28,10 @@ For local end-to-end proxy testing, configure the same strong random `AGENT_SERV
 |---|---|---|---|
 | GET | `/health/live` | Public | Process liveness |
 | GET | `/health/ready` | Public | Runtime configuration readiness |
-| POST | `/internal/v1/shopping/search` | Service token | Read-only search of public approved catalogue products |
+| POST | `/internal/v1/shopping/search` | Service token | Read-only search of public approved catalogue products |\n| POST | `/internal/v1/shopping/recommend` | Service token | Catalogue-grounded summary plus matching product records |
 | POST | `/internal/v1/generate` | Service token | Provider connectivity/test endpoint; not a production customer-facing chat contract |
 
-The Express public-facing proxy is `POST /api/v1/ai/shopping/search`. It validates inputs, checks the feature flag, applies an in-process per-IP request limit, and forwards requests using the server-side service token.
+The Express public-facing proxies are `POST /api/v1/ai/shopping/search` and `POST /api/v1/ai/shopping/recommend`. The recommendation response uses a deterministic template built only from returned catalogue records; it does not yet ask an LLM to invent product facts. It validates inputs, checks the feature flag, applies an in-process per-IP request limit, and forwards requests using the server-side service token.
 
 ## Example request
 
