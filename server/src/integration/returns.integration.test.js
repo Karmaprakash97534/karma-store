@@ -149,6 +149,27 @@ test("customer returns require delivered orders and refunds require an external 
     })).headers.get("retry-after"));
     assert.ok(Number.isInteger(returnRetryAfter) && returnRetryAfter > 0);
 
+    // Simultaneous requests for one order line must not create duplicate return records.
+    await mongoose.connection.collection("seller_rate_limits").deleteOne({ key: returnRateLimitKey });
+    await Order.updateOne({ _id: order._id }, { $push: { items: {
+      productId: new mongoose.Types.ObjectId(),
+      name: "Concurrent Return Test Shirt",
+      price: 250,
+      size: "L",
+      quantity: 1,
+    } } });
+    const concurrentReturns = await Promise.all([1, 2].map(() => customerRequest(
+      `/api/v1/orders/${order._id}/returns`,
+      { phone, itemIndex: 1, quantity: 1, reason: "Damaged" }
+    )));
+    assert.deepEqual(
+      concurrentReturns.map((result) => result.status).sort((a, b) => a - b),
+      [201, 409],
+      "the unique order-line index must reject a concurrent duplicate return"
+    );
+    const concurrentReturnId = concurrentReturns.find((result) => result.status === 201).body.returnRequest.id;
+    returnIds.push(concurrentReturnId);
+
     const track = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
     const trackBody = await track.json();
     assert.equal(track.status, 200);
