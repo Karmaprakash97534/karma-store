@@ -129,6 +129,7 @@ test("customer order history is private, paginated, and excludes delivery detail
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${signAccessToken(customerA._id)}`,
+        "x-forwarded-for": "198.51.100.77",
       },
       body: JSON.stringify({
         customerName: "Authenticated Customer A",
