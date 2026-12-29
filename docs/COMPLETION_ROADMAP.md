@@ -19,6 +19,11 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. **M
 - [ ] Add or repair automated tests for customer checkout, order status, seller ownership, and admin authorization.
 
 ### P1 — Customer experience
+- [x] Add the first KARVIO AI shopping assistant slice: React chat widget, server-side Responses API adapter, approved-catalogue context, input limits, timeout, and basic IP throttling.
+- [x] Keep the AI widget disabled by default; require an explicit staging-only `VITE_ENABLE_AI_ASSISTANT=true` build flag.
+- [ ] Configure an OpenAI API key and model only in staging backend secrets; verify status and end-to-end responses without production credentials.
+- [ ] Replace process-local AI throttling with a shared persistent limiter before multi-instance or broad public rollout.
+- [ ] Add AI endpoint integration tests and evaluate hallucination, prompt-injection, abuse, latency, and provider-error behavior.
 - [ ] Implement customer accounts and secure sign-in/sign-out.
 - [ ] Implement password reset with expiring, single-use tokens and non-enumerating responses.
 - [ ] Add customer order history and protected order tracking.
@@ -54,6 +59,7 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. **M
 - [x] Created isolated feature branch from `main`.
 - [x] Complete read-only source audit and record findings (`docs/READ_ONLY_AUDIT.md`).
 - [ ] Run branch CI and complete read-only deployment checks.
+- [x] Add initial KARVIO AI assistant implementation on the feature branch; provider configuration and staging verification remain pending.
 - [ ] Implementation and regression testing.
 
 ## Scope decision — 2026-12-30
@@ -61,3 +67,4 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. **M
 - [x] Exclude Java/Spring microservices and API gateway from this completion pass, as requested.
 - [x] Add checkout regression coverage for trusted database pricing, duplicate product lines, inactive products, and invalid sizes in `server/src/integration/orderCheckout.integration.test.js`.
 - [ ] Run the Express/MongoDB integration suite and React/Angular checks; no test run is claimed until CI or a local runner reports the result.
+- [x] Add AI assistant helper tests to the existing backend test glob and AI route/helper syntax checks to CI.
