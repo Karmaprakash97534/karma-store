@@ -22,9 +22,9 @@ async function requireCustomer(req, res, next) {
 
   try {
     const customer = await Customer.findById(payload.sub)
-      .select("_id name email phone status createdAt")
+      .select("_id name email phone status createdAt sessionVersion")
       .lean();
-    if (!customer || customer.status !== "active") {
+    if (!customer || customer.status !== "active" || (payload.sv ?? 0) !== (customer.sessionVersion ?? 0)) {
       return res.status(401).json({ success: false, message: "Customer account is not active." });
     }
     req.customer = customer;
