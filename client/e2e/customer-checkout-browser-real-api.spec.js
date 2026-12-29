@@ -53,7 +53,7 @@ test("real browser customer journey registers, checks out, verifies ownership an
   const mongoUri = process.env.MONGODB_URI;
   expect(mongoUri, "CI must provide the isolated test MongoDB URI").toBeTruthy();
   await mongoose.connect(mongoUri);
-  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}` });
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.${1 + Math.floor(Math.random() * 254)}.${1 + Math.floor(Math.random() * 254)}` });
   let product;
   let orderId;
   let email;
@@ -142,7 +142,7 @@ test("real browser guest checkout creates an unowned COD order", async ({ page }
   const mongoUri = process.env.MONGODB_URI;
   expect(mongoUri, "CI must provide the isolated test MongoDB URI").toBeTruthy();
   await mongoose.connect(mongoUri);
-  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}` });
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.${1 + Math.floor(Math.random() * 254)}.${1 + Math.floor(Math.random() * 254)}` });
   let product;
   let orderId;
 
