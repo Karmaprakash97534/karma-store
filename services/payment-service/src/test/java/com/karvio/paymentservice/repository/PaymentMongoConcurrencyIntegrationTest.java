@@ -33,6 +33,7 @@ class PaymentMongoConcurrencyIntegrationTest {
     private static MongoTemplate mongo;
     private PaymentWebhookEventClaimRepositoryImpl eventClaims;
     private PaymentStateTransitionRepositoryImpl paymentTransitions;
+    private PaymentRefundAccountingRepositoryImpl refundAccounting;
 
     @org.junit.jupiter.api.BeforeAll
     static void connect() {
@@ -52,6 +53,7 @@ class PaymentMongoConcurrencyIntegrationTest {
         mongo.dropCollection(Payment.class);
         eventClaims = new PaymentWebhookEventClaimRepositoryImpl(mongo);
         paymentTransitions = new PaymentStateTransitionRepositoryImpl(mongo);
+        refundAccounting = new PaymentRefundAccountingRepositoryImpl(mongo);
     }
 
     @Test
@@ -144,4 +146,55 @@ class PaymentMongoConcurrencyIntegrationTest {
         assertEquals(PaymentStatus.AUTHORIZED, stored.getStatus());
         assertEquals("rzp_pay_original", stored.getProviderPaymentId());
     }
+    @Test
+    void concurrentRefundReservationsNeverExceedCapturedAmount() throws Exception {
+        Payment payment = new Payment("order-refund-limit", "customer-1", 10000, "INR", "idem-refund-limit");
+        payment.transitionTo(PaymentStatus.CAPTURED);
+        mongo.save(payment);
+
+        int workers = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Callable<Boolean>> tasks = new ArrayList<>();
+            for (int i = 0; i < workers; i++) {
+                tasks.add(() -> {
+                    ready.countDown();
+                    start.await();
+                    return refundAccounting.reserveRefund(payment.getId(), 2000);
+                });
+            }
+            List<Future<Boolean>> futures = new ArrayList<>();
+            for (Callable<Boolean> task : tasks) futures.add(pool.submit(task));
+            ready.await();
+            start.countDown();
+            long accepted = 0;
+            for (Future<Boolean> future : futures) if (future.get()) accepted++;
+            assertEquals(5, accepted, "only five 2,000-paise reservations fit in a 10,000-paise payment");
+            Payment stored = mongo.findById(payment.getId(), Payment.class);
+            assertEquals(10000L, stored.getPendingRefundAmountPaise());
+            assertEquals(0L, stored.getRefundedAmountPaise());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void completingAndReleasingReservationsKeepRefundLedgerConsistent() {
+        Payment payment = new Payment("order-refund-ledger", "customer-1", 10000, "INR", "idem-refund-ledger");
+        payment.transitionTo(PaymentStatus.CAPTURED);
+        mongo.save(payment);
+
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), 3000));
+        assertTrue(refundAccounting.completeRefundReservation(payment.getId(), 3000));
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), 2000));
+        assertTrue(refundAccounting.releaseRefundReservation(payment.getId(), 2000));
+
+        Payment stored = mongo.findById(payment.getId(), Payment.class);
+        assertEquals(3000L, stored.getRefundedAmountPaise());
+        assertEquals(0L, stored.getPendingRefundAmountPaise());
+        assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), 1));
+    }
+
 }
