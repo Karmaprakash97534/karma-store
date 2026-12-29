@@ -306,7 +306,7 @@ router.get("/track/:id", async (req, res) => {
     }
 
     const returnRequests = await ReturnRequest.find({ orderId: order._id })
-      .select("_id itemIndex requestedQuantity reason status createdAt adminNote inspectionNote restockable refundedAt")
+      .select("_id itemIndex requestedQuantity reason status createdAt refundedAt")
       .sort({ createdAt: -1 })
       .lean();
 
