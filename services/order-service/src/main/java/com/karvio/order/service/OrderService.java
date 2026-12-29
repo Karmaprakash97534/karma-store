@@ -2,7 +2,12 @@ package com.karvio.order.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import com.karvio.order.api.OrderRequests.CreateOrderRequest;
 import com.karvio.order.api.OrderRequests.ItemRequest;
@@ -23,9 +28,14 @@ public class OrderService {
     }
 
     public OrderDocument create(CreateOrderRequest request, String authenticatedCustomerId, String idempotencyKey) {
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            var existing = repository.findByCustomerIdAndIdempotencyKey(authenticatedCustomerId, idempotencyKey.trim());
-            if (existing.isPresent()) return existing.get();
+        String normalizedKey = normalizeKey(idempotencyKey);
+        if (normalizedKey != null && normalizedKey.length() > 128) {
+            throw new IllegalArgumentException("Idempotency-Key must not exceed 128 characters");
+        }
+        String fingerprint = requestFingerprint(request);
+        if (normalizedKey != null) {
+            var existing = repository.findByCustomerIdAndIdempotencyKey(authenticatedCustomerId, normalizedKey);
+            if (existing.isPresent()) return resolveExisting(existing.get(), fingerprint);
         }
 
         List<OrderItem> items = request.items().stream().map(this::toOrderItem).toList();
@@ -34,7 +44,15 @@ public class OrderService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         Instant now = Instant.now();
-        return repository.save(new OrderDocument(authenticatedCustomerId, normalizeKey(idempotencyKey), items, total, now));
+        OrderDocument order = new OrderDocument(authenticatedCustomerId, normalizedKey, fingerprint, items, total, now);
+        try {
+            return repository.save(order);
+        } catch (DuplicateKeyException duplicate) {
+            if (normalizedKey == null) throw duplicate;
+            return repository.findByCustomerIdAndIdempotencyKey(authenticatedCustomerId, normalizedKey)
+                    .map(existing -> resolveExisting(existing, fingerprint))
+                    .orElseThrow(() -> duplicate);
+        }
     }
 
     public OrderDocument getById(String orderId) {
@@ -71,9 +89,32 @@ public class OrderService {
     }
 
     private OrderItem toOrderItem(ItemRequest item) {
-        var product = productPricingClient.getPurchasableProduct(item.productId());
         if (item.quantity() < 1) throw new IllegalArgumentException("Quantity must be at least 1");
+        var product = productPricingClient.getPurchasableProduct(item.productId());
         return new OrderItem(product.id(), product.name(), product.price(), item.quantity());
+    }
+
+    private OrderDocument resolveExisting(OrderDocument existing, String fingerprint) {
+        if (existing.getRequestFingerprint() == null || !existing.getRequestFingerprint().equals(fingerprint)) {
+            throw new IdempotencyConflictException();
+        }
+        return existing;
+    }
+
+    private String requestFingerprint(CreateOrderRequest request) {
+        StringBuilder canonical = new StringBuilder();
+        for (ItemRequest item : request.items()) {
+            String productId = item.productId().trim();
+            canonical.append(productId.length()).append(':').append(productId)
+                    .append(':').append(item.quantity()).append(';');
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
     }
 
     private String normalizeKey(String key) {
