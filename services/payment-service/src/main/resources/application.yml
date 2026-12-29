@@ -9,6 +9,17 @@ spring:
       auto-index-creation: true
       uri: ${PAYMENT_MONGODB_URI:mongodb://localhost:27017/karvio_payments}
 
+karvio:
+  security:
+    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+  services:
+    order-base-url: ${ORDER_SERVICE_URL:http://localhost:8084}
+  payment:
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+
 management:
   endpoints:
     web:
@@ -18,10 +29,3 @@ management:
     health:
       probes:
         enabled: true
-
-karvio:
-  payment:
-    razorpay:
-      key-id: ${RAZORPAY_KEY_ID:}
-      key-secret: ${RAZORPAY_KEY_SECRET:}
-      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}

@@ -1,61 +1,36 @@
 # KARVIO Payment Service
 
-Spring Boot 3.5.7 / Java 21 foundation for isolating payment orchestration from the existing storefront and order service.
+Spring Boot 3.5.7 / Java 21 service foundation for isolating payment orchestration from the existing storefront and Order Service.
 
-## Implemented foundation
+## Implemented
 
-- Spring Boot application entry point and environment-based MongoDB configuration.
-- Payment lifecycle enum and MongoDB payment aggregate with guarded state transitions.
-- Payment repository with order/idempotency and provider-reference lookup methods.
-- INR-only payment amounts stored as integer paise; unique order/idempotency compound index.
-- Razorpay HMAC-SHA256 signature verifier using constant-time byte comparison.
-- Razorpay webhook endpoint at `POST /api/v1/payments/webhooks/razorpay`.
-- Webhook signature verification is performed against the exact raw request body before JSON parsing.
-- Minimal webhook receipts are persisted in MongoDB with a unique provider event ID index; duplicate deliveries are acknowledged without creating a second receipt.
-- Unit tests cover valid signatures, tampered payloads, wrong secrets, malformed signatures, and missing inputs.
-
-## Important processing boundary
-
-Webhook receipt persistence is implemented, but payment state transitions and Order Service synchronization are not yet implemented. A successfully verified webhook is acknowledged as received; it is not evidence that an order has been marked paid. Event receipt storage is not a substitute for a transactional outbox or a retryable event processor.
-
-## Planned API
-
-- `POST /api/v1/payments` — create a provider order from a trusted server-side order total.
-- `POST /api/v1/payments/verify` — verify checkout completion.
-- `POST /api/v1/payments/webhooks/razorpay` — receive signed provider events (receipt persistence implemented).
-- `GET /api/v1/payments/{paymentId}` — retrieve an authorized payment.
-- `POST /api/v1/payments/{paymentId}/refunds` — initiate an authorized refund.
-
-## Security and correctness gates
-
-- Keep provider secrets out of source control; configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in the deployment secret manager.
-- Enforce JWT authentication and service-to-service authorization on user-facing and internal payment operations.
-- Verify webhooks using the exact raw request body and HMAC-SHA256 before parsing; compare signatures in constant time.
-- Enforce unique provider payment IDs, provider event IDs, and idempotency keys in MongoDB.
-- Handle duplicate and out-of-order provider events; acknowledge only after durable receipt, then process asynchronously with retries.
-- Never trust browser-supplied amounts or a browser redirect as proof of payment.
-- Use integer minor currency units (paise) and validate INR.
-- Keep COD behavior independent and unchanged until the replacement checkout has passed regression tests.
-- Do not route production traffic until sandbox tests, integration tests, security review, and staging verification pass.
+- MongoDB payment aggregate, INR amounts in integer paise, guarded payment state transitions, and order/idempotency uniqueness.
+- Razorpay HMAC-SHA256 signature verifier with constant-time comparison.
+- Signed Razorpay webhook receipt endpoint with durable unique event-ID deduplication.
+- JWT resource-server authentication using the same issuer and HS256 secret as Identity and Order Services.
+- Trusted order quote endpoint: `GET /api/v1/payments/orders/{orderId}/quote`.
+- The quote endpoint forwards the caller's signed JWT to Order Service `GET /api/v1/orders/{orderId}`; Order Service enforces order ownership. The amount is read from the server-side order document, converted exactly to paise, and never accepted from the browser.
+- Unit tests for signature verification, payment lifecycle rules, and trusted amount conversion.
 
 ## Configuration
 
 - `PAYMENT_MONGODB_URI`
-- `RAZORPAY_KEY_ID`
-- `RAZORPAY_KEY_SECRET`
-- `RAZORPAY_WEBHOOK_SECRET`
-- `ORDER_SERVICE_URL`
-- `KARVIO_JWT_SECRET`
+- `KARVIO_JWT_SECRET` — must exactly match Identity and Order Service configuration.
+- `ORDER_SERVICE_URL` — defaults to `http://localhost:8084`.
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
 
-## Definition of done
+## Security boundaries
 
-- JUnit tests for signature verification and webhook validation.
-- MongoDB integration tests for unique event IDs and concurrent duplicate deliveries.
-- Tests proving browser-supplied amounts are ignored and order ownership is enforced.
-- Sandbox tests for create, capture, failure, timeout, and refund.
-- Idempotent Order Service synchronization with retry/reconciliation.
-- Security review and staging verification before production rollout.
+- User-facing payment endpoints require a valid Identity Service JWT.
+- The Razorpay webhook route is exempt from JWT only because it verifies the provider HMAC over the exact raw request body.
+- Order ownership is checked by Order Service using the forwarded caller JWT.
+- Browser-provided totals are not accepted.
+- COD remains independent and unchanged.
 
-## Current status
+## Not implemented yet
 
-Foundation and signed webhook receipt endpoint only. No Razorpay API calls, live credentials, real transactions, or production payment traffic are enabled by this service yet.
+No Razorpay order-creation API call, checkout verification endpoint, payment status processing from webhooks, Order Service payment-state synchronization, refunds, or production routing is implemented. The quote endpoint is not a payment transaction and does not charge a customer. Do not configure production checkout to use this service until sandbox and end-to-end tests pass.
+
+## Run
+
+Requires JDK 21, Maven 3.9+, and MongoDB. Run `mvn clean verify` from this directory.
