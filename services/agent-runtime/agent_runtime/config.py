@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     agent_provider: Literal["mock", "ollama"] = "mock"
     agent_model: str = Field(default="llama3.2", min_length=1, max_length=100)
     ollama_base_url: str = "http://127.0.0.1:11434"
+    karvio_api_base_url: str = "http://127.0.0.1:5000"
+    catalogue_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     ollama_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     agent_service_token: str = ""
     agent_max_input_chars: int = Field(default=4000, ge=1, le=20000)
