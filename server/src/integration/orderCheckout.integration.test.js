@@ -25,6 +25,15 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     sizes: ["M"],
     active: true,
   });
+  const pricingProduct = await Product.create({
+    name: "Trusted pricing regression product",
+    slug: `trusted-pricing-${suffix}`,
+    category: "Testing",
+    price: 250,
+    stock: 5,
+    sizes: ["M"],
+    active: true,
+  });
   const app = express();
   app.use(express.json());
   app.use("/api/v1/orders", checkoutRoutes);
@@ -74,6 +83,38 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     }
     assert.equal((await Product.findById(product._id).lean()).stock, 1);
     assert.equal(await Order.countDocuments({ "items.productId": product._id }), 0);
+
+    // Checkout must ignore browser-supplied prices and aggregate repeated
+    // product lines before checking/decrementing stock.
+    const trustedPricing = await placeOrder({
+      ...payload,
+      items: [
+        { productId: String(pricingProduct._id), quantity: 2, size: "M", price: 0 },
+        { productId: String(pricingProduct._id), quantity: 1, size: "M", price: 1 },
+      ],
+    });
+    assert.equal(trustedPricing.status, 201);
+    assert.equal(trustedPricing.body.order.subtotal, 750);
+    assert.equal(trustedPricing.body.order.total, 849);
+    const savedPricingOrder = await Order.findById(trustedPricing.body.order.id).lean();
+    assert.deepEqual(savedPricingOrder.items.map((item) => item.price), [250, 250]);
+    assert.deepEqual(savedPricingOrder.items.map((item) => item.quantity), [2, 1]);
+    assert.equal((await Product.findById(pricingProduct._id).lean()).stock, 2);
+
+    // Inactive products and unavailable sizes must be rejected without writes.
+    await Product.updateOne({ _id: pricingProduct._id }, { $set: { active: false } });
+    const inactiveProduct = await placeOrder({
+      ...payload,
+      items: [{ productId: String(pricingProduct._id), quantity: 1, size: "M" }],
+    });
+    assert.equal(inactiveProduct.status, 400);
+    await Product.updateOne({ _id: pricingProduct._id }, { $set: { active: true } });
+    const invalidSize = await placeOrder({
+      ...payload,
+      items: [{ productId: String(pricingProduct._id), quantity: 1, size: "XXXL" }],
+    });
+    assert.equal(invalidSize.status, 400);
+    assert.equal((await Product.findById(pricingProduct._id).lean()).stock, 2);
 
     const results = await Promise.all([placeOrder(), placeOrder()]);
     assert.equal(results.filter((result) => result.status === 201).length, 1);
@@ -161,8 +202,8 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
 
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    await Product.deleteOne({ _id: product._id });
-    await Order.deleteMany({ "items.productId": product._id });
+    await Product.deleteMany({ _id: { $in: [product._id, pricingProduct._id] } });
+    await Order.deleteMany({ "items.productId": { $in: [product._id, pricingProduct._id] } });
     await mongoose.disconnect();
     if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
     else process.env.ADMIN_JWT_SECRET = previousAdminSecret;
