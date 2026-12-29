@@ -3,9 +3,10 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 
+from .catalogue import CatalogueClient, CatalogueError
 from .config import Settings, get_settings
 from .providers import ProviderError, build_provider
-from .schemas import GenerateRequest, GenerateResponse
+from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -21,6 +22,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = runtime_settings
     app.state.provider = provider
+    app.state.catalogue_client = CatalogueClient(runtime_settings)
 
     async def require_service_token(
         authorization: str | None = Header(default=None),
@@ -47,6 +49,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "provider": runtime_settings.agent_provider,
             "model": runtime_settings.agent_model,
         }
+
+    @app.post(
+        "/internal/v1/shopping/search",
+        response_model=ShoppingSearchResponse,
+        dependencies=[Depends(require_service_token)],
+    )
+    async def shopping_search(payload: ShoppingSearchRequest, request: Request):
+        request_id = str(uuid4())
+        try:
+            result = await app.state.catalogue_client.search(payload.query, payload.limit)
+        except CatalogueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+        return ShoppingSearchResponse(
+            request_id=request_id,
+            query=result["query"],
+            count=result["count"],
+            products=result["products"],
+        )
 
     @app.post(
         "/internal/v1/generate",
