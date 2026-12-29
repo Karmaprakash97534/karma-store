@@ -188,10 +188,19 @@ test("customer returns require delivered orders and refunds require an external 
 
     const received = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
       method: "PATCH",
-      body: JSON.stringify({ status: "Received", restockable: false, inspectionNote: "Item received; not suitable for resale." }),
+      body: JSON.stringify({ status: "Received", restockable: false, adminNote: "Internal warehouse review", inspectionNote: "Item received; not suitable for resale." }),
     });
     assert.equal(received.status, 200);
     assert.equal(received.body.returnRequest.restockable, false);
+
+    const customerTrackingAfterInspection = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+    const customerTrackingBody = await customerTrackingAfterInspection.json();
+    assert.equal(customerTrackingAfterInspection.status, 200);
+    const customerReturn = customerTrackingBody.order.returnRequests[0];
+    assert.equal(customerReturn.status, "Received");
+    assert.equal(customerReturn.adminNote, undefined, "internal admin notes must not be exposed to customers");
+    assert.equal(customerReturn.inspectionNote, undefined, "internal inspection notes must not be exposed to customers");
+    assert.equal(customerReturn.restockable, undefined, "internal restockability decisions must not be exposed to customers");
 
     const refundWithoutReference = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
       method: "PATCH", body: JSON.stringify({ status: "Refunded" }),
