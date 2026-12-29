@@ -32,3 +32,5 @@
   .ai-shopping-product-grid { grid-template-columns: 1fr; }
   .ai-shopping-product > strong { min-height: 0; }
 }
+
+.ai-shopping-answer { margin: 0 0 16px; padding: 14px 16px; border-left: 3px solid #8a9a64; background: rgba(255,255,255,.72); color: #42463b; font-size: 13px; line-height: 1.7; }
