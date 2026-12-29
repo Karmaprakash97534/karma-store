@@ -188,6 +188,8 @@ class PaymentMongoConcurrencyIntegrationTest {
         mongo.save(payment);
 
         assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000));
+        assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000),
+                "the same refund identity must not reserve twice");
         assertTrue(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
         assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000));
         assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-a", 2000),
