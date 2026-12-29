@@ -33,6 +33,7 @@ class PaymentMongoConcurrencyIntegrationTest {
     private static MongoTemplate mongo;
     private PaymentWebhookEventClaimRepositoryImpl eventClaims;
     private PaymentStateTransitionRepositoryImpl paymentTransitions;
+    private PaymentRefundAccountingRepositoryImpl refundAccounting;
 
     @org.junit.jupiter.api.BeforeAll
     static void connect() {
@@ -52,6 +53,7 @@ class PaymentMongoConcurrencyIntegrationTest {
         mongo.dropCollection(Payment.class);
         eventClaims = new PaymentWebhookEventClaimRepositoryImpl(mongo);
         paymentTransitions = new PaymentStateTransitionRepositoryImpl(mongo);
+        refundAccounting = new PaymentRefundAccountingRepositoryImpl(mongo);
     }
 
     @Test
@@ -144,4 +146,103 @@ class PaymentMongoConcurrencyIntegrationTest {
         assertEquals(PaymentStatus.AUTHORIZED, stored.getStatus());
         assertEquals("rzp_pay_original", stored.getProviderPaymentId());
     }
+    @Test
+    void concurrentRefundReservationsNeverExceedCapturedAmount() throws Exception {
+        Payment payment = new Payment("order-refund-limit", "customer-1", 10000, "INR", "idem-refund-limit");
+        payment.transitionTo(PaymentStatus.CAPTURED);
+        mongo.save(payment);
+
+        int workers = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Callable<Boolean>> tasks = new ArrayList<>();
+            for (int i = 0; i < workers; i++) {
+                final int workerId = i;
+                tasks.add(() -> {
+                    ready.countDown();
+                    start.await();
+                    return refundAccounting.reserveRefund(payment.getId(), "refund-concurrent-" + workerId, 2000);
+                });
+            }
+            List<Future<Boolean>> futures = new ArrayList<>();
+            for (Callable<Boolean> task : tasks) futures.add(pool.submit(task));
+            ready.await();
+            start.countDown();
+            long accepted = 0;
+            for (Future<Boolean> future : futures) if (future.get()) accepted++;
+            assertEquals(5, accepted, "only five 2,000-paise reservations fit in a 10,000-paise payment");
+            Payment stored = mongo.findById(payment.getId(), Payment.class);
+            assertEquals(10000L, stored.getPendingRefundAmountPaise());
+            assertEquals(0L, stored.getRefundedAmountPaise());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void completingAndReleasingReservationsKeepRefundLedgerConsistent() {
+        Payment payment = new Payment("order-refund-ledger", "customer-1", 10000, "INR", "idem-refund-ledger");
+        payment.transitionTo(PaymentStatus.CAPTURED);
+        mongo.save(payment);
+
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000));
+        assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000),
+                "the same refund identity must not reserve twice");
+        assertTrue(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
+        assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000),
+                "a completed refund identity must never be reused");
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000));
+        assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-a", 2000),
+                "one refund must not release another refund's reservation");
+        assertTrue(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-b", 2000));
+        assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000),
+                "a released refund identity must never be reused");
+
+        Payment stored = mongo.findById(payment.getId(), Payment.class);
+        assertEquals(3000L, stored.getRefundedAmountPaise());
+        assertEquals(0L, stored.getPendingRefundAmountPaise());
+        assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-b", 2000));
+        assertFalse(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
+    }
+
+    @Test
+    void concurrentCompletionAndReleaseForSameRefundCanOnlyWinOnce() throws Exception {
+        Payment payment = new Payment("order-refund-terminal-race", "customer-1", 5000, "INR", "idem-refund-terminal-race");
+        payment.transitionTo(PaymentStatus.CAPTURED);
+        mongo.save(payment);
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-terminal-race", 2500));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Callable<Boolean> complete = () -> {
+                ready.countDown();
+                start.await();
+                return refundAccounting.completeRefundReservation(payment.getId(), "refund-terminal-race", 2500);
+            };
+            Callable<Boolean> release = () -> {
+                ready.countDown();
+                start.await();
+                return refundAccounting.releaseRefundReservation(payment.getId(), "refund-terminal-race", 2500);
+            };
+            Future<Boolean> completed = pool.submit(complete);
+            Future<Boolean> released = pool.submit(release);
+            ready.await();
+            start.countDown();
+
+            int winners = (completed.get() ? 1 : 0) + (released.get() ? 1 : 0);
+            assertEquals(1, winners, "only one terminal action may consume a refund reservation");
+            Payment stored = mongo.findById(payment.getId(), Payment.class);
+            assertTrue(stored.getPendingRefundAmountPaise() == 0L);
+            assertTrue(stored.getRefundedAmountPaise() == 0L || stored.getRefundedAmountPaise() == 2500L);
+            assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-terminal-race", 2500),
+                    "the refund identity must remain consumed whichever terminal operation wins");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
 }

@@ -9,12 +9,17 @@ Spring Boot 3.5.7 / Java 21 service that isolates payment orchestration from the
 - Durable single-winner payment-attempt claim to prevent concurrent duplicate provider-order creation.
 - Razorpay checkout signature verification using HMAC-SHA256 and constant-time comparison. A verified checkout callback moves the payment to AUTHORIZED; it does not independently prove capture.
 - Webhook endpoint verifies the exact raw request body, persists verified payloads, and deduplicates provider event IDs.
-- Scheduled webhook processor handles payment.captured and payment.failed events, validates provider order/payment IDs, amount in paise, and currency.
+- Scheduled webhook processor handles payment.captured and payment.failed events, validating provider order/payment IDs, amount in paise, and currency.
 - Atomic conditional MongoDB state transitions prevent stale updates from downgrading CAPTURED payments. A later verified capture may supersede FAILED.
 - Webhook processing lifecycle: RECEIVED, PROCESSING, PROCESSED, RETRYABLE_FAILURE, and DEAD_LETTER.
 - Atomic event claims with leases, unique claim-token fencing, stale-claim recovery, bounded retries, exponential backoff, and dead-letter handling.
 - Authenticated Order Service status synchronization after verified capture/failure. If Order Service is unavailable, webhook processing is retried; callbacks are designed to be idempotent.
 - JWT resource-server authentication using the Identity Service issuer and shared HS256 signing secret.
+- Refund intent domain foundation: integer-paise INR amounts, per-payment idempotency key, guarded REQUESTED/PROCESSING/SUCCEEDED/FAILED lifecycle, and immutable provider refund reference.
+
+## Refund safety boundary
+
+The refund aggregate is currently a domain foundation only. It is not exposed through an API, persisted by a repository, sent to Razorpay, or allowed to update the Payment aggregate. Before enabling refunds, implement atomic cumulative-refund limits against captured payment value, provider idempotency/reconciliation, authenticated authorization, webhook handling, and Order Service synchronization. Never treat a refund request as a completed refund.
 
 ## Configuration
 
@@ -27,12 +32,26 @@ Spring Boot 3.5.7 / Java 21 service that isolates payment orchestration from the
 ## Validation and rollout gates
 
 - Run `mvn --batch-mode --no-transfer-progress clean verify` from this directory with JDK 21 and Maven.
-- Current CI includes unit tests. Payment Service unit-test CI passed on commit `d4c4918`; the wider KARVIO CI run was still finishing at the last recorded check.
-- MongoDB repository concurrency/integration tests for payment webhook claims and state transitions are still required.
-- Razorpay sandbox end-to-end validation, provider reconciliation, refunds, production observability/alerting, deployment secrets, and storefront checkout cutover remain outstanding.
+- Payment Service CI run #66 passed on commit `dd6ac8b`, including unit and Docker-backed MongoDB integration tests.
+- KARVIO CI run #802 passed, including React storefront, Angular admin, backend/MongoDB validation, and Java service checks.
+- Refund domain tests are included in the current refund-foundation branch and must pass its own CI before review.
+- Razorpay sandbox end-to-end validation, provider reconciliation, full refund execution, production observability/alerting, deployment secrets, and storefront checkout cutover remain outstanding.
 - Existing storefront checkout and COD remain unchanged. Do not route production checkout to this service until all rollout gates pass.
 - No live credentials, production payment routing, or production transaction has been enabled.
 
 ## Run
 
 Requires JDK 21, Maven 3.9+, and MongoDB. Run `mvn clean verify` from this directory.
+
+
+### Refund accounting foundation
+
+The refund-accounting repository adds atomic MongoDB reservations against each captured payment:
+- `refundedAmountPaise` tracks confirmed refunds and `pendingRefundAmountPaise` tracks in-flight reservations.
+- `reserveRefund` checks the combined committed and pending total against the captured payment amount in the same conditional MongoDB update, and permanently records the refund operation ID.
+- `releaseRefundReservation` releases a reservation only when the pending balance is sufficient; its operation ID remains consumed.
+- `completeRefundReservation` atomically moves a reservation from pending to completed refund accounting; its operation ID remains consumed.
+- A completed or released refund ID cannot be reserved again, preventing accidental reuse after terminal accounting.
+- Docker-backed integration tests cover concurrent reservations, completion/release races, cross-refund isolation, and rejection of ID reuse after completion or release.
+
+This is an internal persistence foundation only. It is not yet connected to a refund API or Razorpay refund execution. Ambiguous provider outcomes must retain their reservation until reconciliation; only a definite provider failure may safely release it.
