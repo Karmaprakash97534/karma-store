@@ -175,7 +175,11 @@ test("customer returns require delivered orders and refunds require an external 
     const track = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`, { headers: { "x-forwarded-for": "198.51.100.17" } });
     const trackBody = await track.json();
     assert.equal(track.status, 200);
-    assert.equal(trackBody.order.returnRequests.length, 1);
+    assert.equal(trackBody.order.returnRequests.length, 2, "tracking should show both valid item-line return requests");
+    assert.deepEqual(
+      trackBody.order.returnRequests.map((request) => request.itemIndex).sort((a, b) => a - b),
+      [0, 1]
+    );
     assert.equal(trackBody.order.returnRequests[0].status, "Requested");
     assert.equal(trackBody.order.customer, undefined, "tracking must not expose delivery address or customer record");
 
