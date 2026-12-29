@@ -26,7 +26,7 @@
 | SHOP-003 | Authenticated shopping tool endpoint | Testing | `POST /internal/v1/shopping/search`, service-token protected |
 | AI-104 | Express-to-agent proxy | Testing | Feature flag, server-side token, input validation and timeout |
 | AI-105 | Proxy abuse controls | Testing | In-process 30 requests/minute/IP guard; production edge/distributed rate limiting still required |
-| SHOP-004 | Storefront shopping assistant UI | Backlog | Start after backend CI and integration contract review |
+| SHOP-004 | Storefront shopping assistant UI | Testing | React Smart Discovery panel, disabled by default; lint/build CI required on latest commit |\n| SHOP-005 | Grounded recommendation response | Testing | Template summary built from catalogue facts; price/stock remain source-controlled |\n| AI-106 | Model-assisted product ranking | Testing | Model may return only existing product IDs; strict validation and catalogue-order fallback; tests added |
 | QA-001 | Requirement-to-test planning agent | Backlog | Planned Sprint 4 |
 | SAAS-001 | Multi-tenant AI SaaS foundation | Backlog | Planned Sprint 5 |
 
@@ -47,7 +47,7 @@
 - Express forwards only query and limit to the private agent service; the service token remains server-side.
 - Feature flag `AI_SHOPPING_ENABLED` defaults to `false`.
 - The in-process rate limiter is only defence-in-depth for a single Node process; configure edge/distributed rate limiting before public production rollout.
-- Product search is retrieval-only at this stage. A model-generated recommendation/answer layer is not yet implemented.
+- Recommendation ranking now optionally uses the configured model provider to order only retrieved product IDs. The model cannot create product facts or IDs; invalid output falls back to catalogue order. Summary, prices, stock and product cards remain catalogue-grounded.
 - No seller, customer-order, payment or refund tools are exposed.
 
 ## Next execution sequence
