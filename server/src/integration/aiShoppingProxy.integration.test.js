@@ -166,6 +166,8 @@ test("AI shopping proxy uses shared Redis rate limiting when configured", async 
       assert.equal(options.headers.authorization, "Bearer redis-secret-token");
       const command = JSON.parse(options.body)[0];
       assert.equal(command[0], "EVAL");
+      assert.ok(command[1].includes("\n"), "Redis Lua script must contain real line breaks");
+      assert.equal(command[1].includes("\\n"), false, "Redis Lua script must not contain escaped newline text");
       redisCount += 1;
       return { ok: true, json: async () => [{ result: [redisCount, 60000] }] };
     },
