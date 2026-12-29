@@ -85,6 +85,28 @@ jobs:
           done
           echo "MongoDB replica set did not become PRIMARY."
           exit 1
+      - name: Start Express API for real-backend browser tests
+        run: |
+          npm run start --workspace server > /tmp/karvio-api.log 2>&1 &
+          echo $! > /tmp/karvio-api.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5000/api/v1/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/karvio-api.log
+          echo "KARVIO API did not become ready."
+          exit 1
+        env:
+          PORT: 5000
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
+          CUSTOMER_JWT_SECRET: karvio-ci-customer-secret-at-least-32-bytes-long
+          CLIENT_URL: http://127.0.0.1:4173
+      - name: Run real-backend customer browser tests
+        run: npm exec --prefix client -- playwright test --config client/playwright.config.js client/e2e/customer-account-real-api.spec.js
+        env:
+          KARVIO_E2E_API_URL: http://127.0.0.1:5000
       - name: Test backend utilities and MongoDB integration
         run: npm test --workspace server
         env:
