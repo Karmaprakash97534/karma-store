@@ -1032,3 +1032,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media(max-width:420px){
   .marketplace-sidebar.is-open{grid-template-columns:1fr}
 }
+
+
+/* Keep cart actions reachable on short mobile viewports. */
+.cart-panel { min-height: 0; }
+.cart-items { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.cart-summary { flex: 0 0 auto; position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding-bottom: env(safe-area-inset-bottom, 0px); }
