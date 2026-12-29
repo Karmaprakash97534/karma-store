@@ -1,6 +1,7 @@
 
 import Admin from "./Admin";
 import AiShoppingAssistant from "./AiShoppingAssistant";
+import CustomerSupportChat from "./CustomerSupportChat";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
@@ -1022,6 +1023,7 @@ function StoreApp() {
           </section>
         </div>
       )}
+      <CustomerSupportChat apiBaseUrl={API_BASE_URL} />
     </div>
   );
 }
