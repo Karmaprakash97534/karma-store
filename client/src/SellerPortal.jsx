@@ -65,16 +65,23 @@ export default function SellerPortal() {
     setProducts(Array.isArray(productResult.products) ? productResult.products : []);
   }, []);
 
+  // Defer the loading transition and fetch to a microtask so the effect does
+  // not synchronously schedule a React state update during commit.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    setLoading(true);
-    Promise.all([
-      request("/me", { token }),
-      request("/me/products", { token }),
-    ])
-      .then(([profileResult, productResult]) => {
-        if (cancelled) return;
+    Promise.resolve()
+      .then(() => {
+        if (cancelled) return null;
+        setLoading(true);
+        return Promise.all([
+          request("/me", { token }),
+          request("/me/products", { token }),
+        ]);
+      })
+      .then((results) => {
+        if (!results || cancelled) return;
+        const [profileResult, productResult] = results;
         setSeller(profileResult.seller);
         setProducts(Array.isArray(productResult.products) ? productResult.products : []);
         setError("");

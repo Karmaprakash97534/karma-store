@@ -152,6 +152,23 @@ npm run build
 
 These commands are documented project checks; run them in your environment to confirm the current checkout and dependencies.
 
+## Local Ollama AI-assisted testing
+
+KARVIO includes an optional local Ollama integration in the authenticated Admin Panel. It can generate up to 10 structured test-case suggestions for product, seller, cart, order, and security requirements. Suggestions are always marked **Not run**: Ollama does not execute tests or change marketplace data.
+
+For Windows setup, model installation, API endpoints, troubleshooting, and security boundaries, see [Local Ollama AI Testing](./docs/AI_TESTING.md).
+
+Quick setup after installing Ollama:
+
+```powershell
+ollama pull llama3.2
+Copy-Item server/.env.example server/.env
+# Set OLLAMA_BASE_URL=http://127.0.0.1:11434 and OLLAMA_MODEL=llama3.2 in server/.env
+npm run dev
+```
+
+**Important:** the local Ollama service and Express API must run on the same machine. A browser connected to the deployed Render API cannot use Ollama running on your personal PC. Do not expose port 11434 publicly.
+
 ## Deployment
 
 - [Vercel + Render deployment guide](./DEPLOYMENT.md)

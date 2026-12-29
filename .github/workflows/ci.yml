@@ -2,6 +2,7 @@ name: KARVIO CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -18,8 +19,32 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Audit npm dependencies
+        run: |
+          npm audit --json > npm-audit.json || true
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          const summary = report.metadata?.vulnerabilities || {};
+          console.log("npm audit severity summary:", JSON.stringify(summary));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            const via = (item.via || []).map((entry) =>
+              typeof entry === "string" ? entry : `${entry.title || entry.name} (${entry.url || "no advisory URL"})`
+            );
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              advisories: via,
+            }));
+          }
+          NODE
       - name: Build React storefront
         run: npm run build
+      - name: Lint React storefront
+        run: npm run lint --prefix client
       - name: Test product image resolver
         run: node --test client/src/productImages.test.js
       - name: Test brand filter normalization
@@ -28,6 +53,8 @@ jobs:
         run: node --test client/src/productDetailUtils.test.js
       - name: Test shopping cart logic
         run: node --test client/src/cart.test.js
+      - name: Test AI testing and Ollama reliability
+        run: node --test server/src/utils/ollama.test.js server/src/routes/aiTestingRoutes.test.js
       - name: Install Angular admin dependencies
         run: npm install --prefix admin-angular --no-audit --no-fund
       - name: Build Angular admin portal
@@ -65,6 +92,9 @@ jobs:
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
           node --check server/src/middleware/requireAdmin.js
+          node --check server/src/utils/aiTesting.js
+          node --check server/src/utils/ollama.js
+          node --check server/src/routes/aiTestingRoutes.js
           node --check server/src/utils/adminAuth.js
           node --check server/src/models/SellerApplication.js
           node --check server/src/models/ReturnRequest.js

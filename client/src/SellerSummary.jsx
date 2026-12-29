@@ -29,6 +29,8 @@ export default function SellerSummary({ token }) {
     }
   }, [token]);
 
+  // This effect synchronizes the view with the remote seller summary API.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { loadSummary(); }, [loadSummary]);
 
   return (

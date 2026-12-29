@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AiTestingPanel from "./AiTestingPanel";
 import "./Admin.css";
 
 const API_BASE_URL = (
@@ -145,7 +146,7 @@ function Admin() {
 
   async function updateBrandVerification(brand, status) {
     let evidenceUrl = "";
-    let note = "";
+    let note;
     if (status === "verified") {
       evidenceUrl = window.prompt("Enter the HTTP/HTTPS evidence URL reviewed for this brand:");
       if (!evidenceUrl?.trim()) return;
@@ -480,10 +481,34 @@ function Admin() {
             </div>
           </section>
 
+          <nav className="admin-dashboard-nav" aria-label="Admin sections">
+            <a href="#admin-overview">Overview</a>
+            <a href="#admin-sellers">Seller applications</a>
+            <a href="#admin-commissions">Commissions</a>
+            <a href="#admin-brands">Brand verification</a>
+            <a href="#admin-returns">Returns</a>
+            <a href="#admin-payouts">Payouts</a>
+            <a href="#admin-orders">Orders</a>
+          </nav>
+
+          <section className="admin-overview" id="admin-overview" aria-label="Marketplace overview">
+            <div className="admin-overview-heading">
+              <div><p className="admin-eyebrow">MARKETPLACE OPERATIONS</p><h2>Operations overview</h2></div>
+              <span>Live data from the current admin session</span>
+            </div>
+            <div className="admin-overview-grid">
+              <article><span>Total orders loaded</span><strong>{orders.length}</strong></article>
+              <article><span>Pending seller applications</span><strong>{applications.filter((item) => item.status === "pending").length}</strong></article>
+              <article><span>Open return requests</span><strong>{returnRequests.filter((item) => !["completed", "rejected", "refunded"].includes(String(item.status || "").toLowerCase())).length}</strong></article>
+              <article><span>Pending payouts</span><strong>{payoutRequests.filter((item) => String(item.status || "").toLowerCase() === "pending").length}</strong></article>
+            </div>
+          </section>
+
+          <AiTestingPanel adminToken={adminToken} />
           {error && <p className="admin-error" role="alert">{error}</p>}
           {message && <p className="admin-message" role="status">{message}</p>}
 
-          <section className="admin-seller-applications">
+          <section className="admin-seller-applications" id="admin-sellers">
             <div className="admin-seller-heading">
               <div><p className="admin-eyebrow">PARTNER ONBOARDING</p><h2>Seller Applications</h2><p>Review business details before granting seller access.</p></div>
               <span>{applications.filter((item) => item.status === "pending").length} pending</span>
@@ -526,7 +551,7 @@ function Admin() {
             )}
           </section>
 
-          <section className="admin-seller-applications admin-commission-section">
+          <section className="admin-seller-applications admin-commission-section" id="admin-commissions">
             <div className="admin-seller-heading">
               <div>
                 <p className="admin-eyebrow">SELLER COMMERCIAL POLICY</p>
@@ -569,7 +594,7 @@ function Admin() {
             )}
           </section>
 
-          <section className="admin-seller-applications admin-brand-verification-section">
+          <section className="admin-seller-applications admin-brand-verification-section" id="admin-brands">
             <div className="admin-seller-heading">
               <div>
                 <p className="admin-eyebrow">TRUST & CATALOGUE QUALITY</p>
@@ -623,7 +648,7 @@ function Admin() {
             )}
           </section>
 
-          <section className="admin-seller-applications admin-return-section">
+          <section className="admin-seller-applications admin-return-section" id="admin-returns">
             <div className="admin-seller-heading">
               <div>
                 <p className="admin-eyebrow">CUSTOMER CARE</p>
@@ -666,7 +691,7 @@ function Admin() {
             )}
           </section>
 
-          <section className="admin-seller-applications admin-payout-section">
+          <section className="admin-seller-applications admin-payout-section" id="admin-payouts">
             <div className="admin-seller-heading">
               <div>
                 <p className="admin-eyebrow">SELLER PAYOUT CONTROL</p>
@@ -702,7 +727,7 @@ function Admin() {
           </section>
 
           {orders.length > 0 && (
-            <section className="admin-order-filters" aria-label="Filter orders">
+            <section className="admin-order-filters" id="admin-orders" aria-label="Filter orders">
               <label>
                 Search orders
                 <input

@@ -53,7 +53,7 @@ export default function SellerOrders({ token }) {
   }, [token]);
 
   useEffect(() => {
-    loadOrders();
+    Promise.resolve().then(loadOrders);
   }, [loadOrders]);
 
   async function advanceOrder(orderId, status) {
