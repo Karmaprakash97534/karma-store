@@ -75,6 +75,18 @@ class RazorpayRefundProviderTest {
     }
 
     @Test
+    void rejectsLookupResponseForDifferentRefundId() {
+        server.expect(requestTo("https://api.razorpay.com/v1/refunds/rfnd_expected"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":"rfnd_other","payment_id":"pay_123","amount":2500,"currency":"INR","status":"processed"}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThrows(RefundProviderException.class, () -> provider.fetchRefund("rfnd_expected"));
+        server.verify();
+    }
+
+    @Test
     void surfacesProviderErrorsForReconciliationInsteadOfAssumingSuccess() {
         RefundProviderRequest request = RefundProviderRequest.forRefund(
                 "refund-operation-123", "pay_123", 2500L, "INR");
