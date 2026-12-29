@@ -22,6 +22,19 @@ jobs:
         run: npm install --prefix client --no-save --package-lock=false @playwright/test
       - name: Install Chromium for Playwright
         run: npm exec --prefix client -- playwright install --with-deps chromium
+      - name: Start Vite for browser tests
+        run: |
+          npm run dev --workspace client -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/karvio-vite.log 2>&1 &
+          echo $! > /tmp/karvio-vite.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/karvio-vite.log
+          echo "Vite did not become ready."
+          exit 1
       - name: Run customer account browser tests
         run: npm exec --prefix client -- playwright test --config client/playwright.config.js
       - name: Upload Playwright failure artifacts
