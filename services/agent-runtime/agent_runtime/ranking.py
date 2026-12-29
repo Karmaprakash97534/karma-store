@@ -50,5 +50,5 @@ async def rank_catalogue_products(
         ordered = [by_id[item_id] for item_id in ordered_ids]
         ordered.extend(item for item in products if str(item.get("id")) not in ordered_ids)
         return ordered, "model_ranked"
-    except (ProviderError, ValueError, TypeError, AttributeError):
+    except (RuntimeError, ValueError, TypeError, AttributeError):
         return products, "catalogue_fallback"
