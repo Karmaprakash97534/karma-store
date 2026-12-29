@@ -22,13 +22,16 @@ public class RazorpayWebhookProcessor {
     private final PaymentWebhookService webhookService;
     private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+    private final OrderPaymentStatusClient orderPaymentStatusClient;
 
     public RazorpayWebhookProcessor(PaymentWebhookService webhookService,
                                     PaymentRepository paymentRepository,
-                                    ObjectMapper objectMapper) {
+                                    ObjectMapper objectMapper,
+                                    OrderPaymentStatusClient orderPaymentStatusClient) {
         this.webhookService = webhookService;
         this.paymentRepository = paymentRepository;
         this.objectMapper = objectMapper;
+        this.orderPaymentStatusClient = orderPaymentStatusClient;
     }
 
     @Scheduled(fixedDelayString = "${karvio.payment.webhook.poll-delay-ms:1000}")
@@ -85,6 +88,8 @@ public class RazorpayWebhookProcessor {
             if (!changed && !isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.CAPTURED)) {
                 throw new IllegalStateException("Payment state changed concurrently; capture was not applied");
             }
+            orderPaymentStatusClient.synchronize(payment.getOrderId(), payment.getAmountPaise(),
+                    payment.getCurrency(), providerPaymentId, "CAPTURED");
             return;
         }
         if ("payment.failed".equals(eventType)) {
@@ -92,11 +97,17 @@ public class RazorpayWebhookProcessor {
             boolean changed = paymentRepository.transitionFromStatuses(providerOrderId,
                     Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED),
                     PaymentStatus.FAILED, providerPaymentId);
-            if (!changed && !isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.FAILED)
-                    && !isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.CAPTURED)) {
-                throw new IllegalStateException("Payment state changed concurrently; failure was not applied");
+            if (changed || isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.FAILED)) {
+                orderPaymentStatusClient.synchronize(payment.getOrderId(), payment.getAmountPaise(),
+                        payment.getCurrency(), providerPaymentId, "FAILED");
+                return;
             }
-            return;
+            if (isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.CAPTURED)) {
+                orderPaymentStatusClient.synchronize(payment.getOrderId(), payment.getAmountPaise(),
+                        payment.getCurrency(), providerPaymentId, "CAPTURED");
+                return;
+            }
+            throw new IllegalStateException("Payment state changed concurrently; failure was not applied");
         }
         throw new IllegalArgumentException("Unsupported Razorpay event type: " + eventType);
     }
