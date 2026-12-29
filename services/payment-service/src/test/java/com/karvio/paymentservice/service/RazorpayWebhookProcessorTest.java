@@ -149,7 +149,7 @@ class RazorpayWebhookProcessorTest {
 
         processor.processClaimed(event);
 
-        verify(webhookService).handleFailure(eq(event), contains("Order Service payment synchronization failed"), any());
+        verify(webhookService).handleFailure(eq(event), contains("order service unavailable"), any());
         verify(webhookService, never()).markProcessed("evt-1", "claim-1");
     }
 
