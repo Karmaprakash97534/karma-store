@@ -4,6 +4,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Customer = require("../models/Customer");
 const Order = require("../models/Order");
+const Product = require("../models/Product");
 const customerRoutes = require("../routes/customerRoutes");
 const orderRoutes = require("../routes/orderRoutes");
 const { signAccessToken } = require("../utils/customerAuth");
@@ -17,6 +18,7 @@ test("customer order history is private, paginated, and excludes delivery detail
   const suffix = `${process.pid}-${Date.now()}`;
   const customerIds = [];
   const orderIds = [];
+  const productIds = [];
   let server;
 
   try {
@@ -108,6 +110,46 @@ test("customer order history is private, paginated, and excludes delivery detail
     });
     assert.equal(authenticatedCheckoutValidation.status, 400, "valid customer sessions should reach checkout validation");
 
+    const checkoutProduct = await Product.create({
+      name: "Authenticated Checkout Test Product",
+      slug: `authenticated-checkout-${suffix}`,
+      category: "Testing",
+      price: 499,
+      image: "https://example.test/checkout-product.jpg",
+      sizes: ["M"],
+      stock: 5,
+      active: true,
+    });
+    productIds.push(checkoutProduct._id);
+
+    const authenticatedCheckout = await fetch(serverBase + "/api/v1/orders", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${signAccessToken(customerA._id)}`,
+      },
+      body: JSON.stringify({
+        customerName: "Authenticated Customer A",
+        phone: customerA.phone,
+        shippingAddress: "Private Checkout Address",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+        // A malicious client-supplied ID must never override the verified token identity.
+        customerId: customerB._id,
+        items: [{ productId: checkoutProduct._id, quantity: 1, size: "M" }],
+      }),
+    });
+    assert.equal(authenticatedCheckout.status, 201, "valid customer should be able to complete checkout");
+    const checkoutBody = await authenticatedCheckout.json();
+    assert.equal(checkoutBody.success, true);
+    const persistedCheckoutOrder = await Order.findById(checkoutBody.order.id).lean();
+    assert.ok(persistedCheckoutOrder, "successful checkout must persist an order");
+    orderIds.push(persistedCheckoutOrder._id);
+    assert.equal(String(persistedCheckoutOrder.customerId), String(customerA._id));
+    assert.notEqual(String(persistedCheckoutOrder.customerId), String(customerB._id));
+    assert.equal(await Product.findById(checkoutProduct._id).then((product) => product.stock), 4);
+
     const base = `http://127.0.0.1:${server.address().port}/api/v1/customers`;
     const requestOrders = async (token, query = "") => {
       const response = await fetch(`${base}/orders${query}`, {
@@ -121,10 +163,14 @@ test("customer order history is private, paginated, and excludes delivery detail
 
     const resultA = await requestOrders(signAccessToken(customerA._id));
     assert.equal(resultA.status, 200);
-    assert.equal(resultA.body.pagination.total, 1);
-    assert.equal(resultA.body.orders.length, 1);
-    assert.equal(String(resultA.body.orders[0]._id), String(createdOrders[0]._id));
-    assert.equal(resultA.body.orders[0].items[0].name, "Customer A Test Product");
+    assert.equal(resultA.body.pagination.total, 2);
+    assert.equal(resultA.body.orders.length, 2);
+    const seededCustomerOrder = resultA.body.orders.find((order) => String(order._id) === String(createdOrders[0]._id));
+    const authenticatedCustomerOrder = resultA.body.orders.find((order) => String(order._id) === String(persistedCheckoutOrder._id));
+    assert.ok(seededCustomerOrder, "customer A should see the seeded order");
+    assert.ok(authenticatedCustomerOrder, "customer A should see the order created through authenticated checkout");
+    assert.equal(seededCustomerOrder.items[0].name, "Customer A Test Product");
+    assert.equal(authenticatedCustomerOrder.items[0].name, "Authenticated Checkout Test Product");
 
     const malformedPage = await requestOrders(signAccessToken(customerB._id), "?page=1oops");
     assert.equal(malformedPage.status, 400, "malformed page values must be rejected");
@@ -140,7 +186,7 @@ test("customer order history is private, paginated, and excludes delivery detail
     assert.equal(resultB.body.pagination.pages, 2);
     assert.notEqual(String(resultB.body.orders[0]._id), String(createdOrders[0]._id));
 
-    const serializedOrder = JSON.stringify(resultA.body.orders[0]);
+    const serializedOrder = JSON.stringify(seededCustomerOrder);
     for (const privateValue of [
       "Private Test Address",
       customerA.phone,
@@ -154,6 +200,7 @@ test("customer order history is private, paginated, and excludes delivery detail
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
       if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
+      if (productIds.length) await Product.deleteMany({ _id: { $in: productIds } });
       if (customerIds.length) await Customer.deleteMany({ _id: { $in: customerIds } });
       await mongoose.disconnect();
     }
