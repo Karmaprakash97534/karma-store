@@ -4,11 +4,11 @@ import "./CustomerAccount.css";
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
 const CUSTOMER_API = `${API_BASE_URL}/api/v1/customers`;
 
 export default function CustomerPasswordRecovery() {
-  const isReset = window.location.pathname.replace(/\\/+$/, "") === "/reset-password";
+  const isReset = window.location.pathname.replace(/\/+$/, "") === "/reset-password";
   const [token] = useState(() => new URLSearchParams(window.location.search).get("token") || "");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
