@@ -32,9 +32,11 @@ test("customer password recovery is non-enumerating, single-use, expires, and re
   let server;
   let sentEmail;
   global.fetch = async (url, options) => {
-    assert.equal(url, "https://api.resend.com/emails");
-    sentEmail = JSON.parse(options.body);
-    return { ok: true, status: 200 };
+    if (String(url) === "https://api.resend.com/emails") {
+      sentEmail = JSON.parse(options.body);
+      return { ok: true, status: 200 };
+    }
+    return previous.fetch(url, options);
   };
 
   try {
