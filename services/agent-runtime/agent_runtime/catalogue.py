@@ -1,8 +1,10 @@
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
 from .config import Settings
+from .schemas import CatalogueProduct
 
 
 class CatalogueError(RuntimeError):
@@ -43,11 +45,11 @@ class CatalogueClient:
             raise CatalogueError("KARVIO catalogue returned an invalid product list.")
 
         products = []
-        for item in raw_products:
+        for item in raw_products[:limit]:
             if not isinstance(item, dict):
                 continue
             # Explicit allowlist: only public catalogue fields are passed to the model/UI.
-            products.append({
+            candidate = {
                 "id": str(item.get("_id", "")),
                 "name": str(item.get("name", "")),
                 "slug": str(item.get("slug", "")),
@@ -59,10 +61,15 @@ class CatalogueClient:
                 "image": str(item.get("image", "")),
                 "images": item.get("images", []) if isinstance(item.get("images", []), list) else [],
                 "sizes": item.get("sizes", []) if isinstance(item.get("sizes", []), list) else [],
-            })
+            }
+            try:
+                products.append(CatalogueProduct.model_validate(candidate).model_dump())
+            except ValidationError:
+                # Skip malformed public records rather than failing the whole shopping response.
+                continue
 
         return {
-            "query": str(payload.get("query", query)),
+            "query": str(payload.get("query", query))[:80],
             "count": len(products),
             "products": products,
         }
