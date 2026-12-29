@@ -350,7 +350,6 @@ test("authenticated checkout persists verified customer ownership and guest chec
     assert.equal((await Product.findById(product._id).lean()).stock, 3);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
-    await checkoutRateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
     if (createdOrderIds.length) await Order.deleteMany({ _id: { $in: createdOrderIds } });
     if (product) await Product.deleteOne({ _id: product._id });
     if (customer || otherCustomer) {
