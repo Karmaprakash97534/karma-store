@@ -83,6 +83,31 @@ test("customer order history is private, paginated, and excludes delivery detail
       server.once("error", reject);
     });
 
+    const serverBase = `http://127.0.0.1:${server.address().port}`;
+    const guestCheckout = await fetch(serverBase + "/api/v1/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(guestCheckout.status, 400, "guest checkout must remain reachable without a customer token");
+
+    const invalidSessionCheckout = await fetch(serverBase + "/api/v1/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer invalid-token" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(invalidSessionCheckout.status, 401, "invalid customer sessions must not downgrade to guest checkout");
+
+    const authenticatedCheckoutValidation = await fetch(serverBase + "/api/v1/orders", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${signAccessToken(customerA._id)}`,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authenticatedCheckoutValidation.status, 400, "valid customer sessions should reach checkout validation");
+
     const base = `http://127.0.0.1:${server.address().port}/api/v1/customers`;
     const requestOrders = async (token, query = "") => {
       const response = await fetch(`${base}/orders${query}`, {
