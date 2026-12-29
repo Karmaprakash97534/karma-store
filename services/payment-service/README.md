@@ -55,3 +55,6 @@ The refund-accounting repository adds atomic MongoDB reservations against each c
 - Docker-backed integration tests cover concurrent reservations, completion/release races, cross-refund isolation, and rejection of ID reuse after completion or release.
 
 This is an internal persistence foundation only. It is not yet connected to a refund API or Razorpay refund execution. Ambiguous provider outcomes must retain their reservation until reconciliation; only a definite provider failure may safely release it.
+
+
+Refund worker claims are an execution-safety foundation only. No scheduled provider worker or Razorpay refund API call is enabled by this change. A reclaimed provider request must use the stable refund operation ID as the provider idempotency key and reconcile ambiguous outcomes before any repeat call.
