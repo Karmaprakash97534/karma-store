@@ -132,6 +132,7 @@ export default function CustomerAccount() {
       setOrders([]);
       setPagination(null);
       setPage(1);
+      setMode("login");
       setError("");
       setNotice(revoked
         ? "You have securely signed out."
