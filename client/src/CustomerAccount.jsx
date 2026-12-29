@@ -235,7 +235,8 @@ export default function CustomerAccount() {
               </>}
               <label htmlFor="account-password">Password</label>
               <input id="account-password" name="password" type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 12 : 1} maxLength={128} value={form.password} onChange={updateField} required />
-              {mode === "register" && <small className="customer-password-hint">Use 12–128 characters. Keep your password private.</small>}\n              {mode === "login" && <a className="customer-back-link customer-forgot-link" href="/forgot-password">Forgot password?</a>}
+              {mode === "register" && <small className="customer-password-hint">Use 12–128 characters. Keep your password private.</small>}
+              {mode === "login" && <a className="customer-back-link customer-forgot-link" href="/forgot-password">Forgot password?</a>}
               {error && <p className="customer-form-error" role="alert">{error}</p>}
               {notice && <p className="customer-form-notice" role="status">{notice}</p>}
               <button className="customer-primary-button" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "register" ? "Create KARVIO account" : "Sign in securely"}</button>
