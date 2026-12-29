@@ -189,6 +189,17 @@ test("customer order history is private, paginated, and excludes delivery detail
     assert.equal(resultB.body.pagination.pages, 2);
     assert.notEqual(String(resultB.body.orders[0]._id), String(createdOrders[0]._id));
 
+    const customerBToken = signAccessToken(customerB._id, customerB.sessionVersion ?? 0);
+    const logoutResponse = await fetch(base + "/logout", {
+      method: "POST",
+      headers: { authorization: `Bearer ${customerBToken}` },
+    });
+    assert.equal(logoutResponse.status, 200, "customer logout should revoke the active token");
+    const revokedSessionResponse = await fetch(base + "/me", {
+      headers: { authorization: `Bearer ${customerBToken}` },
+    });
+    assert.equal(revokedSessionResponse.status, 401, "a revoked customer token must no longer access the profile");
+
     const serializedOrder = JSON.stringify(seededCustomerOrder);
     for (const privateValue of [
       "Private Test Address",
