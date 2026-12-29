@@ -85,7 +85,7 @@ router.post("/register", async (req, res) => {
     return res.status(201).json({
       success: true,
       message: "Customer account created successfully.",
-      token: signAccessToken(customer._id),
+      token: signAccessToken(customer._id, customer.sessionVersion ?? 0),
       customer: publicCustomer(customer),
     });
   } catch (error) {
@@ -166,6 +166,19 @@ router.get("/orders", requireCustomer, async (req, res) => {
   } catch (error) {
     console.error("Customer order history error:", error.message);
     return res.status(500).json({ success: false, message: "Order history could not be loaded." });
+  }
+});
+
+router.post("/logout", requireCustomer, async (req, res) => {
+  try {
+    await Customer.updateOne(
+      { _id: req.customer._id, status: "active", sessionVersion: req.customer.sessionVersion ?? 0 },
+      { $inc: { sessionVersion: 1 } }
+    );
+    return res.json({ success: true, message: "Customer session revoked successfully." });
+  } catch (error) {
+    console.error("Customer logout error:", error.message);
+    return res.status(500).json({ success: false, message: "Session could not be revoked." });
   }
 });
 
