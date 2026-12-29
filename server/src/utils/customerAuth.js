@@ -29,12 +29,13 @@ async function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(derived, Buffer.from(hashHex, "hex"));
 }
 
-function signAccessToken(customerId) {
+function signAccessToken(customerId, sessionVersion = 0) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const payload = Buffer.from(JSON.stringify({
     sub: String(customerId),
     role: "customer",
+    sv: Number.isSafeInteger(sessionVersion) && sessionVersion >= 0 ? sessionVersion : 0,
     iat: now,
     exp: now + TOKEN_TTL_SECONDS,
   })).toString("base64url");
@@ -58,6 +59,7 @@ function verifyAccessToken(token) {
     if (
       header.alg !== "HS256" ||
       payload.role !== "customer" ||
+      (payload.sv !== undefined && (!Number.isSafeInteger(payload.sv) || payload.sv < 0)) ||
       typeof payload.sub !== "string" ||
       !/^[a-f\d]{24}$/i.test(payload.sub) ||
       !Number.isFinite(payload.exp) ||
