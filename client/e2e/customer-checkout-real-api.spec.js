@@ -16,17 +16,18 @@ const productId = new mongoose.Types.ObjectId();
 
 let product;
 
-async function registerCustomer(request, name, email, phone) {
-  const response = await request.post("/api/v1/customers/register", {
+async function registerCustomer(request, apiBase, headers, name, email, phone) {
+  const response = await request.post(`${apiBase}/api/v1/customers/register`, {
+    headers,
     data: { name, email, phone, password },
   });
   expect(response.status()).toBe(201);
   return (await response.json()).customer;
 }
 
-async function placeCodOrder(request, token, customer, forgedCustomerId, productId) {
-  const response = await request.post("/api/v1/orders", {
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+async function placeCodOrder(request, apiBase, clientHeaders, token, customer, forgedCustomerId, productId) {
+  const response = await request.post(`${apiBase}/api/v1/orders`, {
+    headers: { ...clientHeaders, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     data: {
       customerName: customer.name,
       phone: customer.phone,
@@ -50,6 +51,7 @@ test("real COD checkout enforces token ownership, isolates order history, and pr
   const apiBase = process.env.KARVIO_E2E_API_URL || "http://127.0.0.1:5000";
   expect(mongoUri, "CI must provide an isolated test MongoDB URI").toBeTruthy();
 
+  const clientHeaders = { "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}` };
   await mongoose.connect(mongoUri);
   product = await Product.create({
     _id: productId,
@@ -63,10 +65,11 @@ test("real COD checkout enforces token ownership, isolates order history, and pr
   });
 
   try {
-    const customerA = await registerCustomer(request, "KARVIO Checkout A", emailA, phoneA);
-    const customerB = await registerCustomer(request, "KARVIO Checkout B", emailB, phoneB);
+    const customerA = await registerCustomer(request, apiBase, clientHeaders, "KARVIO Checkout A", emailA, phoneA);
+    const customerB = await registerCustomer(request, apiBase, clientHeaders, "KARVIO Checkout B", emailB, phoneB);
 
-    const tokenAResponse = await request.post("/api/v1/customers/login", {
+    const tokenAResponse = await request.post(`${apiBase}/api/v1/customers/login`, {
+      headers: clientHeaders,
       data: { email: emailA, password },
     });
     const tokenBResponse = await request.post("/api/v1/customers/login", {
@@ -77,10 +80,10 @@ test("real COD checkout enforces token ownership, isolates order history, and pr
     const tokenA = (await tokenAResponse.json()).token;
     const tokenB = (await tokenBResponse.json()).token;
 
-    const orderAId = await placeCodOrder(request, tokenA, {
+    const orderAId = await placeCodOrder(request, apiBase, clientHeaders, tokenA, {
       name: customerA.name, phone: customerA.phone,
     }, customerB.id, product._id);
-    const orderBId = await placeCodOrder(request, tokenB, {
+    const orderBId = await placeCodOrder(request, apiBase, clientHeaders, tokenB, {
       name: customerB.name, phone: customerB.phone,
     }, customerA.id, product._id);
 
@@ -92,8 +95,8 @@ test("real COD checkout enforces token ownership, isolates order history, and pr
     expect(String(orderB.customerId)).toBe(String(customerB.id));
 
     const [historyAResponse, historyBResponse] = await Promise.all([
-      request.get("/api/v1/customers/orders", { headers: { authorization: `Bearer ${tokenA}` } }),
-      request.get("/api/v1/customers/orders", { headers: { authorization: `Bearer ${tokenB}` } }),
+      request.get(`${apiBase}/api/v1/customers/orders`, { headers: { ...clientHeaders, authorization: `Bearer ${tokenA}` } }),
+      request.get(`${apiBase}/api/v1/customers/orders`, { headers: { ...clientHeaders, authorization: `Bearer ${tokenB}` } }),
     ]);
     expect(historyAResponse.status()).toBe(200);
     expect(historyBResponse.status()).toBe(200);
@@ -103,7 +106,7 @@ test("real COD checkout enforces token ownership, isolates order history, and pr
     expect(historyB.orders.map((order) => String(order._id))).toContain(String(orderBId));
     expect(historyB.orders.map((order) => String(order._id))).not.toContain(String(orderAId));
 
-    const guestOrderId = await placeCodOrder(request, null, {
+    const guestOrderId = await placeCodOrder(request, apiBase, clientHeaders, null, {
       name: "KARVIO Guest Checkout", phone: "9876543210",
     }, null, product._id);
     const guestOrder = await Order.findById(guestOrderId).lean();
