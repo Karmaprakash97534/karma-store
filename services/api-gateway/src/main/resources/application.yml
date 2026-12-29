@@ -17,6 +17,14 @@ spring:
                 - Path=/java/identity/**
               filters:
                 - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: orderService
+                    fallbackUri: forward:/fallback/service-unavailable
+                - name: CircuitBreaker
+                  args:
+                    name: identityService
+                    fallbackUri: forward:/fallback/service-unavailable
             - id: java-order-service
               uri: lb://karvio-order-service
               predicates:
@@ -28,6 +36,11 @@ spring:
               uri: lb://karvio-product-service
               predicates:
                 - Path=/api/v1/products/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: productService
+                    fallbackUri: forward:/fallback/service-unavailable
             # Existing Node API remains the owner of order, seller, admin and health routes.
             - id: legacy-marketplace-api
               uri: ${KARVIO_LEGACY_API_URI:http://localhost:5000}
@@ -42,6 +55,37 @@ eureka:
     fetch-registry: ${KARVIO_DISCOVERY_ENABLED:true}
   instance:
     prefer-ip-address: true
+
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      identityService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      orderService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      productService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    instances:
+      identityService:
+        timeout-duration: 4s
+      orderService:
+        timeout-duration: 4s
+      productService:
+        timeout-duration: 4s
 
 management:
   endpoints:
