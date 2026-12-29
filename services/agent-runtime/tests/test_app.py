@@ -60,3 +60,63 @@ def test_production_requires_strong_service_token():
         assert False, "Expected production token validation to fail"
     except ValueError as error:
         assert "AGENT_SERVICE_TOKEN" in str(error)
+
+
+def test_shopping_search_requires_service_token_and_returns_catalogue_data():
+    client = make_client()
+    headers = {"Authorization": "Bearer test-service-token-with-more-than-32-chars"}
+
+    unauthorized = client.post(
+        "/internal/v1/shopping/search",
+        json={"query": "blue shirt"},
+    )
+    assert unauthorized.status_code == 401
+
+    class FakeCatalogue:
+        async def search(self, query, limit):
+            assert query == "blue shirt"
+            assert limit == 5
+            return {
+                "query": query,
+                "count": 1,
+                "products": [{
+                    "id": "product-1",
+                    "name": "Blue Shirt",
+                    "slug": "blue-shirt",
+                    "category": "Fashion",
+                    "brand": "Demo",
+                    "description": "Cotton shirt",
+                    "price": 799,
+                    "stock": 3,
+                    "image": "",
+                    "images": [],
+                    "sizes": ["M", "L"],
+                }],
+            }
+
+    client.app.state.catalogue_client = FakeCatalogue()
+    response = client.post(
+        "/internal/v1/shopping/search",
+        headers=headers,
+        json={"query": "blue shirt", "limit": 5},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == 1
+    assert body["products"][0]["id"] == "product-1"
+    assert body["request_id"]
+
+
+def test_shopping_search_rejects_extra_fields_and_invalid_query():
+    client = make_client()
+    headers = {"Authorization": "Bearer test-service-token-with-more-than-32-chars"}
+    assert client.post(
+        "/internal/v1/shopping/search",
+        headers=headers,
+        json={"query": "x"},
+    ).status_code == 422
+    assert client.post(
+        "/internal/v1/shopping/search",
+        headers=headers,
+        json={"query": "shirt", "tenant_id": "attacker-selected"},
+    ).status_code == 422
