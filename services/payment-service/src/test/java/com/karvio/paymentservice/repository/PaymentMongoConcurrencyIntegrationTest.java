@@ -159,10 +159,11 @@ class PaymentMongoConcurrencyIntegrationTest {
         try {
             List<Callable<Boolean>> tasks = new ArrayList<>();
             for (int i = 0; i < workers; i++) {
+                final int workerId = i;
                 tasks.add(() -> {
                     ready.countDown();
                     start.await();
-                    return refundAccounting.reserveRefund(payment.getId(), "refund-concurrent-" + i, 2000);
+                    return refundAccounting.reserveRefund(payment.getId(), "refund-concurrent-" + workerId, 2000);
                 });
             }
             List<Future<Boolean>> futures = new ArrayList<>();
@@ -189,6 +190,8 @@ class PaymentMongoConcurrencyIntegrationTest {
         assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000));
         assertTrue(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
         assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000));
+        assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-a", 2000),
+                "one refund must not release another refund's reservation");
         assertTrue(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-b", 2000));
 
         Payment stored = mongo.findById(payment.getId(), Payment.class);
