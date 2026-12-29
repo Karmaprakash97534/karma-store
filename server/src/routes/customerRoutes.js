@@ -72,6 +72,8 @@ router.post("/register", async (req, res) => {
   if (!limitKey) return;
 
   try {
+    // Fail before creating an account if the dedicated signing secret is missing.
+    signAccessToken("507f1f77bcf86cd799439011");
     const passwordHash = await hashPassword(value.password);
     const customer = await Customer.create({
       name: value.name,
@@ -101,8 +103,10 @@ router.post("/login", async (req, res) => {
     return res.status(400).json({ success: false, message: "Enter a valid email and password." });
   }
 
-  const limitKey = await checkLimit(req, res, "customer-login", req.ip || "unknown", LOGIN_LIMIT);
-  if (!limitKey) return;
+  const ipLimitKey = await checkLimit(req, res, "customer-login-ip", req.ip || "unknown", LOGIN_LIMIT);
+  if (!ipLimitKey) return;
+  const emailLimitKey = await checkLimit(req, res, "customer-login-email", value.email, LOGIN_LIMIT);
+  if (!emailLimitKey) return;
 
   try {
     const customer = await Customer.findOne({ email: value.email }).select("+passwordHash");
@@ -112,10 +116,10 @@ router.post("/login", async (req, res) => {
     if (!valid) {
       return res.status(401).json({ success: false, message: "Email or password is incorrect." });
     }
-    await clearRateLimit({
+    await Promise.all([ipLimitKey, emailLimitKey].map((key) => clearRateLimit({
       collection: mongoose.connection.collection("customer_rate_limits"),
-      key: limitKey,
-    });
+      key,
+    })));
     return res.json({
       success: true,
       message: "Login successful.",
