@@ -20,7 +20,7 @@ mvn test
 mvn spring-boot:run
 ```
 
-Set `PRODUCT_MONGODB_URI` and `SERVER_PORT` through the environment. Never commit credentials.
+Set `PRODUCT_MONGODB_URI`, `SERVER_PORT`, and a strong `PRODUCT_SERVICE_TOKEN` through the environment. The token must match the value configured in Order Service. Never commit credentials.
 
 ## Scope and limitations
 
