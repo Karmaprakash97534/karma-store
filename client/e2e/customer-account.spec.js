@@ -256,5 +256,5 @@ test("customer can set a new password from a reset link", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("Your password has been updated. You can now sign in.");
   expect(requestBody.token).toBe("sample-reset-token-with-sufficient-length-123456");
   expect(requestBody.password).toBe("Updated-Customer-Password-456!");
-  await expect(page).toHaveURL(/\\/reset-password$/);
+  await expect(page).toHaveURL(/reset-password$/);
 });
