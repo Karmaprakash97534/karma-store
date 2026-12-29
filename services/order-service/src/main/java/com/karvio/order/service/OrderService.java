@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import com.karvio.order.api.OrderRequests.CreateOrderRequest;
 import com.karvio.order.api.OrderRequests.ItemRequest;
+import com.karvio.order.catalogue.ProductPricingClient;
 import com.karvio.order.model.OrderDocument;
 import com.karvio.order.model.OrderItem;
 import com.karvio.order.model.OrderStatus;
@@ -14,9 +15,11 @@ import com.karvio.order.repository.OrderRepository;
 @Service
 public class OrderService {
     private final OrderRepository repository;
+    private final ProductPricingClient productPricingClient;
 
-    public OrderService(OrderRepository repository) {
+    public OrderService(OrderRepository repository, ProductPricingClient productPricingClient) {
         this.repository = repository;
+        this.productPricingClient = productPricingClient;
     }
 
     public OrderDocument create(CreateOrderRequest request, String authenticatedCustomerId, String idempotencyKey) {
@@ -25,9 +28,7 @@ public class OrderService {
             if (existing.isPresent()) return existing.get();
         }
 
-        List<OrderItem> items = request.items().stream()
-                .map(this::toOrderItem)
-                .toList();
+        List<OrderItem> items = request.items().stream().map(this::toOrderItem).toList();
         BigDecimal total = items.stream()
                 .map(OrderItem::lineTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -44,7 +45,6 @@ public class OrderService {
     public OrderDocument getByIdForCustomer(String orderId, String authenticatedCustomerId) {
         OrderDocument order = getById(orderId);
         if (!order.getCustomerId().equals(authenticatedCustomerId)) {
-            // Return 404 rather than disclose another customer's order exists.
             throw new OrderNotFoundException(orderId);
         }
         return order;
@@ -71,7 +71,9 @@ public class OrderService {
     }
 
     private OrderItem toOrderItem(ItemRequest item) {
-        return new OrderItem(item.productId(), item.productName(), item.unitPrice(), item.quantity());
+        var product = productPricingClient.getPurchasableProduct(item.productId());
+        if (item.quantity() < 1) throw new IllegalArgumentException("Quantity must be at least 1");
+        return new OrderItem(product.id(), product.name(), product.price(), item.quantity());
     }
 
     private String normalizeKey(String key) {

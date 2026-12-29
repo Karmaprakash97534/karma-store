@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.karvio.order.service.IllegalOrderStateException;
 import com.karvio.order.service.OrderNotFoundException;
+import com.karvio.order.service.ProductCatalogueUnavailableException;
+import com.karvio.order.service.ProductNotAvailableException;
 
 @RestControllerAdvice
 public class OrderExceptionHandler {
@@ -14,6 +16,18 @@ public class OrderExceptionHandler {
     public ResponseEntity<Map<String, String>> notFound(OrderNotFoundException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("error", "ORDER_NOT_FOUND", "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ProductNotAvailableException.class)
+    public ResponseEntity<Map<String, String>> productNotAvailable(ProductNotAvailableException exception) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(Map.of("error", "PRODUCT_NOT_AVAILABLE", "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ProductCatalogueUnavailableException.class)
+    public ResponseEntity<Map<String, String>> catalogueUnavailable(ProductCatalogueUnavailableException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "PRODUCT_CATALOGUE_UNAVAILABLE", "message", exception.getMessage()));
     }
 
     @ExceptionHandler(IllegalOrderStateException.class)

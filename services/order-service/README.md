@@ -1,28 +1,46 @@
 # KARVIO Order Service
 
-Java 21 / Spring Boot 3.5.7 microservice for authenticated order ownership and order lifecycle.
+Java 21 / Spring Boot 3.5.7 order lifecycle microservice.
 
-## Local run
+## Endpoints
+
+- `GET /actuator/health` — health check.
+- `POST /api/v1/orders` — create an order for the authenticated customer.
+- `GET /api/v1/orders/me` — list the authenticated customer's orders.
+- `GET /api/v1/orders/{orderId}` — read an order owned by the authenticated customer.
+- `PATCH /api/v1/orders/{orderId}/status` — ADMIN-only lifecycle update.
+
+All order endpoints except health require an Identity Service JWT. The JWT subject is the customer identity; clients cannot choose a customer ID.
+
+## Trusted checkout pricing
+
+The create request accepts only product IDs and quantities:
+
+```json
+{
+  "items": [
+    { "productId": "catalogue-product-id", "quantity": 2 }
+  ]
+}
+```
+
+The Order Service calls the Product Service at `PRODUCT_SERVICE_URL` (default `http://localhost:8081`) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
+
+## Run
+
+Requires JDK 21, Maven 3.9+, MongoDB, and the Product Service.
+
 ```bash
-export ORDER_MONGODB_URI='mongodb://localhost:27017/karvio_orders'
-export KARVIO_JWT_SECRET='<same-secret-configured-for-Identity-Service>'
+mvn test
 mvn spring-boot:run
 ```
 
-The service listens on port 8084 by default. The JWT secret must be identical to Identity Service's secret and supplied through deployment secrets, never committed.
+Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Never commit credentials.
 
-## Authenticated endpoints
-- `POST /api/v1/orders` — create an order; accepts optional `Idempotency-Key`. Customer identity comes from the verified JWT subject, not the request body.
-- `GET /api/v1/orders/me` — list the authenticated customer's orders.
-- `GET /api/v1/orders/{orderId}` — retrieve only the authenticated customer's own order; other customers' orders return 404.
-- `PATCH /api/v1/orders/{orderId}/status?status=CONFIRMED` — ADMIN role only.
-- `GET /actuator/health` — public health probe.
+## Production gates still open
 
-## Remaining production gates
-1. Resolve product names and prices server-side from Product Service; client-supplied item snapshots are still accepted and must not be treated as trusted.
-2. Add a unique customer/idempotency-key constraint with atomic handling and concurrency integration tests.
-3. Add inventory reservation, payment authorization, transactional outbox/events, cancellation/refund policy and audit logging.
-4. Configure the same strong JWT secret in both services via AWS Secrets Manager or equivalent; rotate secrets with a planned key strategy.
-5. Route through the API Gateway only after gateway JWT validation and downstream trust boundaries are verified.
-
-This service is not yet connected to live Node checkout and is not production-ready.
+- Protect Product Service service-to-service access and configure network policy.
+- Add inventory quantities/reservation and payment orchestration.
+- Add a unique compound idempotency constraint with atomic concurrency handling.
+- Add resilience policy, bounded timeouts, tracing, and service health/dependency monitoring.
+- Do not route live customer checkout to this service until end-to-end tests, data migration, and deployment/cutover are complete.
