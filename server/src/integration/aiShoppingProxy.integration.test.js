@@ -74,6 +74,8 @@ test("AI shopping proxy validates input and forwards only bounded query with ser
     assert.equal((await response.json()).products[0].id, "p-1");
     assert.equal(captured.url, "http://agent.internal/internal/v1/shopping/search");
     assert.equal(captured.options.headers.authorization, `Bearer ${"x".repeat(40)}`);
+    assert.match(captured.options.headers["x-request-id"], /^[0-9a-f-]{36}$/i);
+    assert.equal(response.headers.get("x-request-id"), captured.options.headers["x-request-id"]);
     assert.deepEqual(JSON.parse(captured.options.body), { query: "blue shirt", limit: 5 });
   } finally {
     await app.close();
