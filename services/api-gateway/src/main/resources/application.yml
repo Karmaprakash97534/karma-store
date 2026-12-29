@@ -8,6 +8,10 @@ spring:
       server:
         webflux:
           routes:
+            - id: java-identity-service
+              uri: lb://KARVIO-IDENTITY-SERVICE
+              predicates:
+                - Path=/api/v1/auth/**
             - id: java-product-catalogue
               uri: lb://KARVIO-PRODUCT-SERVICE
               predicates:
