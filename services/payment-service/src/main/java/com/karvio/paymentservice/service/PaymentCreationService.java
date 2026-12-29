@@ -1,0 +1,95 @@
+package com.karvio.paymentservice.service;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import com.karvio.paymentservice.domain.Payment;
+import com.karvio.paymentservice.order.OrderPaymentContextClient;
+import com.karvio.paymentservice.order.OrderSnapshot;
+import com.karvio.paymentservice.provider.RazorpayOrderClient;
+import com.karvio.paymentservice.repository.PaymentRepository;
+
+@Service
+public class PaymentCreationService {
+    private final PaymentRepository paymentRepository;
+    private final OrderPaymentContextClient orderClient;
+    private final RazorpayOrderClient razorpayClient;
+
+    public PaymentCreationService(PaymentRepository paymentRepository,
+                                  OrderPaymentContextClient orderClient,
+                                  RazorpayOrderClient razorpayClient) {
+        this.paymentRepository = paymentRepository;
+        this.orderClient = orderClient;
+        this.razorpayClient = razorpayClient;
+    }
+
+    public PaymentCheckout create(String orderId, String customerId, String bearerToken, String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Idempotency-Key header is required and must be at most 128 characters");
+        }
+
+        OrderSnapshot order = orderClient.getOwnedOrder(orderId, bearerToken);
+        if (order == null || !orderId.equals(order.id()) || !customerId.equals(order.customerId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+        }
+        if (!"PLACED".equals(order.status()) && !"CONFIRMED".equals(order.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Order is not eligible for payment");
+        }
+        long amountPaise = toPaise(order);
+
+        Payment payment = paymentRepository.findByOrderIdAndIdempotencyKey(orderId, idempotencyKey)
+                .orElseGet(() -> createPendingPayment(orderId, customerId, amountPaise, idempotencyKey));
+
+        if (payment.getAmountPaise() != amountPaise || !customerId.equals(payment.getCustomerId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Idempotency key was already used for a different payment request");
+        }
+        if (payment.getProviderOrderId() != null) {
+            return checkout(payment);
+        }
+
+        // A previous provider call may have timed out after Razorpay created the order.
+        // Do not blindly create another provider order for this persisted attempt.
+        if (!payment.getCreatedAt().equals(payment.getUpdatedAt())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Payment attempt requires provider reconciliation before retry");
+        }
+
+        RazorpayOrderClient.RazorpayOrder providerOrder =
+                razorpayClient.createOrder(amountPaise, payment.getId());
+        payment.attachProviderOrder(providerOrder.id());
+        paymentRepository.save(payment);
+        return checkout(payment);
+    }
+
+    private Payment createPendingPayment(String orderId, String customerId, long amountPaise, String key) {
+        try {
+            return paymentRepository.save(new Payment(orderId, customerId, amountPaise, "INR", key));
+        } catch (DuplicateKeyException duplicate) {
+            return paymentRepository.findByOrderIdAndIdempotencyKey(orderId, key)
+                    .orElseThrow(() -> duplicate);
+        }
+    }
+
+    private long toPaise(OrderSnapshot order) {
+        if (order.totalAmount() == null || order.totalAmount().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Order has no payable total");
+        }
+        try {
+            return order.totalAmount().movePointRight(2).longValueExact();
+        } catch (ArithmeticException invalidAmount) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Order total must be a positive INR amount with at most two decimal places");
+        }
+    }
+
+    private PaymentCheckout checkout(Payment payment) {
+        return new PaymentCheckout(payment.getId(), payment.getOrderId(), payment.getProviderOrderId(),
+                payment.getAmountPaise(), payment.getCurrency(), razorpayClient.getKeyId());
+    }
+
+    public record PaymentCheckout(String paymentId, String orderId, String razorpayOrderId,
+                                  long amountPaise, String currency, String razorpayKeyId) {}
+}
