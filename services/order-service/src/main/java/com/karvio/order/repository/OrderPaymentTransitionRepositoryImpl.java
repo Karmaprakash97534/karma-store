@@ -29,10 +29,15 @@ public class OrderPaymentTransitionRepositoryImpl implements OrderPaymentTransit
                 Criteria.where("providerPaymentId").exists(false),
                 Criteria.where("providerPaymentId").is(null),
                 Criteria.where("providerPaymentId").is(providerPaymentId));
+        Criteria statusMatches = Criteria.where("paymentStatus").in(allowedStatuses);
+        if (allowedStatuses.contains(OrderPaymentStatus.PENDING)) {
+            statusMatches = new Criteria().orOperator(
+                    Criteria.where("paymentStatus").in(allowedStatuses),
+                    Criteria.where("paymentStatus").exists(false),
+                    Criteria.where("paymentStatus").is(null));
+        }
         Query query = new Query(new Criteria().andOperator(
-                Criteria.where("_id").is(orderId),
-                Criteria.where("paymentStatus").in(allowedStatuses),
-                paymentIdMatches));
+                Criteria.where("_id").is(orderId), statusMatches, paymentIdMatches));
         Update update = new Update()
                 .set("paymentStatus", nextStatus)
                 .set("providerPaymentId", providerPaymentId)
