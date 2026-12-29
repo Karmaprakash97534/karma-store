@@ -332,4 +332,43 @@ class PaymentMongoConcurrencyIntegrationTest {
         assertEquals("Processing lease expired after maximum attempts", stored.getFailureReason());
         assertNull(stored.getClaimToken());
     }
+
+    @Test
+    void pendingProviderRefundIsScheduledAndReclaimedOnlyWhenDue() {
+        Instant now = Instant.parse("2026-12-30T10:00:00Z");
+        Refund saved = mongo.save(new Refund("payment-refund-pending", 1800, "INR", "refund-pending-key"));
+        Refund first = refundClaims.claimNextDue(now, Duration.ofMinutes(2), 5).orElseThrow();
+
+        assertTrue(refundClaims.attachProviderRefundId(saved.getId(), first.getClaimToken(),
+                "rfp_pending_123", now.plusSeconds(1)));
+        Instant retryAt = now.plus(Duration.ofMinutes(10));
+        assertTrue(refundClaims.scheduleReconciliation(saved.getId(), first.getClaimToken(),
+                retryAt, now.plusSeconds(2)));
+
+        Refund waiting = mongo.findById(saved.getId(), Refund.class);
+        assertEquals(RefundStatus.RECONCILIATION_REQUIRED, waiting.getStatus());
+        assertEquals(retryAt, waiting.getNextAttemptAt());
+        assertNull(waiting.getClaimToken());
+
+        assertTrue(refundClaims.claimNextDue(now.plus(Duration.ofMinutes(5)),
+                Duration.ofMinutes(2), 5).isEmpty(), "pending provider result must not be polled early");
+
+        Refund second = refundClaims.claimNextDue(retryAt, Duration.ofMinutes(2), 5).orElseThrow();
+        assertEquals(saved.getId(), second.getId());
+        assertEquals("rfp_pending_123", second.getProviderRefundId(),
+                "reconciliation must retain the provider refund ID for lookup");
+        assertEquals(2, second.getProcessingAttempts());
+        assertNotEquals(first.getClaimToken(), second.getClaimToken());
+        assertFalse(refundClaims.scheduleReconciliation(saved.getId(), first.getClaimToken(),
+                retryAt.plusSeconds(60), retryAt), "stale worker must not reschedule a reclaimed refund");
+    }
+
+    @Test
+    void reconciliationCannotBeScheduledWithoutProviderRefundReference() {
+        Instant now = Instant.parse("2026-12-30T10:00:00Z");
+        Refund saved = mongo.save(new Refund("payment-refund-pending-no-id", 1800, "INR", "refund-pending-no-id"));
+        Refund claimed = refundClaims.claimNextDue(now, Duration.ofMinutes(2), 5).orElseThrow();
+        assertFalse(refundClaims.scheduleReconciliation(saved.getId(), claimed.getClaimToken(),
+                now.plus(Duration.ofMinutes(5)), now.plusSeconds(1)));
+    }
 }
