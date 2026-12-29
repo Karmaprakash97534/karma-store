@@ -22,14 +22,17 @@ The deployed storefront remains React/Vite + the existing Node.js/Express API + 
 - Eureka registry on port 8761.
 - Spring Cloud Gateway on port 8082.
 - Product catalogue service on port 8081, registered with Eureka.
+- Inventory service on port 8085 with atomic SKU-level reservations, idempotency keys, release support and scheduled expiry. Reservations are embedded in the stock document so a conditional single-document MongoDB update prevents overselling without requiring a cross-document transaction.
+- Gateway resolves inventory through Eureka at `/api/v1/inventory/**`.
 - Gateway resolves the product service through Eureka + Spring Cloud LoadBalancer.
 - Existing Node API remains the owner of orders, sellers, admin and health paths.
-- CI runs isolated Maven test jobs for product, gateway, identity, order and service-discovery services.
+- CI runs isolated Maven test jobs and container builds for product, gateway, identity, order, inventory and service-discovery services.
 
 ## Safety and migration rules
 - Do not direct live traffic to Java services until authentication, contract, data migration, load tests and rollback checks pass.
 - Keep one authoritative owner for every business entity. Existing Node checkout remains stock authority until Inventory Service migration is fully designed and verified.
-- Never dual-write inventory across independent databases.
+- Inventory Service currently owns only its isolated `karvio_inventory` database; do not dual-write stock across independent databases.
+- Inventory reservation expiry is a compensating release, not a payment/order confirmation. Keep the legacy Node checkout as stock authority until migration and reconciliation are verified.
 - Use idempotency keys, outbox/inbox and compensating workflows for distributed order/payment operations.
 - Keep credentials in deployment secrets, never in Git or browser bundles.
 - Registry dashboard and actuator endpoints must not be publicly exposed without access controls.
