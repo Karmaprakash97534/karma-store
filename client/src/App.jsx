@@ -1033,6 +1033,10 @@ function App() {
     return <CustomerAccount />;
   }
 
+  if (path === "/forgot-password" || path === "/reset-password") {
+    return <CustomerPasswordRecovery />;
+  }
+
   if (path === "/admin/products") {
     return <AdminProducts />;
   }
