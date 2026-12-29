@@ -17,6 +17,16 @@ jobs:
   test:
     name: Build and test (Java 21)
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: services/payment-service
@@ -30,5 +40,7 @@ jobs:
           java-version: "21"
           cache: maven
           cache-dependency-path: services/payment-service/pom.xml
-      - name: Run unit tests
+      - name: Run unit and MongoDB integration tests
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_payment_it
         run: mvn --batch-mode --no-transfer-progress clean verify
