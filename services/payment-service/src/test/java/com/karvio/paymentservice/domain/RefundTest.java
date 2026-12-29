@@ -2,7 +2,6 @@ package com.karvio.paymentservice.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import org.junit.jupiter.api.Test;
 
 class RefundTest {
@@ -41,7 +40,7 @@ class RefundTest {
         assertEquals(RefundStatus.FAILED, refund.getStatus());
         assertThrows(IllegalStateException.class, refund::markProcessing);
         assertEquals(RefundStatus.FAILED, refund.getStatus());
-        assertNull(refund.getFailureReason());
+        assertEquals("provider temporarily unavailable", refund.getFailureReason());
     }
 
     @Test
