@@ -88,7 +88,7 @@ class PaymentMongoConcurrencyIntegrationTest {
                 if (future.get().isPresent()) successfulClaims++;
             }
             assertEquals(1, successfulClaims, "Mongo findAndModify must grant one worker the claim");
-            PaymentWebhookEvent stored = mongo.findById("evt-concurrent", PaymentWebhookEvent.class);
+            PaymentWebhookEvent stored = mongo.findOne(org.springframework.data.mongodb.core.query.Query.query(\n                    org.springframework.data.mongodb.core.query.Criteria.where("eventId").is("evt-concurrent")),\n                    PaymentWebhookEvent.class);
             assertNotNull(stored);
             assertEquals(1, stored.getProcessingAttempts());
             assertEquals(WebhookProcessingStatus.PROCESSING, stored.getProcessingStatus());
