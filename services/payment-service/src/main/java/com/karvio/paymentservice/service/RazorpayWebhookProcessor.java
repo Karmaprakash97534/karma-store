@@ -1,0 +1,115 @@
+package com.karvio.paymentservice.service;
+
+import java.time.Instant;
+import java.util.Optional;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.karvio.paymentservice.domain.Payment;
+import com.karvio.paymentservice.domain.PaymentStatus;
+import com.karvio.paymentservice.domain.PaymentWebhookEvent;
+
+/**
+ * Consumes durably stored Razorpay webhook events. Provider signatures are verified
+ * at ingress; this worker validates the signed payload against our persisted payment.
+ */
+@Component
+public class RazorpayWebhookProcessor {
+    private static final int BATCH_SIZE = 10;
+    private final PaymentWebhookService webhookService;
+    private final com.karvio.paymentservice.repository.PaymentRepository paymentRepository;
+    private final ObjectMapper objectMapper;
+
+    public RazorpayWebhookProcessor(
+            PaymentWebhookService webhookService,
+            com.karvio.paymentservice.repository.PaymentRepository paymentRepository,
+            ObjectMapper objectMapper) {
+        this.webhookService = webhookService;
+        this.paymentRepository = paymentRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    @Scheduled(fixedDelayString = "${karvio.payment.webhook.poll-delay-ms:1000}")
+    public void processDueEvents() {
+        for (int i = 0; i < BATCH_SIZE; i++) {
+            Optional<PaymentWebhookEvent> claimed = webhookService.claimNextDue();
+            if (claimed.isEmpty()) return;
+            processClaimed(claimed.get());
+        }
+    }
+
+    void processClaimed(PaymentWebhookEvent event) {
+        try {
+            applyEvent(event);
+            webhookService.markProcessed(event.getEventId(), event.getClaimToken());
+        } catch (IllegalArgumentException | IllegalStateException permanentFailure) {
+            webhookService.markDeadLetter(event.getEventId(), event.getClaimToken(),
+                    safeMessage(permanentFailure));
+        } catch (Exception transientFailure) {
+            long delaySeconds = Math.min(900L, 1L << Math.min(event.getProcessingAttempts(), 9));
+            webhookService.handleFailure(event, safeMessage(transientFailure),
+                    Instant.now().plusSeconds(delaySeconds));
+        }
+    }
+
+    private void applyEvent(PaymentWebhookEvent event) throws Exception {
+        JsonNode root = objectMapper.readTree(event.getRawPayload());
+        JsonNode entity = root.path("payload").path("payment").path("entity");
+        String providerPaymentId = requiredText(entity, "id");
+        String providerOrderId = requiredText(entity, "order_id");
+        String currency = requiredText(entity, "currency");
+        JsonNode amountNode = entity.path("amount");
+        if (!amountNode.canConvertToLong() || amountNode.asLong() <= 0) {
+            throw new IllegalArgumentException("Webhook amount is missing or invalid");
+        }
+        long amountPaise = amountNode.asLong();
+
+        Payment payment = paymentRepository.findByProviderOrderId(providerOrderId)
+                .orElseThrow(() -> new IllegalArgumentException("No payment matches provider order"));
+        if (payment.getAmountPaise() != amountPaise || !payment.getCurrency().equals(currency)) {
+            throw new IllegalArgumentException("Webhook amount or currency does not match payment");
+        }
+        if (payment.getProviderPaymentId() != null
+                && !payment.getProviderPaymentId().equals(providerPaymentId)) {
+            throw new IllegalArgumentException("Webhook provider payment ID does not match payment");
+        }
+
+        String eventType = event.getEventType();
+        if ("payment.captured".equals(eventType)) {
+            if (payment.getStatus() == PaymentStatus.CAPTURED) return;
+            if (payment.getStatus() == PaymentStatus.FAILED) {
+                throw new IllegalStateException("Captured event conflicts with terminal failed payment");
+            }
+            payment.attachProviderPayment(providerPaymentId);
+            payment.transitionTo(PaymentStatus.CAPTURED);
+            paymentRepository.save(payment);
+            return;
+        }
+        if ("payment.failed".equals(eventType)) {
+            // A delayed failure notification must never reverse confirmed captured funds.
+            if (payment.getStatus() == PaymentStatus.CAPTURED) return;
+            if (payment.getStatus() == PaymentStatus.FAILED) return;
+            payment.attachProviderPayment(providerPaymentId);
+            payment.transitionTo(PaymentStatus.FAILED);
+            paymentRepository.save(payment);
+            return;
+        }
+        throw new IllegalArgumentException("Unsupported Razorpay event type: " + eventType);
+    }
+
+    private static String requiredText(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isTextual() || value.asText().isBlank()) {
+            throw new IllegalArgumentException("Webhook field is missing: " + field);
+        }
+        return value.asText();
+    }
+
+    private static String safeMessage(Exception exception) {
+        String message = exception.getMessage();
+        return message == null || message.isBlank()
+                ? exception.getClass().getSimpleName()
+                : message.substring(0, Math.min(message.length(), 500));
+    }
+}
