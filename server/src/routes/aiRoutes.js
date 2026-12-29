@@ -40,7 +40,7 @@ function createAiRouter({
 
     const key = req.ip || req.socket.remoteAddress || "unknown";
     const timestamp = now();
-    const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\\/+$/, "");
+    const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/+$/, "");
     const redisToken = String(env.UPSTASH_REDIS_REST_TOKEN || "").trim();
     let retryAfterSeconds = 0;
 
