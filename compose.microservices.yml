@@ -1,0 +1,72 @@
+# Local development topology only. Production routing is unchanged.
+services:
+  mongodb:
+    image: mongo:7
+    command: ["mongod", "--bind_ip_all"]
+    ports: ["127.0.0.1:27018:27017"]
+    volumes: ["karvio-microservices-mongo:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  service-discovery:
+    build: ./services/service-discovery
+    environment:
+      SERVER_PORT: 8761
+      EUREKA_SERVER_URL: http://service-discovery:8761/eureka/
+      EUREKA_HOSTNAME: service-discovery
+    ports: ["127.0.0.1:8761:8761"]
+    restart: unless-stopped
+  product-service:
+    build: ./services/product-service
+    environment:
+      SERVER_PORT: 8081
+      PRODUCT_MONGODB_URI: mongodb://mongodb:27017/karvio_catalogue
+      PRODUCT_SERVICE_TOKEN: ${PRODUCT_SERVICE_TOKEN:?Set PRODUCT_SERVICE_TOKEN}
+      EUREKA_SERVER_URL: http://service-discovery:8761/eureka/
+    depends_on:
+      mongodb: {condition: service_healthy}
+      service-discovery: {condition: service_started}
+    restart: unless-stopped
+  identity-service:
+    build: ./services/identity-service
+    environment:
+      SERVER_PORT: 8083
+      IDENTITY_MONGODB_URI: mongodb://mongodb:27017/karvio_identity
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?Set KARVIO_JWT_SECRET (32+ random characters)}
+      EUREKA_SERVER_URL: http://service-discovery:8761/eureka/
+    depends_on:
+      mongodb: {condition: service_healthy}
+      service-discovery: {condition: service_started}
+    restart: unless-stopped
+  order-service:
+    build: ./services/order-service
+    environment:
+      PORT: 8084
+      ORDER_MONGODB_URI: mongodb://mongodb:27017/karvio_orders
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?Set KARVIO_JWT_SECRET (32+ random characters)}
+      PRODUCT_SERVICE_URL: http://product-service:8081
+      PRODUCT_SERVICE_TOKEN: ${PRODUCT_SERVICE_TOKEN:?Set PRODUCT_SERVICE_TOKEN}
+      EUREKA_SERVER_URL: http://service-discovery:8761/eureka/
+    depends_on:
+      mongodb: {condition: service_healthy}
+      service-discovery: {condition: service_started}
+      product-service: {condition: service_started}
+    restart: unless-stopped
+  api-gateway:
+    build: ./services/api-gateway
+    environment:
+      PORT: 8082
+      EUREKA_SERVER_URL: http://service-discovery:8761/eureka/
+      KARVIO_LEGACY_API_URI: http://host.docker.internal:5000
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      service-discovery: {condition: service_started}
+      product-service: {condition: service_started}
+      order-service: {condition: service_started}
+    ports: ["127.0.0.1:8082:8082"]
+    restart: unless-stopped
+volumes:
+  karvio-microservices-mongo:
