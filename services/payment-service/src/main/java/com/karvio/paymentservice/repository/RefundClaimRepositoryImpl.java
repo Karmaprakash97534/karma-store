@@ -15,8 +15,8 @@ import com.karvio.paymentservice.domain.Refund;
 import com.karvio.paymentservice.domain.RefundStatus;
 
 /**
- * Claims refund requests with expiring leases. Provider calls must use refundId as their
- * idempotency key; expired claims are reclaimable only for reconciliation-safe retries.
+ * Claims refund requests with expiring leases. A provider PENDING result is moved to
+ * a separately scheduled reconciliation state, not counted as a failed execution.
  */
 @Repository
 public class RefundClaimRepositoryImpl implements RefundClaimRepository {
@@ -45,15 +45,18 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
                 Refund.class);
 
         Criteria requested = Criteria.where("status").is(RefundStatus.REQUESTED);
+        Criteria reconciliationDue = new Criteria().andOperator(
+                Criteria.where("status").is(RefundStatus.RECONCILIATION_REQUIRED),
+                Criteria.where("nextAttemptAt").lte(now));
         Criteria abandoned = new Criteria().andOperator(
                 Criteria.where("status").is(RefundStatus.PROCESSING),
                 Criteria.where("claimedAt").lte(expiredBefore),
                 Criteria.where("processingAttempts").lt(maxAttempts));
-        Query query = new Query(new Criteria().orOperator(requested, abandoned))
+        Query query = new Query(new Criteria().orOperator(requested, reconciliationDue, abandoned))
                 .with(Sort.by(Sort.Direction.ASC, "createdAt"));
         Update update = new Update().set("status", RefundStatus.PROCESSING)
                 .set("claimedAt", now).set("claimToken", UUID.randomUUID().toString())
-                .inc("processingAttempts", 1).set("updatedAt", now);
+                .inc("processingAttempts", 1).set("updatedAt", now).unset("nextAttemptAt");
         return Optional.ofNullable(mongoTemplate.findAndModify(query, update,
                 FindAndModifyOptions.options().returnNew(true), Refund.class));
     }
@@ -76,6 +79,22 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
     }
 
     @Override
+    public boolean scheduleReconciliation(String refundId, String claimToken,
+                                          Instant nextAttemptAt, Instant updatedAt) {
+        requireClaim(refundId, claimToken);
+        if (nextAttemptAt == null || updatedAt == null || nextAttemptAt.isBefore(updatedAt)) {
+            throw new IllegalArgumentException("A reconciliation time at or after updatedAt is required");
+        }
+        Query query = Query.query(new Criteria().andOperator(
+                activeClaimCriteria(refundId, claimToken),
+                Criteria.where("providerRefundId").exists(true).nin(null, "")));
+        Update update = new Update().set("status", RefundStatus.RECONCILIATION_REQUIRED)
+                .set("nextAttemptAt", nextAttemptAt).set("updatedAt", updatedAt)
+                .unset("claimedAt").unset("claimToken").unset("failureReason");
+        return mongoTemplate.updateFirst(query, update, Refund.class).getModifiedCount() == 1;
+    }
+
+    @Override
     public boolean markSucceeded(String refundId, String claimToken, Instant updatedAt) {
         requireClaim(refundId, claimToken);
         if (updatedAt == null) throw new IllegalArgumentException("updatedAt is required");
@@ -84,7 +103,7 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
                 Criteria.where("providerRefundId").exists(true).nin(null, "")));
         Update update = new Update().set("status", RefundStatus.SUCCEEDED)
                 .set("updatedAt", updatedAt).unset("claimedAt").unset("claimToken")
-                .unset("failureReason");
+                .unset("nextAttemptAt").unset("failureReason");
         return mongoTemplate.updateFirst(query, update, Refund.class).getModifiedCount() == 1;
     }
 
@@ -97,7 +116,7 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
         Query query = activeClaim(refundId, claimToken);
         Update update = new Update().set("status", RefundStatus.FAILED)
                 .set("failureReason", reason.substring(0, Math.min(500, reason.length())))
-                .set("updatedAt", updatedAt).unset("claimedAt").unset("claimToken");
+                .set("updatedAt", updatedAt).unset("claimedAt").unset("claimToken").unset("nextAttemptAt");
         return mongoTemplate.updateFirst(query, update, Refund.class).getModifiedCount() == 1;
     }
 

@@ -15,7 +15,7 @@ Spring Boot 3.5.7 / Java 21 service that isolates payment orchestration from the
 - Atomic event claims with leases, unique claim-token fencing, stale-claim recovery, bounded retries, exponential backoff, and dead-letter handling.
 - Authenticated Order Service status synchronization after verified capture/failure. If Order Service is unavailable, webhook processing is retried; callbacks are designed to be idempotent.
 - JWT resource-server authentication using the Identity Service issuer and shared HS256 signing secret.
-- Refund intent domain foundation: integer-paise INR amounts, per-payment idempotency key, guarded REQUESTED/PROCESSING/SUCCEEDED/FAILED lifecycle, and immutable provider refund reference.
+- Refund intent domain foundation: integer-paise INR amounts, per-payment idempotency key, guarded REQUESTED/PROCESSING/RECONCILIATION_REQUIRED/SUCCEEDED/FAILED lifecycle, and immutable provider refund reference.
 
 ## Refund safety boundary
 
@@ -70,3 +70,12 @@ Refund worker claims are an execution-safety foundation only. No scheduled provi
 - The adapter bean is disabled by default. Enable it only in a controlled sandbox environment with `RAZORPAY_REFUNDS_ENABLED=true`, `RAZORPAY_KEY_ID`, and `RAZORPAY_KEY_SECRET`. Keep credentials in the deployment secret manager; never commit them or expose them to browser clients.
 - The adapter validates the provider payment ID, refund ID, amount, currency, and normalized status. An empty, mismatched, unsupported, or failed provider response raises an exception; an ambiguous timeout is not evidence of failure and must be reconciled using the same persisted refund operation and idempotency key.
 - No refund controller or scheduled provider worker invokes this adapter yet. Provider webhook mapping, durable reconciliation orchestration, Payment accounting completion, Order Service synchronization, and Razorpay sandbox end-to-end verification remain outstanding.
+
+
+### Pending refund reconciliation scheduling
+
+- A provider result of PENDING is represented internally as RECONCILIATION_REQUIRED, not FAILED.
+- The refund stores nextAttemptAt; atomic claim selection ignores it until the due time, then grants a fresh fenced lease.
+- The provider refund ID is retained and required before scheduling reconciliation, so the next worker can fetch the known provider refund rather than create a new one.
+- Scheduling clears the active lease and is fenced by the current claim token; a stale worker cannot reschedule a refund after another worker has reclaimed it.
+- This is a persistence/claim foundation only. No scheduler, provider call, payment accounting completion, or Order Service update is enabled by this change.
