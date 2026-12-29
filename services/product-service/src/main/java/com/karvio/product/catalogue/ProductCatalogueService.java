@@ -18,6 +18,13 @@ public class ProductCatalogueService {
                 PUBLIC_STATUSES, PageRequest.of(page, Math.min(size, 100))).getContent();
     }
 
+    public ProductDocument getPublicProduct(String productId) {
+        return repository.findById(productId)
+                .filter(ProductDocument::active)
+                .filter(product -> PUBLIC_STATUSES.contains(product.approvalStatus()))
+                .orElseThrow(() -> new ProductUnavailableException(productId));
+    }
+
     public List<String> suggest(String prefix, int limit) {
         ProductSearchTrie trie = new ProductSearchTrie();
         repository.findByActiveTrueAndApprovalStatusIn(
