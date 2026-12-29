@@ -13,6 +13,18 @@ class CatalogueClient:
     def __init__(self, settings: Settings):
         self.settings = settings
 
+    async def check_ready(self) -> bool:
+        url = f"{self.settings.karvio_api_base_url.rstrip('/')}/api/v1/health"
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.catalogue_timeout_seconds) as client:
+                response = await client.get(url)
+                if response.status_code != 200:
+                    return False
+                payload = response.json()
+                return isinstance(payload, dict) and payload.get("status") == "healthy" and payload.get("database") == "connected"
+        except (httpx.HTTPError, ValueError):
+            return False
+
     async def search(self, query: str, limit: int) -> dict[str, Any]:
         url = f"{self.settings.karvio_api_base_url.rstrip('/')}/api/v1/products/search"
         try:
