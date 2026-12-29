@@ -31,7 +31,7 @@ For local end-to-end proxy testing, configure the same strong random `AGENT_SERV
 | POST | `/internal/v1/shopping/search` | Service token | Read-only search of public approved catalogue products |\n| POST | `/internal/v1/shopping/recommend` | Service token | Catalogue-grounded summary plus matching product records |
 | POST | `/internal/v1/generate` | Service token | Provider connectivity/test endpoint; not a production customer-facing chat contract |
 
-The Express public-facing proxies are `POST /api/v1/ai/shopping/search` and `POST /api/v1/ai/shopping/recommend`. The recommendation response uses a deterministic template built only from returned catalogue records; it does not yet ask an LLM to invent product facts. It validates inputs, checks the feature flag, applies an in-process per-IP request limit, and forwards requests using the server-side service token.
+The Express public-facing proxies are `POST /api/v1/ai/shopping/search` and `POST /api/v1/ai/shopping/recommend`. The recommendation response uses the model only to rank existing catalogue product IDs. Returned IDs are validated against the retrieved result set; invalid model output falls back to catalogue order. The summary, product names, prices and stock are rendered from catalogue records, never from model-invented facts. It validates inputs, checks the feature flag, applies an in-process per-IP request limit, and forwards requests using the server-side service token.
 
 ## Example request
 
@@ -42,7 +42,7 @@ curl -X POST http://127.0.0.1:8000/internal/v1/shopping/search \
   -d '{"query":"blue shirt","limit":8}'
 ```
 
-The shopping endpoint returns an allowlisted set of public product fields. It does not access orders, seller-private records, payments, refunds or inventory write operations.
+The shopping endpoints return an allowlisted set of public product fields. The recommendation endpoint can use the configured model provider to reorder only known product IDs; invalid output safely falls back to catalogue order. It does not access orders, seller-private records, payments, refunds or inventory write operations.
 
 ## Tests
 
