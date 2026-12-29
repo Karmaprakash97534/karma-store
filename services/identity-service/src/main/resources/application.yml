@@ -1,0 +1,25 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: karvio-identity-service
+  data:
+    mongodb:
+      auto-index-creation: true
+      uri: ${IDENTITY_MONGODB_URI:mongodb://localhost:27017/karvio_identity}
+
+karvio:
+  security:
+    # Local-only fallback. Set a unique secret in every deployed environment.
+    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+    token-ttl-seconds: ${KARVIO_TOKEN_TTL_SECONDS:3600}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
