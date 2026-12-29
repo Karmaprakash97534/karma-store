@@ -27,7 +27,12 @@ async function seedProduct() {
 }
 
 async function fillCheckout(page, customer) {
-  await page.getByRole("button", { name: "Proceed to Checkout" }).click();
+  const proceedButton = page.getByRole("button", { name: "Proceed to Checkout" });
+  await page.locator(".cart-panel").evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+  });
+  await proceedButton.scrollIntoViewIfNeeded();
+  await proceedButton.click();
   await expect(page.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
   await page.getByLabel("Full Name").fill(customer.name);
   await page.getByLabel("Mobile Number").fill(customer.phone);
