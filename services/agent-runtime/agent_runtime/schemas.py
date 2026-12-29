@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -33,8 +35,8 @@ class CatalogueProduct(BaseModel):
     price: int | float | None = Field(default=None, ge=0, allow_inf_nan=False)
     stock: int | None = Field(default=None, ge=0)
     image: str = Field(max_length=2048)
-    images: list[str] = Field(max_length=10)
-    sizes: list[str] = Field(max_length=20)
+    images: list[Annotated[str, Field(max_length=2048)]] = Field(max_length=10)
+    sizes: list[Annotated[str, Field(max_length=32)]] = Field(max_length=20)
 
 
 class ShoppingSearchResponse(BaseModel):
