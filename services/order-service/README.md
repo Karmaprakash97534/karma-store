@@ -39,8 +39,7 @@ Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, `PRODUCT_SERVICE_TOKEN`, a
 
 ## Production gates still open
 
-- Protect Product Service service-to-service access and configure network policy.
 - Add inventory quantities/reservation and payment orchestration.
 - Add a unique compound idempotency constraint with atomic concurrency handling.
-- Add resilience policy, bounded timeouts, tracing, and service health/dependency monitoring.
+- Add retry/circuit-breaker policy, tracing, and service dependency monitoring.
 - Do not route live customer checkout to this service until end-to-end tests, data migration, and deployment/cutover are complete.
