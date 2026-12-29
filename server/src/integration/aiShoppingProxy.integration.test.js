@@ -254,3 +254,65 @@ test("AI shopping fails closed when the configured shared Redis limiter is unava
   }
 });
 
+
+
+
+test("AI shopping proxy rejects non-numeric limits without calling the runtime", async () => {
+  let runtimeCalled = false;
+  const router = aiRoutes.createAiRouter({
+    env: {
+      AI_SHOPPING_ENABLED: "true",
+      AGENT_RUNTIME_URL: "http://agent.internal",
+      AGENT_SERVICE_TOKEN: "x".repeat(40),
+    },
+    fetchImpl: async () => {
+      runtimeCalled = true;
+      throw new Error("runtime must not be called for invalid input");
+    },
+  });
+  const app = await startApp(router);
+  try {
+    for (const limit of [true, "5", 5.5, 0, 21]) {
+      const response = await fetch(`${app.baseUrl}/shopping/search`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: "blue shirt", limit }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(runtimeCalled, false);
+  } finally {
+    await app.close();
+  }
+});
+
+
+test("AI shopping proxy rejects inconsistent or oversized runtime results", async () => {
+  const router = aiRoutes.createAiRouter({
+    env: {
+      AI_SHOPPING_ENABLED: "true",
+      AGENT_RUNTIME_URL: "http://agent.internal",
+      AGENT_SERVICE_TOKEN: "x".repeat(40),
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        request_id: "run-1",
+        query: "blue shirt",
+        count: 2,
+        products: [{ id: "p-1", name: "Blue Shirt" }],
+      }),
+    }),
+  });
+  const app = await startApp(router);
+  try {
+    const response = await fetch(`${app.baseUrl}/shopping/search`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "blue shirt", limit: 1 }),
+    });
+    assert.equal(response.status, 502);
+  } finally {
+    await app.close();
+  }
+});
