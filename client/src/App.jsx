@@ -48,6 +48,25 @@ function getProductRating(product) {
   return Number.isFinite(rating) && rating > 0 && count > 0 ? { value: Math.min(5, rating), count } : null;
 }
 
+function matchesMarketplaceCategory(product, category) {
+  const value = String(product?.category || "").trim().toLowerCase();
+  if (!value) return false;
+  if (category.matches.includes(value)) return true;
+  if (category.name.toLowerCase() === value) return true;
+
+  const categoryAliases = {
+    Fashion: ["trousers", "jeans", "hoodies", "sweatshirts", "shoes", "accessories", "t-shirts", "shirts", "men's fashion", "women's fashion"],
+    Electronics: ["mobile", "mobiles", "audio", "computer", "computers", "gadgets"],
+    "Home & Kitchen": ["home", "kitchen", "furniture", "appliances", "decor"],
+    Beauty: ["skincare", "makeup", "personal care"],
+    Sports: ["fitness", "outdoor", "sportswear"],
+    "Toys & Baby": ["toys", "baby", "kids"],
+    Books: ["stationery"],
+    Grocery: ["groceries", "daily essentials"],
+  };
+  return (categoryAliases[category.name] || []).includes(value);
+}
+
 function ProductRating({ product }) {
   const rating = getProductRating(product);
   if (!rating) return <p className="product-rating-empty">☆ No ratings yet</p>;
@@ -121,7 +140,7 @@ function StoreApp() {
         setLoading(true);
         setError("");
 
-        const response = await fetch(API_URL);
+        const response = await fetch(API_URL, { cache: "no-store" });
 
         if (!response.ok) {
           throw new Error(`Server error: ${response.status}`);
@@ -235,7 +254,7 @@ function StoreApp() {
       const matchesRating = minRating === 0 || (ratingData && ratingData.value >= minRating);
       const matchesStock = !inStockOnly || Number(product.stock) > 0;
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
-      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
+      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? matchesMarketplaceCategory(product, selectedMarketCategory) : String(product.category || "").toLowerCase() === String(selectedCategory).toLowerCase());
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
       return matchesSearch && matchesCategory && matchesBrand && matchesWishlist && matchesPrice && matchesRating && matchesStock;
     })
@@ -531,11 +550,11 @@ function StoreApp() {
               <div className="sidebar-heading"><strong>Filter by</strong><button type="button" onClick={() => { setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setSearchTerm(""); }}>Clear all</button></div>
               <section className="sidebar-filter"><h3>Category</h3>
                 <button className={selectedCategory === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory("All")}>All products <span>{products.length}</span></button>
-                {marketplaceCategories.map((category) => { const count = products.filter((product) => category.matches.includes(String(product.category || "").toLowerCase()) || category.name.toLowerCase() === String(product.category || "").toLowerCase()).length; return <button key={category.name} className={selectedCategory === category.name ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory(category.name)}>{category.name}<span>{count}</span></button>; })}
+                {marketplaceCategories.map((category) => { const count = products.filter((product) => matchesMarketplaceCategory(product, category)).length; return <button key={category.name} className={selectedCategory === category.name ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory(category.name)}>{category.name}<span>{count}</span></button>; })}
               </section>
               <section className="sidebar-filter"><h3>Brand</h3>
                 <button className={selectedBrand === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand("All")}>All brands</button>
-                {availableBrands.map((brand) => <button key={brand} className={selectedBrand === brand ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand(brand)}>{brand}</button>)}
+                {availableBrands.map((brand) => { const count = products.filter((product) => normalizeBrand(product.brand) === normalizeBrand(brand)).length; return <button key={brand} className={selectedBrand === brand ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand(brand)}>{brand}<span>{count}</span></button>; })}
               </section>
               <section className="sidebar-filter"><h3>Price</h3><label className="price-filter-label">Up to ₹{maxPrice.toLocaleString("en-IN")}</label><input aria-label="Maximum price" type="range" min="100" max="50000" step="100" value={maxPrice} onChange={(event) => setMaxPrice(Number(event.target.value))}/><div className="price-range-labels"><span>₹100</span><span>₹50,000+</span></div></section>
               <section className="sidebar-filter"><h3>Customer Reviews</h3>{[4,3,2,1].map((rating) => <button key={rating} type="button" className={minRating === rating ? "sidebar-choice active" : "sidebar-choice"} onClick={() => setMinRating(minRating === rating ? 0 : rating)}><span className="sidebar-stars">{"★".repeat(rating)}{"☆".repeat(5-rating)}</span><span>& up</span></button>)}</section>
