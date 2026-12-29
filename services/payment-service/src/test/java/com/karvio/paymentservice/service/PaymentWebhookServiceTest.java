@@ -52,9 +52,7 @@ class PaymentWebhookServiceTest {
     @Test
     void eighthFailedAttemptMovesEventDirectlyToDeadLetter() {
         PaymentWebhookEvent event = new PaymentWebhookEvent("evt_final", "payment.captured", "{}", Instant.now());
-        for (int attempt = 0; attempt < 8; attempt++) {
-            event.markProcessing(Instant.now());
-        }
+        org.springframework.test.util.ReflectionTestUtils.setField(event, "processingAttempts", 8);
         // The atomic Mongo claim supplies this token; this test focuses on the
         // service's final-attempt routing decision.
         org.springframework.test.util.ReflectionTestUtils.setField(event, "claimToken", "lease-token");
