@@ -46,5 +46,6 @@ class ShoppingRecommendationResponse(BaseModel):
     request_id: str
     query: str
     answer: str
+    ranking_source: str
     count: int
     products: list[CatalogueProduct]
