@@ -1,5 +1,5 @@
 import hmac
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 
@@ -8,6 +8,13 @@ from .config import Settings, get_settings
 from .providers import ProviderError, build_provider
 from .ranking import rank_catalogue_products
 from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse, ShoppingRecommendationResponse
+
+
+def _request_id(value: str | None) -> str:
+    try:
+        return str(UUID(value)) if value else str(uuid4())
+    except (ValueError, TypeError, AttributeError):
+        return str(uuid4())
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -56,8 +63,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response_model=ShoppingSearchResponse,
         dependencies=[Depends(require_service_token)],
     )
-    async def shopping_search(payload: ShoppingSearchRequest, request: Request):
-        request_id = str(uuid4())
+    async def shopping_search(
+        payload: ShoppingSearchRequest,
+        x_request_id: str | None = Header(default=None),
+    ):
+        request_id = _request_id(x_request_id)
         try:
             result = await app.state.catalogue_client.search(payload.query, payload.limit)
         except CatalogueError as exc:
@@ -77,8 +87,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response_model=ShoppingRecommendationResponse,
         dependencies=[Depends(require_service_token)],
     )
-    async def shopping_recommend(payload: ShoppingSearchRequest):
-        request_id = str(uuid4())
+    async def shopping_recommend(
+        payload: ShoppingSearchRequest,
+        x_request_id: str | None = Header(default=None),
+    ):
+        request_id = _request_id(x_request_id)
         try:
             result = await app.state.catalogue_client.search(payload.query, payload.limit)
         except CatalogueError as exc:
@@ -121,10 +134,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response_model=GenerateResponse,
         dependencies=[Depends(require_service_token)],
     )
-    async def generate(payload: GenerateRequest, request: Request):
+    async def generate(
+        payload: GenerateRequest,
+        x_request_id: str | None = Header(default=None),
+    ):
         if len(payload.message) > runtime_settings.agent_max_input_chars:
             raise HTTPException(status_code=413, detail="Message exceeds the configured input limit.")
-        request_id = str(uuid4())
+        request_id = _request_id(x_request_id)
         try:
             output = await provider.generate(payload.message)
         except ProviderError as exc:
