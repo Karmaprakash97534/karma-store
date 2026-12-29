@@ -43,11 +43,15 @@ public class OrderService {
 
     public OrderDocument updateStatus(String orderId, OrderStatus status) {
         OrderDocument order = getById(orderId);
-        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.DELIVERED) {
-            throw new IllegalOrderStateException("A terminal order cannot be updated");
-        }
-        if (status == OrderStatus.PLACED) {
-            throw new IllegalOrderStateException("An order cannot be moved back to PLACED");
+        boolean allowed = switch (order.getStatus()) {
+            case PLACED -> status == OrderStatus.CONFIRMED || status == OrderStatus.CANCELLED;
+            case CONFIRMED -> status == OrderStatus.PACKED || status == OrderStatus.CANCELLED;
+            case PACKED -> status == OrderStatus.SHIPPED;
+            case SHIPPED -> status == OrderStatus.DELIVERED;
+            case DELIVERED, CANCELLED -> false;
+        };
+        if (!allowed) {
+            throw new IllegalOrderStateException("Invalid order transition: " + order.getStatus() + " -> " + status);
         }
         order.updateStatus(status, Instant.now());
         return repository.save(order);
