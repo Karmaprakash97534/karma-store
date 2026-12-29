@@ -4,6 +4,7 @@ import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
+import CustomerAccount from "./CustomerAccount";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
@@ -298,6 +299,9 @@ function StoreApp() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(sessionStorage.getItem("karvioCustomerToken")
+            ? { Authorization: `Bearer ${sessionStorage.getItem("karvioCustomerToken")}` }
+            : {}),
         },
         body: JSON.stringify({
           customerName: customer.name.trim(),
@@ -400,6 +404,7 @@ function StoreApp() {
           <a href="#products" onClick={() => setMobileMenuOpen(false)}>Deals</a>
           <a href="/sell" onClick={() => setMobileMenuOpen(false)}>Become a seller</a>
           <a href="/seller" onClick={() => setMobileMenuOpen(false)}>Seller login</a>
+          <a href="/account" onClick={() => setMobileMenuOpen(false)}>My account</a>
         </nav>
         <div className="nav-actions">
           <button className={showWishlistOnly ? "wishlist-button active" : "wishlist-button"} type="button" onClick={() => {
@@ -1021,6 +1026,10 @@ function App() {
 
   if (path === "/seller") {
     return <SellerPortal />;
+  }
+
+  if (path === "/account") {
+    return <CustomerAccount />;
   }
 
   if (path === "/admin/products") {

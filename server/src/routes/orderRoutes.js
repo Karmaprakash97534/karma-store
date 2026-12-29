@@ -5,6 +5,7 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
+const optionalCustomer = require("../middleware/optionalCustomer");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { canTransitionOrderStatus } = require("../utils/orderStatus");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
@@ -61,7 +62,7 @@ async function checkCheckoutRateLimit(req, res) {
   }
 }
 
-router.post("/", async (req, res) => {
+router.post("/", optionalCustomer, async (req, res) => {
   const {
     customerName,
     phone,
@@ -223,6 +224,8 @@ router.post("/", async (req, res) => {
       }
 
       const created = await Order.create([{
+        // Never accept customerId from the request body; derive it from verified middleware.
+        customerId: req.customer?._id || null,
         customer: {
           name: customerName.trim(),
           phone: String(phone).trim(),
@@ -303,7 +306,7 @@ router.get("/track/:id", async (req, res) => {
     }
 
     const returnRequests = await ReturnRequest.find({ orderId: order._id })
-      .select("_id itemIndex requestedQuantity reason status createdAt adminNote inspectionNote restockable refundedAt")
+      .select("_id itemIndex requestedQuantity reason status createdAt refundedAt")
       .sort({ createdAt: -1 })
       .lean();
 

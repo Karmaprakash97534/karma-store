@@ -1032,3 +1032,48 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media(max-width:420px){
   .marketplace-sidebar.is-open{grid-template-columns:1fr}
 }
+
+
+/* Explicit grid rows keep checkout actions separate from the scrolling cart items. */
+.cart-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; box-sizing: border-box; height: 100%; min-height: 0; overflow: hidden; }
+.cart-panel > .cart-header { min-height: 0; }
+.cart-items { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cart-summary { min-height: 0; position: relative; background: var(--paper); padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+
+/* Keep long checkout details scrollable without allowing totals to cover the submit action. */
+.checkout-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden;
+}
+.checkout-panel > .cart-header { min-height: 0; }
+.checkout-form {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+.checkout-total { position: relative; }
+.place-order-button { position: relative; z-index: 1; flex-shrink: 0; }
+
+
+/* Keep the checkout header fixed while its form owns the mobile scroll area. */
+.checkout-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden;
+}
+.checkout-panel > .cart-header { min-height: 0; }
+.checkout-panel > .checkout-form {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 2px max(18px, env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}

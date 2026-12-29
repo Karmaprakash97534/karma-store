@@ -18,6 +18,35 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Install Playwright test runner
+        run: npm install --no-save --package-lock=false --workspaces=false @playwright/test
+      - name: Install Chromium for Playwright
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Start Vite for browser tests
+        run: |
+          npm run dev --workspace client -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/karvio-vite.log 2>&1 &
+          echo $! > /tmp/karvio-vite.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/karvio-vite.log
+          echo "Vite did not become ready."
+          exit 1
+      - name: Run customer account browser tests
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-account.spec.js
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karvio-playwright-report
+          path: |
+            client/playwright-report/
+            client/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Lint React storefront
         run: npm run lint --workspace client
       - name: Build React storefront
@@ -56,6 +85,38 @@ jobs:
           done
           echo "MongoDB replica set did not become PRIMARY."
           exit 1
+      - name: Start Express API for real-backend browser tests
+        run: |
+          npm run start --workspace server > /tmp/karvio-api.log 2>&1 &
+          echo $! > /tmp/karvio-api.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5000/api/v1/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/karvio-api.log
+          echo "KARVIO API did not become ready."
+          exit 1
+        env:
+          PORT: 5000
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
+          CUSTOMER_JWT_SECRET: karvio-ci-customer-secret-at-least-32-bytes-long
+          CLIENT_URL: http://127.0.0.1:4173
+      - name: Run real-backend customer browser tests
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-account-real-api.spec.js
+        env:
+          KARVIO_E2E_API_URL: http://127.0.0.1:5000
+      - name: Run real checkout ownership and guest browser API tests
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-checkout-real-api.spec.js
+        env:
+          KARVIO_E2E_API_URL: http://127.0.0.1:5000
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
+      - name: Run real storefront checkout browser journeys
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-checkout-browser-real-api.spec.js
+        env:
+          KARVIO_E2E_API_URL: http://127.0.0.1:5000
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
       - name: Test backend utilities and MongoDB integration
         run: npm test --workspace server
         env:
@@ -68,6 +129,13 @@ jobs:
           node --check server/src/models/BrandVerificationAudit.js
           node --check server/src/integration/brandVerification.integration.test.js
           node --check server/src/routes/orderRoutes.js
+          node --check server/src/routes/customerRoutes.js
+          node --check server/src/integration/customerOrders.integration.test.js
+          node --check server/src/models/Customer.js
+          node --check server/src/models/Order.js
+          node --check server/src/middleware/requireCustomer.js
+          node --check server/src/middleware/optionalCustomer.js
+          node --check server/src/utils/customerAuth.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
           node --check server/src/middleware/requireAdmin.js
