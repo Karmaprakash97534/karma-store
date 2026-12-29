@@ -4,6 +4,7 @@ import "./AiShoppingAssistant.css";
 export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState([]);
+  const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
@@ -20,7 +21,7 @@ export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
     setError("");
     setSearched(false);
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/ai/shopping/search`, {
+      const response = await fetch(`${apiBaseUrl}/api/v1/ai/shopping/recommend`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query: normalized, limit: 6 }),
@@ -30,9 +31,11 @@ export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
         throw new Error(result.message || "Shopping search is temporarily unavailable.");
       }
       setProducts(Array.isArray(result.products) ? result.products : []);
+      setAnswer(typeof result.answer === "string" ? result.answer : "Here are the matching catalogue products.");
       setSearched(true);
     } catch (requestError) {
       setProducts([]);
+      setAnswer("");
       setError(requestError.message || "Could not reach the shopping assistant.");
     } finally {
       setBusy(false);
@@ -65,6 +68,7 @@ export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
       {error && <p className="ai-shopping-error" role="alert">{error}</p>}
       {searched && (
         <div className="ai-shopping-results" aria-live="polite">
+          <p className="ai-shopping-answer">{answer}</p>
           <div className="ai-shopping-results-heading">
             <strong>{products.length ? `${products.length} matching products` : "No matching products found"}</strong>
             {products.length > 0 && <button type="button" onClick={() => onApplySearch(query.trim())}>See in catalogue</button>}
