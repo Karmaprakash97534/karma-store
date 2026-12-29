@@ -177,3 +177,45 @@ def test_shopping_recommendation_handles_no_catalogue_matches():
     assert response.status_code == 200
     assert response.json()["count"] == 0
     assert "No published catalogue products" in response.json()["answer"]
+
+
+def test_shopping_recommendation_uses_model_only_to_rank_catalogue_ids():
+    import json
+
+    client = make_client()
+    headers = {"Authorization": "Bearer test-service-token-with-more-than-32-chars"}
+
+    class FakeCatalogue:
+        async def search(self, query, limit):
+            return {
+                "query": query,
+                "count": 2,
+                "products": [
+                    {"id": "p-1", "name": "Basic Tee", "slug": "basic-tee",
+                     "category": "Fashion", "brand": "A", "description": "Tee",
+                     "price": 499, "stock": 2, "image": "", "images": [], "sizes": []},
+                    {"id": "p-2", "name": "Blue Cotton Shirt", "slug": "blue-shirt",
+                     "category": "Fashion", "brand": "B", "description": "Cotton shirt",
+                     "price": 799, "stock": 4, "image": "", "images": [], "sizes": []},
+                ],
+            }
+
+    class FakeRanker:
+        name = "test-ranker"
+
+        async def generate(self, prompt):
+            return json.dumps({"product_ids": ["p-2", "p-1"]})
+
+    client.app.state.catalogue_client = FakeCatalogue()
+    client.app.state.provider = FakeRanker()
+    response = client.post(
+        "/internal/v1/shopping/recommend",
+        headers=headers,
+        json={"query": "blue cotton shirt"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ranking_source"] == "model_ranked"
+    assert [item["id"] for item in body["products"]] == ["p-2", "p-1"]
+    assert "Blue Cotton Shirt" in body["answer"]
