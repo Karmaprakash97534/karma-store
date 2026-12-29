@@ -137,7 +137,7 @@ router.get("/orders", requireCustomer, async (req, res) => {
   try {
     const rawLimit = req.query.limit;
     const rawPage = req.query.page;
-    const isPositiveInteger = (value) => /^\\d+$/.test(String(value)) && Number.isSafeInteger(Number(value));
+    const isPositiveInteger = (value) => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value));
     if ((rawLimit !== undefined && !isPositiveInteger(rawLimit)) ||
         (rawPage !== undefined && !isPositiveInteger(rawPage))) {
       return res.status(400).json({ success: false, message: "Page and limit must be whole numbers." });
