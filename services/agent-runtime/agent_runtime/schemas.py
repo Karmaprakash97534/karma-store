@@ -22,17 +22,19 @@ class ShoppingSearchRequest(BaseModel):
 
 
 class CatalogueProduct(BaseModel):
-    id: str
-    name: str
-    slug: str
-    category: str
-    brand: str
-    description: str
-    price: int | float | None
-    stock: int | None
-    image: str
-    images: list[str]
-    sizes: list[str]
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=160)
+    slug: str = Field(min_length=1, max_length=180)
+    category: str = Field(max_length=80)
+    brand: str = Field(max_length=80)
+    description: str = Field(max_length=1200)
+    price: int | float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    stock: int | None = Field(default=None, ge=0)
+    image: str = Field(max_length=2048)
+    images: list[str] = Field(max_length=10)
+    sizes: list[str] = Field(max_length=20)
 
 
 class ShoppingSearchResponse(BaseModel):
