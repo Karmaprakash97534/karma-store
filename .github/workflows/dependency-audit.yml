@@ -1,0 +1,77 @@
+name: KARVIO dependency security audit
+
+on:
+  pull_request:
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "client/package.json"
+      - "server/package.json"
+      - ".github/workflows/dependency-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: Audit committed npm dependency tree
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run npm audit and report advisories
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          const counts = report.metadata?.vulnerabilities || {};
+          console.log("Vulnerability totals:", JSON.stringify(counts));
+          const rows = Object.values(report.vulnerabilities || {});
+          for (const item of rows) {
+            const via = (item.via || []).map(entry =>
+              typeof entry === "string" ? entry : `${entry.title || entry.name || "advisory"} (${entry.url || "no URL"})`
+            );
+            console.log(JSON.stringify({
+              name: item.name,
+              severity: item.severity,
+              isDirect: item.isDirect,
+              range: item.range,
+              via,
+              effects: item.effects,
+              nodes: item.nodes,
+              fixAvailable: item.fixAvailable
+            }));
+          }
+          const summary = [
+            "## KARVIO npm dependency audit",
+            "",
+            "| Critical | High | Moderate | Low | Total |",
+            "|---:|---:|---:|---:|---:|",
+            `| ${counts.critical || 0} | ${counts.high || 0} | ${counts.moderate || 0} | ${counts.low || 0} | ${counts.total || 0} |`,
+            "",
+            "Detailed machine-readable report is attached as the `npm-audit-report` artifact."
+          ].join("\n");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+          if ((counts.critical || 0) + (counts.high || 0) > 0) {
+            console.error("Blocking: critical/high npm vulnerabilities require remediation.");
+            process.exitCode = 1;
+          }
+          NODE
+      - name: Upload machine-readable audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: npm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
