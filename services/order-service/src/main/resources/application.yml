@@ -17,6 +17,7 @@ spring:
     name: karvio-order-service
   data:
     mongodb:
+      auto-index-creation: true
       uri: ${ORDER_MONGODB_URI:mongodb://localhost:27017/karvio_orders}
 
 management:
