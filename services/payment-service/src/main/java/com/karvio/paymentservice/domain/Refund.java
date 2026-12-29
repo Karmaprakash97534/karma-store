@@ -46,7 +46,7 @@ public class Refund {
     }
 
     public void markProcessing() {
-        if (status != RefundStatus.REQUESTED && status != RefundStatus.FAILED) {
+        if (status != RefundStatus.REQUESTED) {
             throw new IllegalStateException("Refund cannot enter PROCESSING from " + status);
         }
         status = RefundStatus.PROCESSING;
