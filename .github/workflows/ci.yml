@@ -107,6 +107,11 @@ jobs:
         run: npm exec --prefix client -- playwright test --config client/playwright.config.js client/e2e/customer-account-real-api.spec.js
         env:
           KARVIO_E2E_API_URL: http://127.0.0.1:5000
+      - name: Run real checkout ownership and guest browser API tests
+        run: npm exec --prefix client -- playwright test --config client/playwright.config.js client/e2e/customer-checkout-real-api.spec.js
+        env:
+          KARVIO_E2E_API_URL: http://127.0.0.1:5000
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
       - name: Test backend utilities and MongoDB integration
         run: npm test --workspace server
         env:
