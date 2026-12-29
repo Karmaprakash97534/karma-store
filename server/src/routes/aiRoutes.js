@@ -11,7 +11,7 @@ function createAiRouter({
   const router = express.Router();
   const requestBuckets = new Map();
 
-  router.post("/shopping/search", async (req, res) => {
+  async function forwardShoppingRequest(runtimePath, req, res) {
     if (env.AI_SHOPPING_ENABLED !== "true") {
       return res.status(404).json({ success: false, message: "AI shopping is not enabled." });
     }
@@ -50,7 +50,7 @@ function createAiRouter({
     }
 
     try {
-      const response = await fetchImpl(`${runtimeUrl}/internal/v1/shopping/search`, {
+      const response = await fetchImpl(`${runtimeUrl}${runtimePath}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -68,12 +68,20 @@ function createAiRouter({
       if (!result || !Array.isArray(result.products) || typeof result.count !== "number") {
         return res.status(502).json({ success: false, message: "AI shopping returned an invalid response." });
       }
+      if (runtimePath.endsWith("/recommend") && typeof result.answer !== "string") {
+        return res.status(502).json({ success: false, message: "AI shopping returned an invalid recommendation." });
+      }
 
       return res.json({ success: true, ...result });
     } catch {
       return res.status(503).json({ success: false, message: "AI shopping is temporarily unavailable." });
     }
-  });
+  }
+
+  router.post("/shopping/search", (req, res) =>
+    forwardShoppingRequest("/internal/v1/shopping/search", req, res));
+  router.post("/shopping/recommend", (req, res) =>
+    forwardShoppingRequest("/internal/v1/shopping/recommend", req, res));
 
   return router;
 }
