@@ -5,6 +5,7 @@ import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
 import CustomerAccount from "./CustomerAccount";
+import CustomerPasswordRecovery from "./CustomerPasswordRecovery";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
@@ -1030,6 +1031,10 @@ function App() {
 
   if (path === "/account") {
     return <CustomerAccount />;
+  }
+
+  if (path === "/forgot-password" || path === "/reset-password") {
+    return <CustomerPasswordRecovery />;
   }
 
   if (path === "/admin/products") {

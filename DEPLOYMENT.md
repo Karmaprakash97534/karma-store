@@ -10,6 +10,8 @@
    - `ADMIN_PASSWORD`: a long, unique password. Do not reuse a password from a chat, screenshot, or committed file.
    - `ADMIN_JWT_SECRET`: a cryptographically random secret of at least 32 bytes, used only for admin access tokens.
    - `SELLER_JWT_SECRET`: a different cryptographically random secret of at least 32 bytes, used only for seller access tokens.
+   - `CUSTOMER_JWT_SECRET`: another separate cryptographically random secret of at least 32 bytes, used only for customer access tokens.
+   - For customer password recovery, configure `RESEND_API_KEY`, `CUSTOMER_RESET_FROM` (a verified Resend sender/domain), and `CUSTOMER_RESET_URL` (the exact HTTPS storefront `/reset-password` URL). Keep these unset until email delivery has been verified in staging; the API will return the same generic response but cannot deliver a reset email without them.
 4. Deploy and wait for a successful health check at `https://YOUR-API.onrender.com/api/v1/health`. A healthy response includes `success: true`; `database` should be `connected`.
 5. Optional: seed the demo catalogue locally after setting `server/.env`, using `npm run seed`. Review demo names, prices, stock and image URLs before production use.
 

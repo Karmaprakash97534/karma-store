@@ -130,6 +130,9 @@ jobs:
           node --check server/src/integration/brandVerification.integration.test.js
           node --check server/src/routes/orderRoutes.js
           node --check server/src/routes/customerRoutes.js
+          node --check server/src/utils/customerPasswordReset.js
+          node --check server/src/utils/customerPasswordReset.test.js
+          node --check server/src/integration/customerPasswordReset.integration.test.js
           node --check server/src/integration/customerOrders.integration.test.js
           node --check server/src/models/Customer.js
           node --check server/src/models/Order.js

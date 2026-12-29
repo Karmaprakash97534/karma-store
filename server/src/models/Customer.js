@@ -8,6 +8,8 @@ const customerSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true, select: false },
     status: { type: String, enum: ["active", "suspended"], default: "active", index: true },
     passwordChangedAt: { type: Date, default: null },
+    passwordResetTokenHash: { type: String, default: null, select: false },
+    passwordResetExpiresAt: { type: Date, default: null, select: false },
     sessionVersion: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
