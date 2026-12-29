@@ -72,7 +72,8 @@ test("real COD checkout enforces token ownership, isolates order history, and pr
       headers: clientHeaders,
       data: { email: emailA, password },
     });
-    const tokenBResponse = await request.post("/api/v1/customers/login", {
+    const tokenBResponse = await request.post(`${apiBase}/api/v1/customers/login`, {
+      headers: clientHeaders,
       data: { email: emailB, password },
     });
     expect(tokenAResponse.status()).toBe(200);
