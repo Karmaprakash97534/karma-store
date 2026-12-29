@@ -123,7 +123,8 @@ async function generateTestSuggestions({ module, requirement }) {
     throw error;
   }
 
-  if (!Array.isArray(parsed.testCases) || parsed.testCases.length > 10) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+      !Array.isArray(parsed.testCases) || parsed.testCases.length > 10) {
     const error = new Error("Ollama response did not match the expected test-case format.");
     error.statusCode = 502;
     throw error;
