@@ -48,6 +48,8 @@ test("customer returns require delivered orders and refunds require an external 
     orderIds.push(order._id);
 
     const app = express();
+    // Pin the test client IP so rate-limit assertions clear the exact shared key.
+    app.set("trust proxy", true);
     app.use(express.json());
     app.use("/api/v1/orders", orderRoutes);
     server = app.listen(0, "127.0.0.1");
@@ -60,7 +62,7 @@ test("customer returns require delivered orders and refunds require an external 
     async function customerRequest(path, body) {
       const response = await fetch(baseUrl + path, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.17" },
         body: JSON.stringify(body),
       });
       return { status: response.status, body: await response.json() };
@@ -133,7 +135,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(duplicate.status, 409);
 
     // Public return requests are throttled per client IP after ten attempts.
-    const returnRateLimitKey = createRateLimitKey("order-return", "::ffff:127.0.0.1");
+    const returnRateLimitKey = createRateLimitKey("order-return", "198.51.100.17");
     const allowedTenthReturnAttempt = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
       phone, itemIndex: 0, quantity: 2, reason: "Invalid reason",
     });
@@ -144,7 +146,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(blockedEleventhReturnAttempt.status, 429);
     const returnRetryAfter = Number((await fetch(`${baseUrl}/api/v1/orders/${order._id}/returns`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.17" },
       body: JSON.stringify({ phone, itemIndex: 0, quantity: 2, reason: "Invalid reason" }),
     })).headers.get("retry-after"));
     assert.ok(Number.isInteger(returnRetryAfter) && returnRetryAfter > 0);
@@ -170,7 +172,7 @@ test("customer returns require delivered orders and refunds require an external 
     const concurrentReturnId = concurrentReturns.find((result) => result.status === 201).body.returnRequest.id;
     returnIds.push(concurrentReturnId);
 
-    const track = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+    const track = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`, { headers: { "x-forwarded-for": "198.51.100.17" } });
     const trackBody = await track.json();
     assert.equal(track.status, 200);
     assert.equal(trackBody.order.returnRequests.length, 1);
@@ -178,12 +180,12 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(trackBody.order.customer, undefined, "tracking must not expose delivery address or customer record");
 
     // Order tracking allows sixty requests per IP in the rolling window.
-    const trackRateLimitKey = createRateLimitKey("order-track", "::ffff:127.0.0.1");
+    const trackRateLimitKey = createRateLimitKey("order-track", "198.51.100.17");
     for (let attempt = 1; attempt < 60; attempt += 1) {
-      const allowedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+      const allowedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`, { headers: { "x-forwarded-for": "198.51.100.17" } });
       assert.equal(allowedTrack.status, 200, `tracking attempt ${attempt + 1} should be allowed`);
     }
-    const blockedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+    const blockedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`, { headers: { "x-forwarded-for": "198.51.100.17" } });
     assert.equal(blockedTrack.status, 429);
     const trackRetryAfter = Number(blockedTrack.headers.get("retry-after"));
     assert.ok(Number.isInteger(trackRetryAfter) && trackRetryAfter > 0);
@@ -215,7 +217,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(received.body.returnRequest.restockable, false);
 
     await mongoose.connection.collection("seller_rate_limits").deleteOne({ key: trackRateLimitKey });
-    const customerTrackingAfterInspection = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
+    const customerTrackingAfterInspection = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`, { headers: { "x-forwarded-for": "198.51.100.17" } });
     const customerTrackingBody = await customerTrackingAfterInspection.json();
     assert.equal(customerTrackingAfterInspection.status, 200);
     const customerReturn = customerTrackingBody.order.returnRequests[0];
