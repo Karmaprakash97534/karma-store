@@ -9,6 +9,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Validate local microservices Compose topology
+        env:
+          KARVIO_JWT_SECRET: ci-only-not-a-real-secret-123456789012345
+          PRODUCT_SERVICE_TOKEN: ci-only-not-a-real-service-token
+        run: docker compose -f compose.microservices.yml config --quiet
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -142,3 +147,13 @@ jobs:
           cache: maven
           cache-dependency-path: services/service-discovery/pom.xml
       - run: mvn --batch-mode --no-transfer-progress test
+  container-images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api-gateway, product-service, identity-service, order-service, service-discovery]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build service container image
+        run: docker build --tag karvio/${{ matrix.service }}:ci ./services/${{ matrix.service }}
