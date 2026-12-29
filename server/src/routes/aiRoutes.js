@@ -1,4 +1,5 @@
 const express = require("express");
+const { randomUUID } = require("node:crypto");
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 30;
@@ -37,6 +38,12 @@ function createAiRouter({
         !Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 20) {
       return res.status(400).json({ success: false, message: "Enter a valid search query and result limit." });
     }
+
+    const suppliedRequestId = String(req.get("x-request-id") || "").trim();
+    const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId)
+      ? suppliedRequestId
+      : randomUUID();
+    res.set("X-Request-ID", requestId);
 
     const key = req.ip || req.socket.remoteAddress || "unknown";
     const timestamp = now();
@@ -105,6 +112,7 @@ function createAiRouter({
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${serviceToken}`,
+          "x-request-id": requestId,
         },
         body: JSON.stringify({ query, limit: requestedLimit }),
         signal: AbortSignal.timeout(6500),
