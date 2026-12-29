@@ -229,3 +229,135 @@ test("customer order history is private, paginated, and excludes delivery detail
     else process.env.CUSTOMER_JWT_SECRET = previousSecret;
   }
 });
+
+
+test("authenticated checkout persists verified customer ownership and guest checkout stays unlinked", async () => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI replica-set MongoDB service");
+  const previousSecret = process.env.CUSTOMER_JWT_SECRET;
+  process.env.CUSTOMER_JWT_SECRET = "karvio-ci-customer-secret-at-least-32-bytes-long";
+  const suffix = `checkout-${process.pid}-${Date.now()}`;
+  let server;
+  let customer;
+  let otherCustomer;
+  let product;
+  const createdOrderIds = [];
+  const checkoutRateLimitCollection = mongoose.connection.collection("seller_rate_limits");
+  const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
+
+  try {
+    await mongoose.connect(uri);
+    const [createdCustomer, createdOtherCustomer] = await Customer.create([
+      {
+        name: "Authenticated Checkout Customer",
+        email: `${suffix}@example.test`,
+        phone: "9876543221",
+        passwordHash: "test-only-hash",
+      },
+      {
+        name: "Different Checkout Customer",
+        email: `other-${suffix}@example.test`,
+        phone: "9876543222",
+        passwordHash: "test-only-hash",
+      },
+    ]);
+    customer = createdCustomer;
+    otherCustomer = createdOtherCustomer;
+    product = await Product.create({
+      name: "KARVIO Authenticated Checkout Test Product",
+      slug: `karvio-auth-checkout-${suffix}`,
+      category: "Testing",
+      price: 499,
+      stock: 5,
+      sizes: ["M"],
+      active: true,
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api/v1/customers", customerRoutes);
+    app.use("/api/v1/orders", orderRoutes);
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const checkoutPayload = {
+      customerName: customer.name,
+      phone: customer.phone,
+      shippingAddress: "Private Checkout Test Address",
+      city: "Hyderabad",
+      state: "Telangana",
+      pincode: "500001",
+      items: [{ productId: String(product._id), quantity: 1, size: "M" }],
+      // This attacker-controlled value must never determine order ownership.
+      customerId: String(otherCustomer._id),
+    };
+
+    await checkoutRateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    const authenticatedResponse = await fetch(`${base}/api/v1/orders`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${signAccessToken(customer._id)}`,
+      },
+      body: JSON.stringify(checkoutPayload),
+    });
+    const authenticatedBody = await authenticatedResponse.json();
+    assert.equal(authenticatedResponse.status, 201, JSON.stringify(authenticatedBody));
+    assert.equal(authenticatedBody.success, true);
+
+    const authenticatedOrder = await Order.findById(authenticatedBody.order.id).lean();
+    assert.ok(authenticatedOrder);
+    createdOrderIds.push(authenticatedOrder._id);
+    assert.equal(String(authenticatedOrder.customerId), String(customer._id));
+    assert.notEqual(String(authenticatedOrder.customerId), String(otherCustomer._id));
+
+    const ownHistoryResponse = await fetch(`${base}/api/v1/customers/orders`, {
+      headers: { authorization: `Bearer ${signAccessToken(customer._id)}` },
+    });
+    const ownHistory = await ownHistoryResponse.json();
+    assert.equal(ownHistoryResponse.status, 200);
+    assert.equal(ownHistory.pagination.total, 1);
+    assert.equal(String(ownHistory.orders[0]._id), String(authenticatedOrder._id));
+
+    const otherHistoryResponse = await fetch(`${base}/api/v1/customers/orders`, {
+      headers: { authorization: `Bearer ${signAccessToken(otherCustomer._id)}` },
+    });
+    const otherHistory = await otherHistoryResponse.json();
+    assert.equal(otherHistoryResponse.status, 200);
+    assert.equal(otherHistory.pagination.total, 0);
+    assert.equal(otherHistory.orders.length, 0);
+
+    const guestPayload = {
+      ...checkoutPayload,
+      customerName: "KARVIO Guest Checkout",
+      phone: "9876543223",
+    };
+    delete guestPayload.customerId;
+    const guestResponse = await fetch(`${base}/api/v1/orders`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(guestPayload),
+    });
+    const guestBody = await guestResponse.json();
+    assert.equal(guestResponse.status, 201, JSON.stringify(guestBody));
+    const guestOrder = await Order.findById(guestBody.order.id).lean();
+    assert.ok(guestOrder);
+    createdOrderIds.push(guestOrder._id);
+    assert.equal(guestOrder.customerId, null);
+    assert.equal((await Product.findById(product._id).lean()).stock, 3);
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await checkoutRateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    if (createdOrderIds.length) await Order.deleteMany({ _id: { $in: createdOrderIds } });
+    if (product) await Product.deleteOne({ _id: product._id });
+    if (customer || otherCustomer) {
+      await Customer.deleteMany({ _id: { $in: [customer?._id, otherCustomer?._id].filter(Boolean) } });
+    }
+    if (mongoose.connection.readyState === 1) await mongoose.disconnect();
+    if (previousSecret === undefined) delete process.env.CUSTOMER_JWT_SECRET;
+    else process.env.CUSTOMER_JWT_SECRET = previousSecret;
+  }
+});
