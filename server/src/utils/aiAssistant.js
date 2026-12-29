@@ -46,7 +46,7 @@ function buildAssistantInput(message, products) {
     "Keep the answer concise, friendly, and easy to understand. Use INR for prices.",
     "CATALOGUE JSON:",
     JSON.stringify(catalogue),
-  ].join("\\n\\n");
+  ].join("\n\n");
   return [
     { role: "developer", content: instructions },
     { role: "user", content: message },
