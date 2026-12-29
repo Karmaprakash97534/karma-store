@@ -1,6 +1,9 @@
 name: KARVIO safe npm dependency remediation
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/dependency-remediation.yml"
   workflow_dispatch:
 
 permissions:
