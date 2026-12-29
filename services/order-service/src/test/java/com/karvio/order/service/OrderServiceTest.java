@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.dao.DuplicateKeyException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -83,6 +84,76 @@ class OrderServiceTest {
         assertThrows(ProductCatalogueUnavailableException.class,
                 () -> service.create(request, "customer@example.com", null));
         verify(repository, never()).save(any(OrderDocument.class));
+    }
+
+
+    @Test
+    void replaysSameRequestWithSameIdempotencyKey() {
+        var request = new CreateOrderRequest(List.of(new ItemRequest("p-1", 2)));
+        when(productPricingClient.getPurchasableProduct("p-1"))
+                .thenReturn(new ProductPricingClient.ProductPrice("p-1", "Shirt", new BigDecimal("100.00")));
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "retry-1"))
+                .thenReturn(Optional.empty());
+        when(repository.save(any(OrderDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderDocument first = service.create(request, "customer@example.com", "retry-1");
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "retry-1"))
+                .thenReturn(Optional.of(first));
+
+        OrderDocument replay = service.create(request, "customer@example.com", "retry-1");
+
+        assertSame(first, replay);
+        verify(repository, times(1)).save(any(OrderDocument.class));
+        verify(productPricingClient, times(1)).getPurchasableProduct("p-1");
+    }
+
+    @Test
+    void rejectsDifferentPayloadForPreviouslyUsedIdempotencyKey() {
+        var originalRequest = new CreateOrderRequest(List.of(new ItemRequest("p-1", 1)));
+        var changedRequest = new CreateOrderRequest(List.of(new ItemRequest("p-1", 3)));
+        when(productPricingClient.getPurchasableProduct("p-1"))
+                .thenReturn(new ProductPricingClient.ProductPrice("p-1", "Shirt", new BigDecimal("100.00")));
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "retry-2"))
+                .thenReturn(Optional.empty());
+        when(repository.save(any(OrderDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderDocument first = service.create(originalRequest, "customer@example.com", "retry-2");
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "retry-2"))
+                .thenReturn(Optional.of(first));
+
+        assertThrows(IdempotencyConflictException.class,
+                () -> service.create(changedRequest, "customer@example.com", "retry-2"));
+        verify(repository, times(1)).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void recoversConcurrentDuplicateInsertByReturningWinningOrder() {
+        var request = new CreateOrderRequest(List.of(new ItemRequest("p-1", 1)));
+        when(productPricingClient.getPurchasableProduct("p-1"))
+                .thenReturn(new ProductPricingClient.ProductPrice("p-1", "Shirt", new BigDecimal("100.00")));
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "race-1"))
+                .thenReturn(Optional.empty(), Optional.empty());
+        when(repository.save(any(OrderDocument.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0))
+                .thenThrow(new DuplicateKeyException("unique idempotency key"));
+        
+        OrderDocument winner = service.create(request, "customer@example.com", "race-1");
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "race-1"))
+                .thenReturn(Optional.empty(), Optional.empty(), Optional.of(winner));
+
+        OrderDocument replay = service.create(request, "customer@example.com", "race-1");
+
+        assertSame(winner, replay);
+        verify(repository, times(2)).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void rejectsIdempotencyKeysLongerThan128Characters() {
+        var request = new CreateOrderRequest(List.of(new ItemRequest("p-1", 1)));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.create(request, "customer@example.com", "x".repeat(129)));
+        verifyNoInteractions(productPricingClient);
+        verifyNoInteractions(repository);
     }
 
     @Test
