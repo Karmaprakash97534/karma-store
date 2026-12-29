@@ -1,0 +1,115 @@
+name: karvio
+
+services:
+  mongodb:
+    image: mongo:7
+    command: ["mongod", "--bind_ip_all"]
+    volumes:
+      - karvio-mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 }).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [karvio-private]
+
+  discovery-server:
+    build:
+      context: ./services/discovery-server
+      dockerfile: Dockerfile
+    environment:
+      PORT: 8761
+      EUREKA_INSTANCE_HOSTNAME: discovery-server
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+    ports:
+      - "127.0.0.1:8761:8761"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks: [karvio-private]
+
+  identity-service:
+    build:
+      context: ./services/identity-service
+      dockerfile: Dockerfile
+    environment:
+      SERVER_PORT: 8083
+      IDENTITY_MONGODB_URI: mongodb://mongodb:27017/karvio_identity
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?Set KARVIO_JWT_SECRET in .env}
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      KARVIO_DISCOVERY_ENABLED: "true"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    networks: [karvio-private]
+
+  product-service:
+    build:
+      context: ./services/product-service
+      dockerfile: Dockerfile
+    environment:
+      SERVER_PORT: 8081
+      PRODUCT_MONGODB_URI: mongodb://mongodb:27017/karvio_catalogue
+      PRODUCT_SERVICE_TOKEN: ${PRODUCT_SERVICE_TOKEN:?Set PRODUCT_SERVICE_TOKEN in .env}
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      KARVIO_DISCOVERY_ENABLED: "true"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    networks: [karvio-private]
+
+  order-service:
+    build:
+      context: ./services/order-service
+      dockerfile: Dockerfile
+    environment:
+      PORT: 8084
+      ORDER_MONGODB_URI: mongodb://mongodb:27017/karvio_orders
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?Set KARVIO_JWT_SECRET in .env}
+      PRODUCT_SERVICE_TOKEN: ${PRODUCT_SERVICE_TOKEN:?Set PRODUCT_SERVICE_TOKEN in .env}
+      PRODUCT_SERVICE_URL: http://karvio-product-service
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      KARVIO_DISCOVERY_ENABLED: "true"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+      product-service:
+        condition: service_started
+    networks: [karvio-private]
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    environment:
+      PORT: 8082
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      KARVIO_DISCOVERY_ENABLED: "true"
+      KARVIO_LEGACY_API_URI: http://host.docker.internal:5000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      discovery-server:
+        condition: service_started
+      identity-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+    networks: [karvio-private]
+
+volumes:
+  karvio-mongodb:
+
+networks:
+  karvio-private:
+    driver: bridge
