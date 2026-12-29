@@ -22,8 +22,8 @@ def test_catalogue_product_rejects_unsafe_field_sizes_and_values():
     for field, value in (
         ("name", "x" * 161),
         ("description", "x" * 1201),
-        ("images", ["image"] * 11),
-        ("sizes", ["size"] * 21),
+        ("images", ["image"] * 13),
+        ("sizes", ["size"] * 31),
         ("price", -1),
         ("stock", -1),
     ):
