@@ -5,6 +5,7 @@ export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState([]);
   const [answer, setAnswer] = useState("");
+  const [rankingSource, setRankingSource] = useState("catalogue");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
@@ -32,10 +33,12 @@ export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
       }
       setProducts(Array.isArray(result.products) ? result.products : []);
       setAnswer(typeof result.answer === "string" ? result.answer : "Here are the matching catalogue products.");
+      setRankingSource(result.ranking_source === "model_ranked" ? "AI-assisted relevance ranking" : "Catalogue relevance order");
       setSearched(true);
     } catch (requestError) {
       setProducts([]);
       setAnswer("");
+      setRankingSource("catalogue");
       setError(requestError.message || "Could not reach the shopping assistant.");
     } finally {
       setBusy(false);
@@ -69,6 +72,7 @@ export default function AiShoppingAssistant({ apiBaseUrl, onApplySearch }) {
       {searched && (
         <div className="ai-shopping-results" aria-live="polite">
           <p className="ai-shopping-answer">{answer}</p>
+          <p className="ai-shopping-ranking-source">{rankingSource}. Product facts, prices and availability are always taken from KARVIO catalogue records.</p>
           <div className="ai-shopping-results-heading">
             <strong>{products.length ? `${products.length} matching products` : "No matching products found"}</strong>
             {products.length > 0 && <button type="button" onClick={() => onApplySearch(query.trim())}>See in catalogue</button>}
