@@ -24,7 +24,7 @@ The create request accepts only product IDs and quantities:
 }
 ```
 
-The Order Service calls the Product Service at `PRODUCT_SERVICE_URL` (default `http://localhost:8081`) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
+The Order Service calls the Product Service at `PRODUCT_SERVICE_URL` (default `http://localhost:8081`) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. The internal purchase lookup requires the shared `PRODUCT_SERVICE_TOKEN` in the `X-Karvio-Service-Token` header. The HTTP client uses bounded connect/read timeouts (`PRODUCT_SERVICE_CONNECT_TIMEOUT`, default 2s; `PRODUCT_SERVICE_READ_TIMEOUT`, default 3s). Configure the same high-entropy `PRODUCT_SERVICE_TOKEN` in both Order Service and Product Service. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
 
 ## Run
 
@@ -35,12 +35,11 @@ mvn test
 mvn spring-boot:run
 ```
 
-Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Never commit credentials.
+Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, `PRODUCT_SERVICE_TOKEN`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Set `PRODUCT_SERVICE_TOKEN` to the identical high-entropy secret in Product Service. Never commit credentials.
 
 ## Production gates still open
 
-- Protect Product Service service-to-service access and configure network policy.
 - Add inventory quantities/reservation and payment orchestration.
 - Add a unique compound idempotency constraint with atomic concurrency handling.
-- Add resilience policy, bounded timeouts, tracing, and service health/dependency monitoring.
+- Add retry/circuit-breaker policy, tracing, and service dependency monitoring.
 - Do not route live customer checkout to this service until end-to-end tests, data migration, and deployment/cutover are complete.
