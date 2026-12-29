@@ -96,7 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 price = product.get("price")
                 price_text = f'₹{price:,.2f}' if isinstance(price, (int, float)) else "price unavailable"
                 stock = product.get("stock")
-                stock_text = "in stock" if isinstance(stock, int) and stock > 0 else "stock not available"
+                stock_text = f"{stock} available" if isinstance(stock, int) and stock > 0 else "stock not available"
                 details.append(f'{product["name"]} ({price_text}; {stock_text})')
             answer = (
                 f'I found {len(products)} published catalogue match(es) for "{payload.query}". '
