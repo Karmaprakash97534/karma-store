@@ -274,3 +274,58 @@ def test_shopping_recommendation_uses_model_only_to_rank_catalogue_ids():
     assert body["ranking_source"] == "model_ranked"
     assert [item["id"] for item in body["products"]] == ["p-2", "p-1"]
     assert "Blue Cotton Shirt" in body["answer"]
+
+
+
+def test_catalogue_product_limits_match_commerce_product_schema():
+    from agent_runtime.schemas import CatalogueProduct
+
+    valid = {
+        "id": "product-1",
+        "name": "Blue Shirt",
+        "slug": "blue-shirt",
+        "category": "Fashion",
+        "brand": "Demo",
+        "description": "Cotton shirt",
+        "price": 799,
+        "stock": 3,
+        "image": "",
+        "images": [f"https://cdn.example/{index}.jpg" for index in range(12)],
+        "sizes": [f"Size-{index}" for index in range(30)],
+    }
+    product = CatalogueProduct.model_validate(valid)
+    assert len(product.images) == 12
+    assert len(product.sizes) == 30
+
+
+def test_catalogue_product_rejects_nested_types_and_boolean_numeric_values():
+    from pydantic import ValidationError
+    from agent_runtime.schemas import CatalogueProduct
+
+    valid = {
+        "id": "product-1",
+        "name": "Blue Shirt",
+        "slug": "blue-shirt",
+        "category": "Fashion",
+        "brand": "Demo",
+        "description": "Cotton shirt",
+        "price": 799,
+        "stock": 3,
+        "image": "",
+        "images": [],
+        "sizes": ["M"],
+    }
+    for field, value in (
+        ("name", {"private": "unexpected"}),
+        ("brand", ["not", "a", "string"]),
+        ("image", {"url": "https://example.test/image.jpg"}),
+        ("images", [{"url": "https://example.test/image.jpg"}]),
+        ("sizes", [{"size": "M"}]),
+        ("price", True),
+        ("stock", True),
+    ):
+        try:
+            CatalogueProduct.model_validate({**valid, field: value})
+            assert False, f"Expected {field} validation to fail"
+        except ValidationError:
+            pass
