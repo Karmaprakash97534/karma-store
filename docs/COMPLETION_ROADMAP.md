@@ -15,7 +15,7 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. The
 ### P0 — Establish safe baseline
 - [ ] Run and record all existing CI checks on this branch.
 - [ ] Verify deployed API health, CORS, and production frontend API configuration without changing production.
-- [ ] Review auth, authorization, validation, rate limiting, error handling, and secret handling.
+- [x] Review auth, authorization, validation, rate limiting, error handling, and secret handling (findings in `docs/READ_ONLY_AUDIT.md`).
 - [ ] Add or repair automated tests for customer checkout, order status, seller ownership, and admin authorization.
 
 ### P1 — Customer experience
@@ -25,8 +25,8 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. The
 - [ ] Improve accessibility, mobile navigation, loading, empty, and error states.
 
 ### P1 — Commerce correctness
-- [ ] Verify server-side pricing, shipping, stock reservation/decrement, and duplicate-order protection.
-- [ ] Complete Razorpay order creation, signature verification, webhook idempotency, and payment-state reconciliation before advertising online payments.
+- [x] Inspect server-side pricing, shipping, stock decrement, and transaction behavior; add focused regression coverage before calling it complete (see audit).
+- [ ] Complete Razorpay order creation, signature verification, webhook idempotency, and payment-state reconciliation before advertising online payments (current docs indicate only groundwork is complete).
 - [ ] Add return/refund request lifecycle and audit trail.
 - [ ] Add shipping-provider integration behind configuration and tests.
 
@@ -52,5 +52,6 @@ This roadmap tracks work on the isolated `feature/karvio-completion` branch. The
 ## Status
 
 - [x] Created isolated feature branch from `main`.
-- [ ] Baseline CI and read-only deployment checks.
+- [x] Complete read-only source audit and record findings (`docs/READ_ONLY_AUDIT.md`).
+- [ ] Run branch CI and complete read-only deployment checks.
 - [ ] Implementation and regression testing.
