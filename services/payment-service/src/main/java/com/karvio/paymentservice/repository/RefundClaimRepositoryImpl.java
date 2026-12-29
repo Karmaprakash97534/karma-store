@@ -79,7 +79,7 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
         requireClaim(refundId, claimToken);
         if (updatedAt == null) throw new IllegalArgumentException("updatedAt is required");
         Query query = activeClaim(refundId, claimToken);
-        query.addCriteria(Criteria.where("providerRefundId").exists(true).ne(null).ne(""));
+        query.addCriteria(Criteria.where("providerRefundId").exists(true).nin(null, ""));
         Update update = new Update().set("status", RefundStatus.SUCCEEDED)
                 .set("updatedAt", updatedAt).unset("claimedAt").unset("claimToken")
                 .unset("failureReason");
