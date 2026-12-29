@@ -32,7 +32,10 @@ function buildCatalogueImportPlan(rows) {
     const category = String(row?.category || "").trim();
     const brand = String(row?.brand || "").trim();
     const slug = String(row?.slug || slugify(name)).trim().toLowerCase();
-    const price = Number(row?.price);
+    const rawPrice = row?.price;
+    const price = rawPrice === null || rawPrice === undefined || String(rawPrice).trim() === ""
+      ? Number.NaN
+      : Number(rawPrice);
     const image = String(row?.image || "").trim();
     const assetPermissionEvidenceUrl = String(row?.assetPermissionEvidenceUrl || "").trim();
     const brandEvidenceUrl = String(row?.brandEvidenceUrl || "").trim();
