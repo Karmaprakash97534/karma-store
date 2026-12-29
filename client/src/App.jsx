@@ -74,6 +74,7 @@ function StoreApp() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Load saved cart during initial state setup
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
@@ -527,15 +528,16 @@ function StoreApp() {
           </div>
 
           <div className="marketplace-layout">
-            <aside className="marketplace-sidebar" aria-label="Filter products">
-              <div className="sidebar-heading"><strong>Filter by</strong><button type="button" onClick={() => { setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setSearchTerm(""); }}>Clear all</button></div>
+            <button className="mobile-filter-toggle" type="button" aria-expanded={mobileFiltersOpen} aria-controls="marketplace-filter-panel" onClick={() => setMobileFiltersOpen((open) => !open)}><span>☷ Filter & refine</span><span>{mobileFiltersOpen ? "Hide filters −" : "Show filters +"}</span></button>
+            <aside id="marketplace-filter-panel" className={mobileFiltersOpen ? "marketplace-sidebar is-open" : "marketplace-sidebar"} aria-label="Filter products">
+              <div className="sidebar-heading"><strong>Filter by</strong><button type="button" onClick={() => { setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setSearchTerm(""); setShowWishlistOnly(false); setMobileFiltersOpen(false); }}>Clear all</button></div>
               <section className="sidebar-filter"><h3>Category</h3>
                 <button className={selectedCategory === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory("All")}>All products <span>{products.length}</span></button>
                 {marketplaceCategories.map((category) => { const count = products.filter((product) => category.matches.includes(String(product.category || "").toLowerCase()) || category.name.toLowerCase() === String(product.category || "").toLowerCase()).length; return <button key={category.name} className={selectedCategory === category.name ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedCategory(category.name)}>{category.name}<span>{count}</span></button>; })}
               </section>
               <section className="sidebar-filter"><h3>Brand</h3>
                 <button className={selectedBrand === "All" ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand("All")}>All brands</button>
-                {availableBrands.map((brand) => <button key={brand} className={selectedBrand === brand ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand(brand)}>{brand}</button>)}
+                {availableBrands.map((brand) => { const count = products.filter((product) => normalizeBrand(product.brand) === normalizeBrand(brand)).length; return <button key={brand} className={selectedBrand === brand ? "sidebar-choice active" : "sidebar-choice"} type="button" onClick={() => setSelectedBrand(brand)}>{brand}<span>{count}</span></button>; })}
               </section>
               <section className="sidebar-filter"><h3>Price</h3><label className="price-filter-label">Up to ₹{maxPrice.toLocaleString("en-IN")}</label><input aria-label="Maximum price" type="range" min="100" max="50000" step="100" value={maxPrice} onChange={(event) => setMaxPrice(Number(event.target.value))}/><div className="price-range-labels"><span>₹100</span><span>₹50,000+</span></div></section>
               <section className="sidebar-filter"><h3>Customer Reviews</h3>{[4,3,2,1].map((rating) => <button key={rating} type="button" className={minRating === rating ? "sidebar-choice active" : "sidebar-choice"} onClick={() => setMinRating(minRating === rating ? 0 : rating)}><span className="sidebar-stars">{"★".repeat(rating)}{"☆".repeat(5-rating)}</span><span>& up</span></button>)}</section>
