@@ -141,6 +141,101 @@ function createAiRouter({
     }
   }
 
+
+  router.post("/support/answer", async (req, res) => {
+    if (env.AI_SUPPORT_ENABLED !== "true") {
+      return res.status(404).json({ success: false, message: "AI support is not enabled." });
+    }
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (message.length < 3 || message.length > 1000) {
+      return res.status(400).json({ success: false, message: "Enter a message between 3 and 1000 characters." });
+    }
+
+    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").trim().replace(/\\/+$/, "");
+    const serviceToken = String(env.AGENT_SERVICE_TOKEN || "").trim();
+    if (!runtimeUrl || serviceToken.length < 32) {
+      return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
+    }
+
+    const clientKey = req.ip || req.socket.remoteAddress || "unknown";
+    const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\\/+$/, "");
+    const redisToken = String(env.UPSTASH_REDIS_REST_TOKEN || "").trim();
+    const supportWindow = 60_000;
+    const supportLimit = 10;
+    if (redisUrl && redisToken) {
+      try {
+        const digest = require("node:crypto").createHash("sha256").update(clientKey).digest("hex");
+        const response = await redisFetchImpl(`${redisUrl}/pipeline`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${redisToken}` },
+          body: JSON.stringify([[
+            "EVAL", REDIS_RATE_LIMIT_SCRIPT, "1", `karvio:ai:support:${digest}`,
+            String(supportWindow), String(supportLimit),
+          ]]),
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!response.ok) throw new Error("Support rate limiter unavailable");
+        const data = await response.json();
+        const result = Array.isArray(data) ? data[0]?.result : null;
+        if (!Array.isArray(result) || !Number.isFinite(Number(result[0])) || !Number.isFinite(Number(result[1]))) {
+          throw new Error("Invalid support rate-limit response");
+        }
+        if (Number(result[0]) > supportLimit) {
+          res.set("Retry-After", String(Math.max(1, Math.ceil(Number(result[1]) / 1000))));
+          return res.status(429).json({ success: false, message: "Too many support messages. Please try again shortly." });
+        }
+      } catch {
+        return res.status(503).json({ success: false, message: "AI support rate limiter is temporarily unavailable." });
+      }
+    } else {
+      if (env.NODE_ENV === "production") {
+        return res.status(503).json({ success: false, message: "AI support rate limiter is not configured." });
+      }
+      const timestamp = now();
+      let bucket = requestBuckets.get(`support:${clientKey}`);
+      if (!bucket || timestamp >= bucket.resetAt) bucket = { count: 0, resetAt: timestamp + supportWindow };
+      bucket.count += 1;
+      requestBuckets.set(`support:${clientKey}`, bucket);
+      if (bucket.count > supportLimit) {
+        res.set("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - timestamp) / 1000))));
+        return res.status(429).json({ success: false, message: "Too many support messages. Please try again shortly." });
+      }
+    }
+
+    const requestId = randomUUID();
+    res.set("X-Request-ID", requestId);
+    try {
+      const response = await fetchImpl(`${runtimeUrl}/internal/v1/support/answer`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${serviceToken}`,
+          "x-request-id": requestId,
+        },
+        body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(6500),
+      });
+      if (!response.ok) {
+        return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
+      }
+      const result = await response.json();
+      if (!result || typeof result.answer !== "string" || result.answer.length > 3000 ||
+          typeof result.intent !== "string" || typeof result.escalation_required !== "boolean" ||
+          typeof result.request_id !== "string") {
+        return res.status(502).json({ success: false, message: "AI support returned an invalid response." });
+      }
+      return res.json({
+        success: true,
+        request_id: requestId,
+        answer: result.answer,
+        intent: result.intent,
+        escalation_required: result.escalation_required,
+      });
+    } catch {
+      return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
+    }
+  });
+
   router.post("/shopping/search", (req, res) =>
     forwardShoppingRequest("/internal/v1/shopping/search", req, res));
   router.post("/shopping/recommend", (req, res) =>
