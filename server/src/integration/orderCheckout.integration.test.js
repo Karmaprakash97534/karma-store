@@ -177,9 +177,8 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal((await Order.findById(cancellableOrder._id).lean()).status, "Cancelled");
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
     
-    // Checkout attempts are limited per client IP after request validation.
-    // Three checkout attempts above reached the limiter; 17 more reach the
-    // configured limit of 20, and the next attempt must receive HTTP 429.
+    // Start with a clean bucket, then verify the configured 20-attempt
+    // checkout limit and Retry-After response deterministically.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
     const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
     await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
