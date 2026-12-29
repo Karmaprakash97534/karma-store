@@ -17,6 +17,7 @@ The deployed URLs may change as hosting is updated. A successful health response
 ### Customer storefront — React
 - Product catalogue with product search, filtering, and sorting.
 - Product details, size selection, and stock-aware shopping flow.
+- KARVIO AI shopping assistant (optional OpenAI Responses API integration) grounded in active, approved catalogue items.
 - Shopping cart persisted in browser local storage.
 - Cash on Delivery (COD) checkout and order creation.
 - Order tracking/status flow supported by the API.
@@ -163,6 +164,8 @@ The current deployment guide covers the React storefront on Vercel and the Expre
 ## Current limitations and next milestones
 
 - Checkout currently supports **Cash on Delivery only**. Razorpay or another online payment gateway is not implemented.
+- KARVIO AI requires `OPENAI_API_KEY` and `OPENAI_MODEL` on the backend. It remains unavailable until both are configured; API usage is billed separately by the provider. See [AI assistant setup](./docs/AI_ASSISTANT.md).
+- The AI endpoint currently applies an in-process IP limit. Replace it with a shared persistent limiter before scaling to multiple API instances.
 - Replace shared admin-password access with proper identity, role-based permissions, secure sessions/tokens, MFA where appropriate, rate limiting, and audit logs.
 - Add production-grade customer accounts, password recovery, and account security.
 - Complete returns/refunds, shipping-provider integration, transactional notifications, seller payouts, and marketplace dispute workflows.
