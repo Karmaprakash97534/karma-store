@@ -8,12 +8,19 @@ const {
   verifyPassword,
   signAccessToken,
 } = require("../utils/customerAuth");
+const {
+  createPasswordResetToken,
+  hashPasswordResetToken,
+  sendPasswordResetEmail,
+} = require("../utils/customerPasswordReset");
 const { createRateLimitKey, consumeRateLimit, clearRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
 const WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 8;
 const REGISTER_LIMIT = 5;
+const PASSWORD_RESET_LIMIT = 3;
+const PASSWORD_RESET_GENERIC_MESSAGE = "If an account exists for that email, password reset instructions will be sent.";
 
 function normalizeInput(body = {}) {
   return {
@@ -132,6 +139,96 @@ router.post("/login", async (req, res) => {
   } catch (error) {
     console.error("Customer login error:", error.message);
     return res.status(500).json({ success: false, message: "Login could not be completed." });
+  }
+});
+
+
+router.post("/forgot-password", async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    return res.status(400).json({ success: false, message: "Enter a valid email address." });
+  }
+
+  const ipLimitKey = await checkLimit(req, res, "customer-reset-ip", req.ip || "unknown", PASSWORD_RESET_LIMIT);
+  if (!ipLimitKey) return;
+  const emailLimitKey = await checkLimit(req, res, "customer-reset-email", email, PASSWORD_RESET_LIMIT);
+  if (!emailLimitKey) return;
+
+  try {
+    const customer = await Customer.findOne({ email, status: "active" });
+    if (!customer) {
+      return res.status(202).json({ success: true, message: PASSWORD_RESET_GENERIC_MESSAGE });
+    }
+
+    const reset = createPasswordResetToken();
+    await Customer.updateOne(
+      { _id: customer._id, status: "active" },
+      {
+        $set: {
+          passwordResetTokenHash: reset.tokenHash,
+          passwordResetExpiresAt: reset.expiresAt,
+        },
+      }
+    );
+
+    try {
+      await sendPasswordResetEmail({ email: customer.email, token: reset.token });
+    } catch (deliveryError) {
+      // Remove an unusable token when delivery fails. Never log the address or token.
+      await Customer.updateOne(
+        { _id: customer._id, passwordResetTokenHash: reset.tokenHash },
+        { $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 } }
+      );
+      console.error("Customer password reset email delivery failed:", deliveryError.message);
+    }
+    return res.status(202).json({ success: true, message: PASSWORD_RESET_GENERIC_MESSAGE });
+  } catch (error) {
+    console.error("Customer password reset request failed:", error.message);
+    return res.status(202).json({ success: true, message: PASSWORD_RESET_GENERIC_MESSAGE });
+  }
+});
+
+router.post("/reset-password", async (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const tokenHash = hashPasswordResetToken(token);
+  if (!tokenHash || password.length < 12 || password.length > 128) {
+    return res.status(400).json({
+      success: false,
+      message: "The reset link is invalid or expired, or the new password does not meet the requirements.",
+    });
+  }
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const result = await Customer.updateOne(
+      {
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { $gt: new Date() },
+        status: "active",
+      },
+      {
+        $set: {
+          passwordHash,
+          passwordChangedAt: new Date(),
+        },
+        $unset: {
+          passwordResetTokenHash: 1,
+          passwordResetExpiresAt: 1,
+        },
+        $inc: { sessionVersion: 1 },
+      }
+    );
+    if (result.modifiedCount !== 1) {
+      return res.status(400).json({
+        success: false,
+        message: "The reset link is invalid or expired, or the new password does not meet the requirements.",
+      });
+    }
+    return res.json({ success: true, message: "Password updated. Please sign in with your new password." });
+  } catch (error) {
+    console.error("Customer password reset failed:", error.message);
+    return res.status(500).json({ success: false, message: "Password could not be updated. Please try again." });
   }
 });
 
