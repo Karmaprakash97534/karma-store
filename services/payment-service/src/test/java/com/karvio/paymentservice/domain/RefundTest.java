@@ -29,7 +29,7 @@ class RefundTest {
         refund.attachProviderRefundId("rfnd_123");
         refund.markSucceeded();
         assertEquals(RefundStatus.SUCCEEDED, refund.getStatus());
-        assertThrows(IllegalStateException.class, refund::markFailed);
+        assertThrows(IllegalStateException.class, () -> refund.markFailed("late failure"));
     }
 
     @Test
