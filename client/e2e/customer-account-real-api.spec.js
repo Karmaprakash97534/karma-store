@@ -1,3 +1,4 @@
+/* global process */
 import { expect, test } from "@playwright/test";
 
 const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
