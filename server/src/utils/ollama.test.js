@@ -237,3 +237,25 @@ test("rejects model responses containing more than ten suggestions", async () =>
     else process.env.OLLAMA_BASE_URL = previousUrl;
   }
 });
+
+test("rejects valid JSON that is not an object with a testCases array", async () => {
+  const previousFetch = global.fetch;
+  const previousUrl = process.env.OLLAMA_BASE_URL;
+  process.env.OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+  try {
+    for (const responseBody of ["null", "[]", "42", JSON.stringify({ other: [] })]) {
+      global.fetch = async () => ({
+        ok: true,
+        json: async () => ({ response: responseBody })
+      });
+      await assert.rejects(
+        generateTestSuggestions({ module: "product", requirement: "Validate product details" }),
+        (error) => error.statusCode === 502 && /expected test-case format/i.test(error.message)
+      );
+    }
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.OLLAMA_BASE_URL;
+    else process.env.OLLAMA_BASE_URL = previousUrl;
+  }
+});
