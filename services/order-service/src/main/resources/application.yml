@@ -6,7 +6,7 @@ karvio:
     # Must match the Identity Service secret exactly.
     jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
   services:
-    product-base-url: ${PRODUCT_SERVICE_URL:http://localhost:8081}
+    product-base-url: ${PRODUCT_SERVICE_URL:http://karvio-product-service}
     # Set the same high-entropy value in both services. No insecure default.
     product-service-token: ${PRODUCT_SERVICE_TOKEN:}
     # Shared only with Payment Service for signed-by-secret internal callbacks.
