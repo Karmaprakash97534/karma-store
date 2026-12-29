@@ -25,6 +25,8 @@ test("customer access token is signed, role-scoped, and rejects tampering", () =
     const payload = verifyAccessToken(token);
     assert.equal(payload.sub, "507f1f77bcf86cd799439011");
     assert.equal(payload.role, "customer");
+    assert.equal(payload.sv, 0);
+    assert.equal(verifyAccessToken(signAccessToken("507f1f77bcf86cd799439011", 3)).sv, 3);
     assert.equal(payload.exp - payload.iat, 60 * 60);
     assert.equal(verifyAccessToken(token + "tampered"), null);
     assert.equal(verifyAccessToken("not-a-token"), null);
