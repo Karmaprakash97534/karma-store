@@ -301,8 +301,17 @@ router.post("/", async (req, res) => {
       },
     });
   } catch (error) {
-    if (error.code === 11000 && idempotencyKey) {
-      const existingOrder = await Order.findOne({ idempotencyKey }).lean();
+    // A concurrent request with the same key can lose a stock/write race
+    // before the unique order index is reached. Re-check the durable order
+    // record after every failed transaction so the retry converges on the
+    // winner instead of returning a misleading stock-conflict response.
+    if (idempotencyKey) {
+      let existingOrder = null;
+      try {
+        existingOrder = await Order.findOne({ idempotencyKey }).lean();
+      } catch (lookupError) {
+        console.error("Checkout idempotency recovery lookup failed:", lookupError.message);
+      }
       if (existingOrder) {
         if (existingOrder.idempotencyRequestHash !== idempotencyRequestHash) {
           return res.status(409).json({ success: false, message: "Checkout key pehle kisi different cart ke liye use ho chuki hai." });
