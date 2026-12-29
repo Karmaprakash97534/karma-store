@@ -2,6 +2,7 @@ package com.karvio.paymentservice.service;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -9,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.karvio.paymentservice.domain.Payment;
 import com.karvio.paymentservice.domain.PaymentStatus;
 import com.karvio.paymentservice.domain.PaymentWebhookEvent;
+import com.karvio.paymentservice.repository.PaymentRepository;
 
 /**
  * Consumes durably stored Razorpay webhook events. Provider signatures are verified
@@ -18,13 +20,12 @@ import com.karvio.paymentservice.domain.PaymentWebhookEvent;
 public class RazorpayWebhookProcessor {
     private static final int BATCH_SIZE = 10;
     private final PaymentWebhookService webhookService;
-    private final com.karvio.paymentservice.repository.PaymentRepository paymentRepository;
+    private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
 
-    public RazorpayWebhookProcessor(
-            PaymentWebhookService webhookService,
-            com.karvio.paymentservice.repository.PaymentRepository paymentRepository,
-            ObjectMapper objectMapper) {
+    public RazorpayWebhookProcessor(PaymentWebhookService webhookService,
+                                    PaymentRepository paymentRepository,
+                                    ObjectMapper objectMapper) {
         this.webhookService = webhookService;
         this.paymentRepository = paymentRepository;
         this.objectMapper = objectMapper;
@@ -77,25 +78,34 @@ public class RazorpayWebhookProcessor {
 
         String eventType = event.getEventType();
         if ("payment.captured".equals(eventType)) {
-            if (payment.getStatus() == PaymentStatus.CAPTURED) return;
-            if (payment.getStatus() == PaymentStatus.FAILED) {
-                throw new IllegalStateException("Captured event conflicts with terminal failed payment");
+            // Capture is authoritative even if a delayed failure webhook was processed first.
+            boolean changed = paymentRepository.transitionFromStatuses(providerOrderId,
+                    Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED, PaymentStatus.FAILED),
+                    PaymentStatus.CAPTURED, providerPaymentId);
+            if (!changed && !isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.CAPTURED)) {
+                throw new IllegalStateException("Payment state changed concurrently; capture was not applied");
             }
-            payment.attachProviderPayment(providerPaymentId);
-            payment.transitionTo(PaymentStatus.CAPTURED);
-            paymentRepository.save(payment);
             return;
         }
         if ("payment.failed".equals(eventType)) {
-            // A delayed failure notification must never reverse confirmed captured funds.
-            if (payment.getStatus() == PaymentStatus.CAPTURED) return;
-            if (payment.getStatus() == PaymentStatus.FAILED) return;
-            payment.attachProviderPayment(providerPaymentId);
-            payment.transitionTo(PaymentStatus.FAILED);
-            paymentRepository.save(payment);
+            // Conditional update excludes CAPTURED, so a late failure can never downgrade it.
+            boolean changed = paymentRepository.transitionFromStatuses(providerOrderId,
+                    Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED),
+                    PaymentStatus.FAILED, providerPaymentId);
+            if (!changed && !isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.FAILED)
+                    && !isAlreadyInState(providerOrderId, providerPaymentId, PaymentStatus.CAPTURED)) {
+                throw new IllegalStateException("Payment state changed concurrently; failure was not applied");
+            }
             return;
         }
         throw new IllegalArgumentException("Unsupported Razorpay event type: " + eventType);
+    }
+
+    private boolean isAlreadyInState(String providerOrderId, String providerPaymentId, PaymentStatus status) {
+        return paymentRepository.findByProviderOrderId(providerOrderId)
+                .filter(payment -> payment.getStatus() == status)
+                .filter(payment -> providerPaymentId.equals(payment.getProviderPaymentId()))
+                .isPresent();
     }
 
     private static String requiredText(JsonNode node, String field) {
