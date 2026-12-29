@@ -5,6 +5,7 @@ import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
 import CustomerAccount from "./CustomerAccount";
+import CustomerPasswordRecovery from "./CustomerPasswordRecovery";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
