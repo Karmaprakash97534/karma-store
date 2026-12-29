@@ -19,7 +19,7 @@ Spring Boot 3.5.7 / Java 21 service that isolates payment orchestration from the
 
 ## Refund safety boundary
 
-The refund aggregate is currently a domain foundation only. It is not exposed through an API, persisted by a repository, sent to Razorpay, or allowed to update the Payment aggregate. Before enabling refunds, implement atomic cumulative-refund limits against captured payment value, provider idempotency/reconciliation, authenticated authorization, webhook handling, and Order Service synchronization. Never treat a refund request as a completed refund.
+The refund domain, MongoDB refund persistence, cumulative accounting reservations, and fenced worker-claim foundation are implemented on the stacked refund branches. They are not exposed through a customer-facing API and do not call Razorpay. Refund execution still requires the provider adapter, authenticated authorization, provider webhook/reconciliation handling, and Order Service synchronization. Never treat a REQUESTED or PROCESSING refund as completed.
 
 ## Configuration
 
@@ -58,3 +58,12 @@ This is an internal persistence foundation only. It is not yet connected to a re
 
 
 Refund worker claims are an execution-safety foundation only. No scheduled provider worker or Razorpay refund API call is enabled by this change. A reclaimed provider request must use the stable refund operation ID as the provider idempotency key and reconcile ambiguous outcomes before any repeat call.
+
+
+### Refund provider port contract
+
+- `RefundProvider` defines the provider boundary for create-or-replay and fetch operations; no controller or scheduled worker invokes it yet.
+- `RefundProviderRequest` is immutable and derives a deterministic, URL-safe provider idempotency key from the permanent KARVIO refund operation ID.
+- The same refund operation must reuse the exact same amount, provider payment ID, currency, and idempotency key on every retry. A different logical refund requires a different operation ID.
+- `RefundProviderResult` keeps provider status separate from KARVIO refund status; `PENDING` must never be treated as a completed refund.
+- Razorpay documents `X-Refund-Idempotency` for safe refund retries. The concrete HTTP adapter, timeout/reconciliation policy, provider webhook mapping, and sandbox verification are not implemented by this contract-only change.
