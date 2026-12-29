@@ -17,13 +17,15 @@ import com.karvio.paymentservice.repository.PaymentRepository;
 class RazorpayWebhookProcessorTest {
     private PaymentWebhookService webhookService;
     private PaymentRepository paymentRepository;
+    private OrderPaymentStatusClient orderPaymentStatusClient;
     private RazorpayWebhookProcessor processor;
 
     @BeforeEach
     void setUp() {
         webhookService = mock(PaymentWebhookService.class);
         paymentRepository = mock(PaymentRepository.class);
-        processor = new RazorpayWebhookProcessor(webhookService, paymentRepository, new ObjectMapper());
+        orderPaymentStatusClient = mock(OrderPaymentStatusClient.class);
+        processor = new RazorpayWebhookProcessor(webhookService, paymentRepository, new ObjectMapper(), orderPaymentStatusClient);
     }
 
     @Test
@@ -40,6 +42,7 @@ class RazorpayWebhookProcessorTest {
                 eq(Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED, PaymentStatus.FAILED)),
                 eq(PaymentStatus.CAPTURED), eq("pay_1"));
         verify(paymentRepository, never()).save(any());
+        verify(orderPaymentStatusClient).synchronize("order-1", 12500, "INR", "pay_1", "CAPTURED");
         verify(webhookService).markProcessed("evt-1", "claim-1");
     }
 
@@ -54,6 +57,7 @@ class RazorpayWebhookProcessorTest {
                 eq(Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED)),
                 eq(PaymentStatus.FAILED), eq("pay_1"));
         verify(paymentRepository, never()).save(any());
+        verify(orderPaymentStatusClient).synchronize("order-1", 12500, "INR", "pay_1", "CAPTURED");
         verify(webhookService).markProcessed("evt-1", "claim-1");
     }
 
