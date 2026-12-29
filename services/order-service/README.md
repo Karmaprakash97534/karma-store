@@ -24,7 +24,7 @@ The create request accepts only product IDs and quantities:
 }
 ```
 
-The Order Service calls the Product Service at `PRODUCT_SERVICE_URL` (default `http://localhost:8081`) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
+The Order Service calls the Product Service at `PRODUCT_SERVICE_URL` (default `http://localhost:8081`) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. The internal purchase lookup requires the shared `PRODUCT_SERVICE_TOKEN` in the `X-Karvio-Service-Token` header. The HTTP client uses bounded connect/read timeouts (`PRODUCT_SERVICE_CONNECT_TIMEOUT`, default 2s; `PRODUCT_SERVICE_READ_TIMEOUT`, default 3s). Configure the same high-entropy `PRODUCT_SERVICE_TOKEN` in both Order Service and Product Service. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
 
 ## Run
 
