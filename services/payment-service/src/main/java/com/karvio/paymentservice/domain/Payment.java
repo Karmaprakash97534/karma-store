@@ -2,7 +2,9 @@ package com.karvio.paymentservice.domain;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.CompoundIndexes;
@@ -27,6 +29,8 @@ public class Payment {
     private long pendingRefundAmountPaise;
     /** Active refundId -> reserved paise; removed atomically on terminal accounting. */
     private Map<String, Long> refundReservations = new HashMap<>();
+    /** Permanent refund operation IDs; retained after release or completion to prevent reuse. */
+    private Set<String> refundOperationIds = new HashSet<>();
     private String currency;
     private PaymentStatus status;
     private String provider;
@@ -52,6 +56,7 @@ public class Payment {
         this.refundedAmountPaise = 0L;
         this.pendingRefundAmountPaise = 0L;
         this.refundReservations = new HashMap<>();
+        this.refundOperationIds = new HashSet<>();
         this.currency = currency;
         this.idempotencyKey = idempotencyKey;
         this.status = PaymentStatus.CREATED;
@@ -104,6 +109,7 @@ public class Payment {
     public long getRefundedAmountPaise() { return refundedAmountPaise; }
     public long getPendingRefundAmountPaise() { return pendingRefundAmountPaise; }
     public Map<String, Long> getRefundReservations() { return refundReservations; }
+    public Set<String> getRefundOperationIds() { return refundOperationIds; }
     public String getCurrency() { return currency; }
     public PaymentStatus getStatus() { return status; }
     public String getProvider() { return provider; }
