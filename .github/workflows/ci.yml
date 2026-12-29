@@ -36,7 +36,7 @@ jobs:
           echo "Vite did not become ready."
           exit 1
       - name: Run customer account browser tests
-        run: npm exec --prefix client -- playwright test --config client/playwright.config.js
+        run: npm exec --prefix client -- playwright test --config client/playwright.config.js client/e2e/customer-account.spec.js
       - name: Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
