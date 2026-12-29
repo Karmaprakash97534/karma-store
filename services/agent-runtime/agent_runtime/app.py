@@ -88,7 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ) from exc
 
         products, ranking_source = await rank_catalogue_products(
-            provider, payload.query, result["products"]
+            app.state.provider, payload.query, result["products"]
         )
         if not products:
             answer = f'No published catalogue products matched "{payload.query}". Try a different product name, brand or category.'
