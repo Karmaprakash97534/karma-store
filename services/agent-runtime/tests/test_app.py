@@ -18,10 +18,29 @@ def make_client(**overrides):
 
 def test_health_endpoints_do_not_require_service_auth():
     client = make_client()
+
+    class ReadyCatalogue:
+        async def check_ready(self):
+            return True
+
+    client.app.state.catalogue_client = ReadyCatalogue()
     assert client.get("/health/live").json() == {"status": "alive"}
     ready = client.get("/health/ready")
     assert ready.status_code == 200
     assert ready.json()["provider"] == "mock"
+    assert ready.json()["catalogue"] == "ready"
+
+
+def test_readiness_returns_503_when_catalogue_dependency_is_unavailable():
+    client = make_client()
+
+    class UnavailableCatalogue:
+        async def check_ready(self):
+            return False
+
+    client.app.state.catalogue_client = UnavailableCatalogue()
+    response = client.get("/health/ready")
+    assert response.status_code == 503
 
 
 def test_generate_requires_service_token():
