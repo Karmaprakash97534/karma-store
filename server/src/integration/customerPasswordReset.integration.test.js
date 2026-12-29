@@ -72,7 +72,7 @@ test("customer password recovery is non-enumerating, single-use, expires, and re
     assert.ok(sentEmail, "a configured email provider should receive a reset message");
     assert.equal(sentEmail.to[0], email);
     assert.equal(sentEmail.text.includes(password), false);
-    const resetUrlMatch = sentEmail.text.match(/https:\\/\\/[^\\s]+/);
+    const resetUrlMatch = sentEmail.text.match(/https:\/\/\S+/);
     assert.ok(resetUrlMatch, "email must contain an HTTPS reset link");
     const resetToken = new URL(resetUrlMatch[0]).searchParams.get("token");
     assert.ok(resetToken);
