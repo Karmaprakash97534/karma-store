@@ -3,6 +3,7 @@ package com.karvio.paymentservice.provider;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -13,6 +14,7 @@ import org.springframework.web.client.RestClientException;
  * exposed through a controller; callers must persist the refund intent first.
  */
 @Component
+@ConditionalOnProperty(prefix = "karvio.payment.razorpay.refunds", name = "enabled", havingValue = "true")
 public class RazorpayRefundProvider implements RefundProvider {
     private final RestClient restClient;
 
