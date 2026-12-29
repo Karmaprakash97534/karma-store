@@ -1,6 +1,8 @@
 package com.karvio.order.catalogue;
 
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -13,8 +15,21 @@ public class ProductPricingClient {
     private final RestClient client;
 
     public ProductPricingClient(RestClient.Builder builder,
-            @Value("${karvio.services.product-base-url:http://localhost:8081}") String baseUrl) {
-        this.client = builder.baseUrl(baseUrl).build();
+            @Value("${karvio.services.product-base-url:http://localhost:8081}") String baseUrl,
+            @Value("${karvio.services.product-service-token:}") String serviceToken,
+            @Value("${karvio.services.product-connect-timeout:2s}") Duration connectTimeout,
+            @Value("${karvio.services.product-read-timeout:3s}") Duration readTimeout) {
+        if (serviceToken == null || serviceToken.isBlank()) {
+            throw new IllegalStateException("PRODUCT_SERVICE_TOKEN must be configured for Order Service");
+        }
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(connectTimeout);
+        requestFactory.setReadTimeout(readTimeout);
+        this.client = builder.clone()
+                .baseUrl(baseUrl)
+                .requestFactory(requestFactory)
+                .defaultHeader("X-Karvio-Service-Token", serviceToken)
+                .build();
     }
 
     public ProductPrice getPurchasableProduct(String productId) {
