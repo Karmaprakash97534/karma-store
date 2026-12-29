@@ -1,0 +1,42 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { summarizeCatalogue } = require("./catalogueAudit");
+
+test("catalogue audit counts missing brands, missing images and placeholders", () => {
+  const report = summarizeCatalogue([
+    { name: "Unbranded item", slug: "unbranded", active: true, brand: "", image: "" },
+    { name: "Placeholder item", slug: "placeholder", active: true, brand: "Demo", image: "https://placehold.co/600x600" },
+    { name: "Inactive item", slug: "inactive", active: false, brand: "", image: "" },
+  ]);
+
+  assert.equal(report.activeProductCount, 2);
+  assert.equal(report.inactiveProductCount, 1);
+  assert.equal(report.missingBrandCount, 1);
+  assert.equal(report.missingImageCount, 1);
+  assert.equal(report.placeholderImageCount, 1);
+  assert.equal(report.distinctBrandCount, 1);
+  assert.equal(report.unverifiedBrandCount, 1);
+});
+
+test("catalogue audit normalizes brand names and only counts evidence-backed verified brands", () => {
+  const report = summarizeCatalogue([
+    { name: "A", active: true, brand: " ACME India ", image: "https://cdn.example.com/a.jpg" },
+    { name: "B", active: true, brand: "acme india", image: "https://cdn.example.com/b.jpg" },
+    { name: "C", active: true, brand: "Pending Brand", image: "https://cdn.example.com/c.jpg" },
+  ], [
+    { name: "Acme India", normalizedName: "acme india", verificationStatus: "verified", evidenceUrl: "https://brand.example.com" },
+    { name: "Pending Brand", normalizedName: "pending brand", verificationStatus: "verified", evidenceUrl: "" },
+  ]);
+
+  assert.equal(report.distinctBrandCount, 2);
+  assert.equal(report.verifiedBrandCount, 1);
+  assert.equal(report.unverifiedBrandCount, 1);
+  assert.equal(report.brands.find((brand) => brand.name === "ACME India").productCount, 2);
+});
+
+test("catalogue audit handles an empty catalogue", () => {
+  const report = summarizeCatalogue([]);
+  assert.equal(report.activeProductCount, 0);
+  assert.equal(report.distinctBrandCount, 0);
+  assert.deepEqual(report.brands, []);
+});
