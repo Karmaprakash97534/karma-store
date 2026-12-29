@@ -24,20 +24,20 @@ The create request accepts only product IDs and quantities. Clients should send 
 }
 ```
 
-The Order Service calls the Product Service at `PRODUCT_SERVICE_URL` (default `http://localhost:8081`) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. The internal purchase lookup requires the shared `PRODUCT_SERVICE_TOKEN` in the `X-Karvio-Service-Token` header. The HTTP client uses bounded connect/read timeouts (`PRODUCT_SERVICE_CONNECT_TIMEOUT`, default 2s; `PRODUCT_SERVICE_READ_TIMEOUT`, default 3s). Configure the same high-entropy `PRODUCT_SERVICE_TOKEN` in both Order Service and Product Service. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
+The Order Service calls the Product Service through Eureka using Spring Cloud LoadBalancer (`http://karvio-product-service` by default; override with `PRODUCT_SERVICE_URL` for isolated troubleshooting) and uses the returned approved product name and price. Client-supplied product names and prices are not part of the request contract. Totals are calculated by the Order Service. Missing/unapproved products return 422; catalogue outages return 503. The internal purchase lookup requires the shared `PRODUCT_SERVICE_TOKEN` in the `X-Karvio-Service-Token` header. The HTTP client uses bounded connect/read timeouts (`PRODUCT_SERVICE_CONNECT_TIMEOUT`, default 2s; `PRODUCT_SERVICE_READ_TIMEOUT`, default 3s). Configure the same high-entropy `PRODUCT_SERVICE_TOKEN` in both Order Service and Product Service. Product Service currently exposes a read-only catalogue and does not contain stock quantities, so inventory reservation and availability checks are not implemented.
 
 When an idempotency key is supplied, the Order Service stores a SHA-256 fingerprint of the ordered product-ID/quantity payload. Repeating the same key and payload returns the original order; reusing that key with a different payload returns HTTP 409 (`IDEMPOTENCY_KEY_REUSED`). A unique partial compound MongoDB index on `(customerId, idempotencyKey)` closes concurrent insert races. Requests without an idempotency key remain supported for backward compatibility but are not protected against client retries.
 
 ## Run
 
-Requires JDK 21, Maven 3.9+, MongoDB, and the Product Service.
+Requires JDK 21, Maven 3.9+, MongoDB, Eureka Discovery Server, and the Product Service registered as `karvio-product-service`.
 
 ```bash
 mvn test
 mvn spring-boot:run
 ```
 
-Configure `ORDER_MONGODB_URI`, `PRODUCT_SERVICE_URL`, `PRODUCT_SERVICE_TOKEN`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Set `PRODUCT_SERVICE_TOKEN` to the identical high-entropy secret in Product Service. Never commit credentials.
+Configure `ORDER_MONGODB_URI`, `EUREKA_SERVER_URL`, `PRODUCT_SERVICE_URL` (only when overriding discovery), `PRODUCT_SERVICE_TOKEN`, and the same strong `KARVIO_JWT_SECRET` used by Identity Service through the environment. Set `PRODUCT_SERVICE_TOKEN` to the identical high-entropy secret in Product Service. Never commit credentials.
 
 ## Idempotency index rollout
 
