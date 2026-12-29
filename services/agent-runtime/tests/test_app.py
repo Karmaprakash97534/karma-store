@@ -1,3 +1,39 @@
+from pydantic import ValidationError
+
+from agent_runtime.schemas import CatalogueProduct
+
+
+def test_catalogue_product_rejects_unsafe_field_sizes_and_values():
+    valid = {
+        "id": "product-1",
+        "name": "Blue Shirt",
+        "slug": "blue-shirt",
+        "category": "Fashion",
+        "brand": "Demo",
+        "description": "Cotton shirt",
+        "price": 799,
+        "stock": 3,
+        "image": "",
+        "images": [],
+        "sizes": ["M", "L"],
+    }
+    assert CatalogueProduct(**valid).name == "Blue Shirt"
+
+    for field, value in (
+        ("name", "x" * 161),
+        ("description", "x" * 1201),
+        ("images", ["image"] * 11),
+        ("sizes", ["size"] * 21),
+        ("price", -1),
+        ("stock", -1),
+    ):
+        invalid = {**valid, field: value}
+        try:
+            CatalogueProduct(**invalid)
+            assert False, f"Expected {field} validation to fail"
+        except ValidationError:
+            pass
+
 from fastapi.testclient import TestClient
 
 from agent_runtime.app import create_app
