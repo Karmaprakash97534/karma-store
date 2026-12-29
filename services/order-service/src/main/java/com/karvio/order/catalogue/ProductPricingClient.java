@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import com.karvio.order.service.ProductCatalogueUnavailableException;
+import com.karvio.order.service.ProductNotAvailableException;
 
 @Component
 public class ProductPricingClient {
