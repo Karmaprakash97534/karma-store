@@ -8,7 +8,7 @@ const REDIS_RATE_LIMIT_SCRIPT = [
   "if count == 1 then redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1])) end",
   "local ttl = redis.call('PTTL', KEYS[1])",
   "return {count, ttl}",
-].join("\\n");
+].join("\n");
 
 
 function createAiRouter({
