@@ -126,6 +126,13 @@ test("customer order history is private, paginated, and excludes delivery detail
     assert.equal(String(resultA.body.orders[0]._id), String(createdOrders[0]._id));
     assert.equal(resultA.body.orders[0].items[0].name, "Customer A Test Product");
 
+    const malformedPage = await requestOrders(signAccessToken(customerB._id), "?page=1oops");
+    assert.equal(malformedPage.status, 400, "malformed page values must be rejected");
+    const fractionalLimit = await requestOrders(signAccessToken(customerB._id), "?limit=1.5");
+    assert.equal(fractionalLimit.status, 400, "fractional page sizes must be rejected");
+    const unsafePage = await requestOrders(signAccessToken(customerB._id), "?page=9007199254740992");
+    assert.equal(unsafePage.status, 400, "unsafe page values must be rejected");
+
     const resultB = await requestOrders(signAccessToken(customerB._id), "?limit=1&page=1");
     assert.equal(resultB.status, 200);
     assert.equal(resultB.body.pagination.total, 2);
