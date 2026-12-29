@@ -244,7 +244,8 @@ test("authenticated checkout persists verified customer ownership and guest chec
   let product;
   const createdOrderIds = [];
   let checkoutRateLimitCollection;
-  const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
+  const checkoutTestIp = "198.51.100.44";
+  const checkoutRateLimitKey = createRateLimitKey("checkout", checkoutTestIp);
 
   try {
     await mongoose.connect(uri);
@@ -276,6 +277,7 @@ test("authenticated checkout persists verified customer ownership and guest chec
     });
 
     const app = express();
+    app.set("trust proxy", true);
     app.use(express.json());
     app.use("/api/v1/customers", customerRoutes);
     app.use("/api/v1/orders", orderRoutes);
@@ -303,6 +305,7 @@ test("authenticated checkout persists verified customer ownership and guest chec
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${signAccessToken(customer._id)}`,
+        "x-forwarded-for": checkoutTestIp,
       },
       body: JSON.stringify(checkoutPayload),
     });
@@ -340,7 +343,7 @@ test("authenticated checkout persists verified customer ownership and guest chec
     delete guestPayload.customerId;
     const guestResponse = await fetch(`${base}/api/v1/orders`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-forwarded-for": checkoutTestIp },
       body: JSON.stringify(guestPayload),
     });
     const guestBody = await guestResponse.json();
