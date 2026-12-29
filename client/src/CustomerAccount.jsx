@@ -59,7 +59,10 @@ export default function CustomerAccount() {
         if (cancelled) return;
         setCustomer(profile.customer);
       } catch (profileError) {
-        if (!cancelled) setError(profileError.message || "Account profile could not be loaded.");
+        if (!cancelled) {
+          setError(profileError.message || "Account profile could not be loaded.");
+          setLoadingAccount(false);
+        }
         return;
       }
 
