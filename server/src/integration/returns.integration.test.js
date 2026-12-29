@@ -224,7 +224,10 @@ test("customer returns require delivered orders and refunds require an external 
     const customerTrackingAfterInspection = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`, { headers: { "x-forwarded-for": "198.51.100.17" } });
     const customerTrackingBody = await customerTrackingAfterInspection.json();
     assert.equal(customerTrackingAfterInspection.status, 200);
-    const customerReturn = customerTrackingBody.order.returnRequests[0];
+    const customerReturn = customerTrackingBody.order.returnRequests.find(
+      (request) => String(request._id) === String(returnId)
+    );
+    assert.ok(customerReturn, "customer tracking should include the return request that was inspected");
     assert.equal(customerReturn.status, "Received");
     assert.equal(customerReturn.adminNote, undefined, "internal admin notes must not be exposed to customers");
     assert.equal(customerReturn.inspectionNote, undefined, "internal inspection notes must not be exposed to customers");
