@@ -143,7 +143,7 @@ router.get("/orders", requireCustomer, async (req, res) => {
 
     const [orders, total] = await Promise.all([
       Order.find(filter)
-        .select("_id createdAt status items subtotal shippingFee total paymentMethod paymentStatus deliveredAt")
+        .select("_id createdAt status items.productId items.name items.image items.price items.size items.quantity items.fulfillmentStatus subtotal shippingFee total paymentMethod paymentStatus deliveredAt")
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
