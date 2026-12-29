@@ -19,9 +19,9 @@ public class OrderService {
         this.repository = repository;
     }
 
-    public OrderDocument create(CreateOrderRequest request, String idempotencyKey) {
+    public OrderDocument create(CreateOrderRequest request, String authenticatedCustomerId, String idempotencyKey) {
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            var existing = repository.findByCustomerIdAndIdempotencyKey(request.customerId(), idempotencyKey);
+            var existing = repository.findByCustomerIdAndIdempotencyKey(authenticatedCustomerId, idempotencyKey.trim());
             if (existing.isPresent()) return existing.get();
         }
 
@@ -33,12 +33,25 @@ public class OrderService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         Instant now = Instant.now();
-        return repository.save(new OrderDocument(request.customerId(), normalizeKey(idempotencyKey), items, total, now));
+        return repository.save(new OrderDocument(authenticatedCustomerId, normalizeKey(idempotencyKey), items, total, now));
     }
 
     public OrderDocument getById(String orderId) {
         return repository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
+    }
+
+    public OrderDocument getByIdForCustomer(String orderId, String authenticatedCustomerId) {
+        OrderDocument order = getById(orderId);
+        if (!order.getCustomerId().equals(authenticatedCustomerId)) {
+            // Return 404 rather than disclose another customer's order exists.
+            throw new OrderNotFoundException(orderId);
+        }
+        return order;
+    }
+
+    public List<OrderDocument> getCustomerOrders(String authenticatedCustomerId) {
+        return repository.findAllByCustomerIdOrderByCreatedAtDesc(authenticatedCustomerId);
     }
 
     public OrderDocument updateStatus(String orderId, OrderStatus status) {

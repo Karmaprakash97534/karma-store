@@ -13,7 +13,6 @@ public final class OrderRequests {
     private OrderRequests() {}
 
     public record CreateOrderRequest(
-            @NotBlank String customerId,
             @NotEmpty List<@Valid ItemRequest> items
     ) {}
 
