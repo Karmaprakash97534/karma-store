@@ -36,4 +36,15 @@ class PaymentWebhookServiceTest {
         verify(repository).claimNextDue(org.mockito.ArgumentMatchers.any(Instant.class),
                 org.mockito.ArgumentMatchers.eq(Duration.ofMinutes(2)), org.mockito.ArgumentMatchers.eq(8));
     }
+
+    @Test
+    void completionIsFencedByClaimToken() {
+        when(repository.markProcessed(org.mockito.ArgumentMatchers.eq("evt_1"),
+                org.mockito.ArgumentMatchers.eq("lease-token"), org.mockito.ArgumentMatchers.any(Instant.class)))
+                .thenReturn(true);
+
+        assertTrue(service.markProcessed("evt_1", "lease-token"));
+        verify(repository).markProcessed(org.mockito.ArgumentMatchers.eq("evt_1"),
+                org.mockito.ArgumentMatchers.eq("lease-token"), org.mockito.ArgumentMatchers.any(Instant.class));
+    }
 }

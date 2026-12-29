@@ -17,6 +17,7 @@ public class PaymentWebhookEvent {
     private String lastProcessingError;
     private Instant receivedAt;
     private Instant claimedAt;
+    private String claimToken;
     private Instant nextAttemptAt;
     private Instant processedAt;
 
@@ -36,7 +37,7 @@ public class PaymentWebhookEvent {
         this.processingAttempts = 0;
     }
 
-    /** Called only after an atomic repository claim has selected this event. */
+    /** Domain helper for tests and non-atomic workflows; Mongo claims set token atomically. */
     public void markProcessing(Instant claimedAt) {
         if (processingStatus != WebhookProcessingStatus.RECEIVED
                 && processingStatus != WebhookProcessingStatus.RETRYABLE_FAILURE) {
@@ -55,6 +56,7 @@ public class PaymentWebhookEvent {
         this.processingStatus = WebhookProcessingStatus.PROCESSED;
         this.processedAt = processedAt;
         this.claimedAt = null;
+        this.claimToken = null;
         this.lastProcessingError = null;
     }
 
@@ -66,6 +68,7 @@ public class PaymentWebhookEvent {
         this.lastProcessingError = error;
         this.nextAttemptAt = nextAttemptAt;
         this.claimedAt = null;
+        this.claimToken = null;
     }
 
     public void markDeadLetter(String error) {
@@ -75,6 +78,7 @@ public class PaymentWebhookEvent {
         this.lastProcessingError = error;
         this.nextAttemptAt = null;
         this.claimedAt = null;
+        this.claimToken = null;
     }
 
     private void requireProcessing() {
@@ -92,6 +96,7 @@ public class PaymentWebhookEvent {
     public String getLastProcessingError() { return lastProcessingError; }
     public Instant getReceivedAt() { return receivedAt; }
     public Instant getClaimedAt() { return claimedAt; }
+    public String getClaimToken() { return claimToken; }
     public Instant getNextAttemptAt() { return nextAttemptAt; }
     public Instant getProcessedAt() { return processedAt; }
 }

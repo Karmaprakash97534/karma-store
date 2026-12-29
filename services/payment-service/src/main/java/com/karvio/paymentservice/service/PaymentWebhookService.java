@@ -12,14 +12,12 @@ import com.karvio.paymentservice.repository.PaymentWebhookEventRepository;
 public class PaymentWebhookService {
     private static final int MAX_PROCESSING_ATTEMPTS = 8;
     private static final Duration CLAIM_LEASE = Duration.ofMinutes(2);
-
     private final PaymentWebhookEventRepository repository;
 
     public PaymentWebhookService(PaymentWebhookEventRepository repository) {
         this.repository = repository;
     }
 
-    /** Atomically records a verified event and its exact raw payload. */
     public boolean recordIfNew(String eventId, String eventType, String rawPayload) {
         try {
             repository.save(new PaymentWebhookEvent(eventId, eventType, rawPayload, Instant.now()));
@@ -29,8 +27,20 @@ public class PaymentWebhookService {
         }
     }
 
-    /** Returns at most one event claimed atomically by this worker instance. */
     public Optional<PaymentWebhookEvent> claimNextDue() {
         return repository.claimNextDue(Instant.now(), CLAIM_LEASE, MAX_PROCESSING_ATTEMPTS);
+    }
+
+    /** Completion is fenced by the unique token returned by the atomic claim. */
+    public boolean markProcessed(String eventId, String claimToken) {
+        return repository.markProcessed(eventId, claimToken, Instant.now());
+    }
+
+    public boolean markRetryableFailure(String eventId, String claimToken, String error, Instant nextAttemptAt) {
+        return repository.markRetryableFailure(eventId, claimToken, error, nextAttemptAt);
+    }
+
+    public boolean markDeadLetter(String eventId, String claimToken, String error) {
+        return repository.markDeadLetter(eventId, claimToken, error);
     }
 }
