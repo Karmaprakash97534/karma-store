@@ -97,14 +97,14 @@ def test_shopping_search_requires_service_token_and_returns_catalogue_data():
     client.app.state.catalogue_client = FakeCatalogue()
     response = client.post(
         "/internal/v1/shopping/search",
-        headers=headers,
+        headers={**headers, "x-request-id": "123e4567-e89b-42d3-a456-426614174000"},
         json={"query": "blue shirt", "limit": 5},
     )
     assert response.status_code == 200
     body = response.json()
     assert body["count"] == 1
     assert body["products"][0]["id"] == "product-1"
-    assert body["request_id"]
+    assert body["request_id"] == "123e4567-e89b-42d3-a456-426614174000"
 
 
 def test_shopping_search_rejects_extra_fields_and_invalid_query():
