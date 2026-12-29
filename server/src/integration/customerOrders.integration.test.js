@@ -164,6 +164,11 @@ test("customer order history is private, paginated, and excludes delivery detail
     const unauthenticated = await fetch(base + "/orders");
     assert.equal(unauthenticated.status, 401);
 
+    const outOfRangeSafePage = await fetch(base + "/orders?page=9007199254740991", {
+      headers: { authorization: `Bearer ${signAccessToken(customerA._id)}` },
+    });
+    assert.equal(outOfRangeSafePage.status, 400, "very large safe-integer pages must be rejected before MongoDB skip");
+
     for (const query of ["?limit=abc", "?page=1.5", "?page=9007199254740992", "?limit=-1"]) {
       const invalidPagination = await fetch(base + "/orders" + query, {
         headers: { authorization: `Bearer ${signAccessToken(customerA._id)}` },
