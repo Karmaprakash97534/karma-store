@@ -134,6 +134,8 @@ async function openCheckout(page, token) {
   await page.getByLabel("City").fill("Hyderabad");
   await page.getByLabel("State").fill("Telangana");
   await page.getByLabel("PIN Code").fill("500001");
+  // The checkout drawer scrolls independently on narrow screens; bring the submit control into view.
+  await page.locator(".checkout-panel").evaluate((panel) => { panel.scrollTop = panel.scrollHeight; });
 }
 
 test("authenticated customer can place COD checkout with verified session", async ({ page }) => {
