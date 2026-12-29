@@ -23,6 +23,7 @@ For repeatable local development, use an ignored .env file. Use a secret manager
 - Product Service health: internal port 8081
 - Identity Service health: internal port 8083
 - Order Service health: internal port 8084
+- Inventory Service health: internal port 8085
 - MongoDB: localhost:27018 (development only)
 
 ## Smoke tests
@@ -30,10 +31,18 @@ For repeatable local development, use an ignored .env file. Use a secret manager
     Invoke-RestMethod http://localhost:8761/actuator/health
     Invoke-RestMethod 'http://localhost:8082/api/v1/products?page=0&size=10'
 
-The product catalogue database starts empty. The legacy MongoDB database is intentionally not copied or shared. Do not test live checkout through this gateway until Identity and Order APIs, payment lifecycle, inventory ownership, authorization, contract tests, and rollback plan are complete.
+Inventory uses a separate `karvio_inventory` database. Seed a SKU through an authorized ADMIN/SELLER token before reservation testing. Reservation creation/release currently requires ADMIN/SERVICE authority; a dedicated service-to-service credential flow and order integration are not yet implemented. The product catalogue database starts empty. The legacy MongoDB database is intentionally not copied or shared. Do not test live checkout through this gateway until Identity and Order APIs, payment lifecycle, inventory ownership, authorization, contract tests, and rollback plan are complete.
+
+## Inventory API (staging only)
+- `POST /api/v1/inventory/stock` — create a SKU stock record (ADMIN/SELLER).
+- `GET /api/v1/inventory/{sku}` — read available/reserved counts (authenticated).
+- `POST /api/v1/inventory/reservations` — reserve quantity with `sku`, `quantity`, and `idempotencyKey` (ADMIN/SERVICE).
+- `POST /api/v1/inventory/reservations/release` — release with `sku` and `reservationId` (ADMIN/SERVICE).
+- Reservation TTL defaults to 15 minutes. An expiry job releases overdue active reservations every 30 seconds.
+- Stock decrement and reservation metadata are written atomically in one MongoDB document update, avoiding a multi-document transaction requirement.
 
 ## Important limitations
-- Identity Service is a foundation; user registration/login endpoints and complete JWT issuance, rotation and revocation still need implementation and security tests.
-- Order Service must not accept production traffic until JWT validation, ownership checks, idempotency, payment reconciliation and inventory reservation flows pass.
+- Identity Service now provides customer registration/login and short-lived HS256 access-token issuance. Refresh-token rotation, revocation, rate limiting, password-reset and full security tests remain outstanding.
+- Order Service must not accept production traffic until JWT validation, ownership checks, idempotency, payment reconciliation and Inventory Service integration pass.
 - Local MongoDB is a single development instance with separate logical databases, not production high availability.
 - This file does not create cloud resources or deploy to Vercel, Render or Kubernetes.
