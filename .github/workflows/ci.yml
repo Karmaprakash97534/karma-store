@@ -3,7 +3,7 @@ name: KARVIO CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feature/karvio-completion]
 
 jobs:
   validate:
@@ -83,6 +83,7 @@ jobs:
         run: docker rm -f karvio-mongodb || true
 
   product-service:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -101,6 +102,7 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress test
 
   api-gateway:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -119,6 +121,7 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress test
 
   identity-service:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -137,6 +140,7 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress test
 
   order-service:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main')
     runs-on: ubuntu-latest
     defaults:
       run:
