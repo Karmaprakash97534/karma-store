@@ -59,7 +59,7 @@ function verifyAccessToken(token) {
       header.alg !== "HS256" ||
       payload.role !== "customer" ||
       typeof payload.sub !== "string" ||
-      !/^[a-f\\d]{24}$/i.test(payload.sub) ||
+      !/^[a-f\d]{24}$/i.test(payload.sub) ||
       !Number.isFinite(payload.exp) ||
       payload.exp <= now
     ) return null;
