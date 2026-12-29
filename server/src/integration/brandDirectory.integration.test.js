@@ -5,7 +5,7 @@ const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const productRoutes = require("../routes/productRoutes");
 
-test("public brand directory groups approved listings and hides unapproved brands", async () => {
+test("public brand directory groups normalized approved listings and hides unapproved or blank brands", async () => {
   const uri = process.env.TEST_MONGODB_URI;
   assert.ok(uri, "TEST_MONGODB_URI must point to the CI MongoDB service");
 
@@ -13,7 +13,9 @@ test("public brand directory groups approved listings and hides unapproved brand
   const slugs = [
     `brand-directory-one-${suffix}`,
     `brand-directory-two-${suffix}`,
+    `brand-directory-three-${suffix}`,
     `brand-directory-hidden-${suffix}`,
+    `brand-directory-blank-${suffix}`,
   ];
   let server;
 
@@ -41,8 +43,18 @@ test("public brand directory groups approved listings and hides unapproved brand
         approvalStatus: "approved",
       },
       {
-        name: "Brand directory hidden product",
+        name: "Brand directory approved product three",
         slug: slugs[2],
+        category: "Fashion",
+        brand: "ＡＣＭＥ　ＩＮＤＩＡ",
+        price: 250,
+        stock: 4,
+        active: true,
+        approvalStatus: "approved",
+      },
+      {
+        name: "Brand directory hidden product",
+        slug: slugs[3],
         category: "Beauty",
         brand: "Hidden Brand",
         price: 150,
@@ -50,6 +62,16 @@ test("public brand directory groups approved listings and hides unapproved brand
         active: false,
         approvalStatus: "pending",
         sellerId: new mongoose.Types.ObjectId(),
+      },
+      {
+        name: "Brand directory blank brand product",
+        slug: slugs[4],
+        category: "Home",
+        brand: "   ",
+        price: 90,
+        stock: 1,
+        active: true,
+        approvalStatus: "approved",
       },
     ]);
 
@@ -70,10 +92,12 @@ test("public brand directory groups approved listings and hides unapproved brand
     assert.equal(body.success, true);
     const brand = body.brands.find((item) => item.slug === "acme-india");
     assert.ok(brand);
-    assert.equal(brand.productCount, 2);
+    assert.equal(brand.productCount, 3);
     assert.deepEqual(brand.categories, ["Electronics", "Fashion"]);
     assert.equal(brand.verificationStatus, "unverified");
     assert.ok(!body.brands.some((item) => item.slug === "hidden-brand"));
+    assert.ok(!body.brands.some((item) => item.name === ""));
+    assert.equal(body.count, body.brands.length);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
