@@ -76,6 +76,7 @@ test("customer order history is private, paginated, and excludes delivery detail
     orderIds.push(...createdOrders.map((order) => order._id));
 
     const app = express();
+    app.set("trust proxy", true);
     app.use(express.json());
     app.use("/api/v1/customers", customerRoutes);
     app.use("/api/v1/orders", orderRoutes);
@@ -88,14 +89,14 @@ test("customer order history is private, paginated, and excludes delivery detail
     const serverBase = `http://127.0.0.1:${server.address().port}`;
     const guestCheckout = await fetch(serverBase + "/api/v1/orders", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.77" },
       body: JSON.stringify({}),
     });
     assert.equal(guestCheckout.status, 400, "guest checkout must remain reachable without a customer token");
 
     const invalidSessionCheckout = await fetch(serverBase + "/api/v1/orders", {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer invalid-token" },
+      headers: { "content-type": "application/json", authorization: "Bearer invalid-token", "x-forwarded-for": "198.51.100.77" },
       body: JSON.stringify({}),
     });
     assert.equal(invalidSessionCheckout.status, 401, "invalid customer sessions must not downgrade to guest checkout");
@@ -105,6 +106,7 @@ test("customer order history is private, paginated, and excludes delivery detail
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${signAccessToken(customerA._id)}`,
+        "x-forwarded-for": "198.51.100.77",
       },
       body: JSON.stringify({}),
     });
