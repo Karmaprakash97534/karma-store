@@ -171,16 +171,20 @@ router.post("/forgot-password", async (req, res) => {
       }
     );
 
-    try {
-      await sendPasswordResetEmail({ email: customer.email, token: reset.token });
-    } catch (deliveryError) {
+    // Dispatch delivery after preparing the response so account existence is not
+    // exposed through a noticeably slower response for registered email addresses.
+    void sendPasswordResetEmail({ email: customer.email, token: reset.token }).catch(async (deliveryError) => {
       // Remove an unusable token when delivery fails. Never log the address or token.
-      await Customer.updateOne(
-        { _id: customer._id, passwordResetTokenHash: reset.tokenHash },
-        { $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 } }
-      );
       console.error("Customer password reset email delivery failed:", deliveryError.message);
-    }
+      try {
+        await Customer.updateOne(
+          { _id: customer._id, passwordResetTokenHash: reset.tokenHash },
+          { $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 } }
+        );
+      } catch {
+        console.error("Customer password reset token cleanup failed.");
+      }
+    });
     return res.status(202).json({ success: true, message: PASSWORD_RESET_GENERIC_MESSAGE });
   } catch (error) {
     console.error("Customer password reset request failed:", error.message);
