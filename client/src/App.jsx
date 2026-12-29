@@ -315,7 +315,7 @@ function StoreApp() {
       try { storedCheckout = JSON.parse(localStorage.getItem(CHECKOUT_KEY_STORAGE) || "null"); } catch { storedCheckout = null; }
       const checkoutKey = storedCheckout?.signature === checkoutSignature && storedCheckout?.key
         ? storedCheckout.key
-        : (globalThis.crypto?.randomUUID?.() || `checkout-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+        : (globalThis.crypto?.randomUUID?.() || "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => { const value = Math.floor(Math.random() * 16); return (character === "x" ? value : (value & 0x3) | 0x8).toString(16); }));
       localStorage.setItem(CHECKOUT_KEY_STORAGE, JSON.stringify({ signature: checkoutSignature, key: checkoutKey }));
 
       const response = await fetch(ORDERS_URL, {
