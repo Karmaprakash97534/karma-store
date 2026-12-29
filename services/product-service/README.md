@@ -7,8 +7,9 @@ Java 21 / Spring Boot 3.5.7 read-only catalogue microservice foundation.
 - `GET /actuator/health`
 - `GET /api/v1/products?page=0&size=24`
 - `GET /api/v1/products/suggestions?prefix=phone&limit=8`
+- `GET /api/v1/products/{productId}` — returns only the ID, name, and price of an active, approved product for trusted server-side checkout pricing.
 
-Only active products with `approvalStatus=approved` are returned. The service uses its own MongoDB database, `karvio_catalogue`, by default. It is intentionally not connected to the existing production marketplace database and contains no seeded or fabricated products.
+Only active products with `approvalStatus=approved` and a positive price are eligible for the purchase lookup. The service uses its own MongoDB database, `karvio_catalogue`, by default. It is intentionally not connected to the existing production marketplace database and contains no seeded or fabricated products.
 
 ## Run
 
@@ -23,4 +24,4 @@ Set `PRODUCT_MONGODB_URI` and `SERVER_PORT` through the environment. Never commi
 
 ## Scope and limitations
 
-This is the first migration slice, not a completed marketplace migration. It provides a read-only product API and a tested Trie autocomplete utility. Authentication, writes, inventory reservation, distributed caching, API gateway integration, event messaging, and production deployment are separate follow-up stories. Do not route customer traffic here until contract, security, data migration, and load tests pass.
+This is a migration slice, not a completed marketplace migration. It provides a read-only product API and a tested Trie autocomplete utility. The catalogue schema currently has no stock quantity, so the checkout lookup cannot reserve inventory or confirm stock. Authentication for internal service-to-service access, writes, inventory reservation, distributed caching, API gateway integration, event messaging, and production deployment remain separate follow-up stories. Do not route customer traffic here until contract, security, data migration, and load tests pass.
