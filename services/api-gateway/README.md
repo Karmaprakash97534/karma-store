@@ -24,7 +24,7 @@ Default ports: Eureka 8761, Product 8081, Gateway 8082, Identity 8083, Order 808
 - `/java/orders/**` -> `karvio-order-service`; gateway strips `/java/orders` before forwarding.
 - `/api/v1/orders/**`, `/api/v1/sellers/**`, `/api/v1/admin/**`, `/api/v1/health` -> existing Node API using `KARVIO_LEGACY_API_URI` (default `http://localhost:5000`).
 
-The gateway is not connected to production traffic. The Product Service is read-only and is not yet a drop-in replacement for every legacy product endpoint. Do not change the production frontend API URL until response compatibility, authentication, CORS, rate limiting, staging tests and rollback are reviewed.
+Java routes are protected by per-service Resilience4j circuit breakers and a 4-second time limiter. When an upstream route fails, the gateway forwards to `/fallback/service-unavailable`, which returns HTTP 503 with a retryable error payload. This is a controlled failure response, not an automatic retry.\n\nThe gateway is not connected to production traffic. The Product Service is read-only and is not yet a drop-in replacement for every legacy product endpoint. Do not change the production frontend API URL until response compatibility, authentication, CORS, rate limiting, staging tests and rollback are reviewed.
 
 Health is exposed at `/actuator/health`. The Eureka registry/dashboard and all service ports must remain on private networking; do not expose them publicly. Configure unique secrets, MongoDB URIs, CORS and edge rate limits in each deployment environment.
 
