@@ -18,6 +18,22 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Install Playwright test runner
+        run: npm install --no-save --package-lock=false --workspace client @playwright/test
+      - name: Install Chromium for Playwright
+        run: npm exec --workspace client -- playwright install --with-deps chromium
+      - name: Run customer account browser tests
+        run: npm exec --workspace client -- playwright test --config playwright.config.js
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karvio-playwright-report
+          path: |
+            client/playwright-report/
+            client/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Lint React storefront
         run: npm run lint --workspace client
       - name: Build React storefront
