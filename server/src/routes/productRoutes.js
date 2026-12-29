@@ -261,7 +261,10 @@ router.get("/search", async (req, res, next) => {
     }
 
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 8, 1), 20);
-    const escapedQuery = query.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\router.get("/", async (req, res, next) => {");
+    const regexSpecialChars = ".*+?^" + "$" + "{}" + "()|[]\\";
+    const escapedQuery = query.split("").map((character) =>
+      regexSpecialChars.includes(character) ? "\\" + character : character
+    ).join("");
     const matcher = new RegExp(escapedQuery, "i");
     const filter = {
       active: true,
