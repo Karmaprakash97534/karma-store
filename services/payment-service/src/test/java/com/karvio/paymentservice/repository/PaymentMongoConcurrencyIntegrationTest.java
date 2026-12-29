@@ -315,4 +315,21 @@ class PaymentMongoConcurrencyIntegrationTest {
                 "rfp_other", now.plusSeconds(3)));
         assertTrue(refundClaims.markSucceeded(saved.getId(), claimed.getClaimToken(), now.plusSeconds(4)));
     }
+
+    @Test
+    void refundLeaseAttemptsAreBoundedAndExhaustedWorkIsNotReclaimed() {
+        Instant firstAt = Instant.parse("2026-12-30T10:00:00Z");
+        Refund saved = mongo.save(new Refund("payment-refund-attempt-limit", 1200, "INR", "refund-attempt-limit"));
+        Refund first = refundClaims.claimNextDue(firstAt, Duration.ofMinutes(1), 2).orElseThrow();
+        Refund second = refundClaims.claimNextDue(firstAt.plus(Duration.ofMinutes(2)),
+                Duration.ofMinutes(1), 2).orElseThrow();
+        assertEquals(first.getId(), second.getId());
+        assertEquals(2, second.getProcessingAttempts());
+        assertTrue(refundClaims.claimNextDue(firstAt.plus(Duration.ofMinutes(4)),
+                Duration.ofMinutes(1), 2).isEmpty());
+        Refund stored = mongo.findById(saved.getId(), Refund.class);
+        assertEquals(RefundStatus.FAILED, stored.getStatus());
+        assertEquals("Processing lease expired after maximum attempts", stored.getFailureReason());
+        assertNull(stored.getClaimToken());
+    }
 }
