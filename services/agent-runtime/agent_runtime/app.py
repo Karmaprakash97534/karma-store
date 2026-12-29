@@ -1,0 +1,77 @@
+import hmac
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+
+from .config import Settings, get_settings
+from .providers import ProviderError, build_provider
+from .schemas import GenerateRequest, GenerateResponse
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    runtime_settings = settings or get_settings()
+    runtime_settings.validate_runtime_security()
+    provider = build_provider(runtime_settings)
+
+    app = FastAPI(
+        title="KARVIO Agent Runtime",
+        version="0.1.0",
+        docs_url="/docs" if runtime_settings.app_env in {"development", "test"} else None,
+        redoc_url=None,
+    )
+    app.state.settings = runtime_settings
+    app.state.provider = provider
+
+    async def require_service_token(
+        authorization: str | None = Header(default=None),
+    ) -> None:
+        # Local development can run without a token. Staging/production are
+        # rejected at Settings validation unless a strong token is configured.
+        if runtime_settings.app_env in {"development", "test"} and not runtime_settings.agent_service_token:
+            return
+        expected = f"Bearer {runtime_settings.agent_service_token}"
+        if not authorization or not hmac.compare_digest(authorization, expected):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Service authentication required.",
+            )
+
+    @app.get("/health/live")
+    async def liveness():
+        return {"status": "alive"}
+
+    @app.get("/health/ready")
+    async def readiness():
+        return {
+            "status": "ready",
+            "provider": runtime_settings.agent_provider,
+            "model": runtime_settings.agent_model,
+        }
+
+    @app.post(
+        "/internal/v1/generate",
+        response_model=GenerateResponse,
+        dependencies=[Depends(require_service_token)],
+    )
+    async def generate(payload: GenerateRequest, request: Request):
+        if len(payload.message) > runtime_settings.agent_max_input_chars:
+            raise HTTPException(status_code=413, detail="Message exceeds the configured input limit.")
+        request_id = str(uuid4())
+        try:
+            output = await provider.generate(payload.message)
+        except ProviderError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+        return GenerateResponse(
+            provider=provider.name,
+            model=runtime_settings.agent_model,
+            output=output,
+            request_id=request_id,
+        )
+
+    return app
+
+
+app = create_app()
