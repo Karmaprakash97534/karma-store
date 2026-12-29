@@ -3,9 +3,18 @@ const express = require("express");
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 30;
 
+const REDIS_RATE_LIMIT_SCRIPT = [
+  "local count = redis.call('INCR', KEYS[1])",
+  "if count == 1 then redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1])) end",
+  "local ttl = redis.call('PTTL', KEYS[1])",
+  "return {count, ttl}",
+].join("\\n");
+
+
 function createAiRouter({
   env = process.env,
   fetchImpl = global.fetch,
+  redisFetchImpl = fetchImpl,
   now = Date.now,
 } = {}) {
   const router = express.Router();
@@ -31,21 +40,62 @@ function createAiRouter({
 
     const key = req.ip || req.socket.remoteAddress || "unknown";
     const timestamp = now();
-    let bucket = requestBuckets.get(key);
-    if (!bucket || timestamp >= bucket.resetAt) {
-      bucket = { count: 0, resetAt: timestamp + WINDOW_MS };
-    }
-    bucket.count += 1;
-    requestBuckets.set(key, bucket);
+    const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\\/+$/, "");
+    const redisToken = String(env.UPSTASH_REDIS_REST_TOKEN || "").trim();
+    let retryAfterSeconds = 0;
 
-    if (requestBuckets.size > 5000) {
-      for (const [bucketKey, value] of requestBuckets) {
-        if (timestamp >= value.resetAt) requestBuckets.delete(bucketKey);
+    if (redisUrl && redisToken) {
+      try {
+        const digest = require("node:crypto").createHash("sha256").update(key).digest("hex");
+        const rateKey = `karvio:ai:rate:${digest}`;
+        const rateResponse = await redisFetchImpl(`${redisUrl}/pipeline`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${redisToken}`,
+          },
+          body: JSON.stringify([[
+            "EVAL", REDIS_RATE_LIMIT_SCRIPT, "1", rateKey,
+            String(WINDOW_MS), String(MAX_REQUESTS_PER_WINDOW),
+          ]]),
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!rateResponse.ok) throw new Error("Redis rate-limit request failed");
+        const payload = await rateResponse.json();
+        const result = Array.isArray(payload) ? payload[0]?.result : null;
+        if (!Array.isArray(result) || !Number.isFinite(Number(result[0])) ||
+            !Number.isFinite(Number(result[1]))) {
+          throw new Error("Redis rate-limit response was invalid");
+        }
+        if (Number(result[0]) > MAX_REQUESTS_PER_WINDOW) {
+          retryAfterSeconds = Math.max(1, Math.ceil(Number(result[1]) / 1000));
+        }
+      } catch {
+        return res.status(503).json({ success: false, message: "AI shopping rate limiter is temporarily unavailable." });
+      }
+    } else {
+      // Local development fallback only. Production must configure shared Upstash Redis.
+      if (env.NODE_ENV === "production") {
+        return res.status(503).json({ success: false, message: "AI shopping rate limiter is not configured." });
+      }
+      let bucket = requestBuckets.get(key);
+      if (!bucket || timestamp >= bucket.resetAt) {
+        bucket = { count: 0, resetAt: timestamp + WINDOW_MS };
+      }
+      bucket.count += 1;
+      requestBuckets.set(key, bucket);
+      if (requestBuckets.size > 5000) {
+        for (const [bucketKey, value] of requestBuckets) {
+          if (timestamp >= value.resetAt) requestBuckets.delete(bucketKey);
+        }
+      }
+      if (bucket.count > MAX_REQUESTS_PER_WINDOW) {
+        retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - timestamp) / 1000));
       }
     }
 
-    if (bucket.count > MAX_REQUESTS_PER_WINDOW) {
-      res.set("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - timestamp) / 1000))));
+    if (retryAfterSeconds > 0) {
+      res.set("Retry-After", String(retryAfterSeconds));
       return res.status(429).json({ success: false, message: "Too many AI search requests. Try again shortly." });
     }
 
