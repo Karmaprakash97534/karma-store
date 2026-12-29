@@ -5,7 +5,9 @@ Spring Boot 3.5.7 / Java 21 foundation for isolating payment orchestration from 
 ## Implemented foundation
 
 - Spring Boot application entry point and environment-based MongoDB configuration.
-- Payment lifecycle enum.
+- Payment lifecycle enum and MongoDB payment aggregate with guarded state transitions.
+- Payment repository with order/idempotency and provider-reference lookup methods.
+- INR-only payment amounts stored as integer paise; unique order/idempotency compound index.
 - Razorpay HMAC-SHA256 signature verifier using constant-time byte comparison.
 - Razorpay webhook endpoint at `POST /api/v1/payments/webhooks/razorpay`.
 - Webhook signature verification is performed against the exact raw request body before JSON parsing.
