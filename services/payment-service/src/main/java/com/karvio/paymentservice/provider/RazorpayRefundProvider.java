@@ -68,6 +68,9 @@ public class RazorpayRefundProvider implements RefundProvider {
         if (response == null) {
             throw new RefundProviderException("Razorpay returned an empty refund response");
         }
+        if (!providerRefundId.equals(response.id())) {
+            throw new RefundProviderException("Razorpay refund lookup returned a different refund ID");
+        }
         return response.toResult();
     }
 
