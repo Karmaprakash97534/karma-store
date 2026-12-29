@@ -135,10 +135,17 @@ router.post("/login", async (req, res) => {
 
 router.get("/orders", requireCustomer, async (req, res) => {
   try {
-    const requestedLimit = Number.parseInt(req.query.limit, 10);
-    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 50) : 20;
-    const requestedPage = Number.parseInt(req.query.page, 10);
-    const page = Number.isInteger(requestedPage) ? Math.max(requestedPage, 1) : 1;
+    const rawLimit = req.query.limit;
+    const rawPage = req.query.page;
+    const isPositiveInteger = (value) => /^\\d+$/.test(String(value)) && Number.isSafeInteger(Number(value));
+    if ((rawLimit !== undefined && !isPositiveInteger(rawLimit)) ||
+        (rawPage !== undefined && !isPositiveInteger(rawPage))) {
+      return res.status(400).json({ success: false, message: "Page and limit must be whole numbers." });
+    }
+    const requestedLimit = rawLimit === undefined ? 20 : Number(rawLimit);
+    const limit = Math.min(Math.max(requestedLimit, 1), 50);
+    const requestedPage = rawPage === undefined ? 1 : Number(rawPage);
+    const page = Math.max(requestedPage, 1);
     const filter = { customerId: req.customer._id };
 
     const [orders, total] = await Promise.all([
