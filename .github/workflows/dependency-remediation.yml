@@ -35,10 +35,31 @@ jobs:
         run: |
           npm run lint --workspace client
           npm run build --workspace client
+      - name: Start MongoDB single-node replica set
+        run: |
+          docker run --detach --name karvio-mongodb -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for attempt in $(seq 1 30); do
+            if docker exec karvio-mongodb mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec karvio-mongodb mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for attempt in $(seq 1 30); do
+            if docker exec karvio-mongodb mongosh --quiet --eval 'rs.status().myState === 1' | grep -q true; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MongoDB replica set did not become PRIMARY."
+          exit 1
       - name: Run backend tests
         run: npm test --workspace server
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
       - name: Generate post-fix audit report
         id: audit
+        if: always()
         shell: bash
         run: |
           npm audit --json > npm-audit-after-fix.json || true
@@ -55,8 +76,8 @@ jobs:
             "",
             "Review the full artifact before merging. This workflow uses npm audit fix without --force."
           ];
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
-          fs.writeFileSync("npm-audit-summary.md", lines.join("\n"));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\\n") + "\\n");
+          fs.writeFileSync("npm-audit-summary.md", lines.join("\\n"));
           console.log(JSON.stringify(counts));
           NODE
       - name: Upload post-fix audit report
@@ -69,7 +90,11 @@ jobs:
             npm-audit-summary.md
           if-no-files-found: warn
           retention-days: 14
+      - name: Stop MongoDB container
+        if: always()
+        run: docker rm -f karvio-mongodb || true
       - name: Create review-only dependency update PR
+        if: success()
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
