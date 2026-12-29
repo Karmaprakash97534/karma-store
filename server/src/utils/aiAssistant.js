@@ -13,7 +13,7 @@ function validateAssistantMessage(value) {
   if (typeof value !== "string") return { error: "Message must be text." };
   const message = value.trim();
   if (!message) return { error: "Please enter a question." };
-  if (message.length > MAX_MESSAGE_LENGTH) return { error: \`Message must be \${MAX_MESSAGE_LENGTH} characters or fewer.\` };
+  if (message.length > MAX_MESSAGE_LENGTH) return { error: "Message must be " + MAX_MESSAGE_LENGTH + " characters or fewer." };
   return { value: message };
 }
 
