@@ -29,14 +29,15 @@ class OrderServiceTest {
     }
 
     @Test
-    void createsOrderAndCalculatesTotalFromLineItems() {
-        var request = new CreateOrderRequest("customer-1", List.of(
+    void createsOrderUsingAuthenticatedCustomerAndCalculatesTotal() {
+        var request = new CreateOrderRequest(List.of(
                 new ItemRequest("p-1", "Cotton Shirt", new BigDecimal("499.00"), 2),
                 new ItemRequest("p-2", "Belt", new BigDecimal("199.00"), 1)));
         when(repository.save(any(OrderDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        OrderDocument created = service.create(request, "request-123");
+        OrderDocument created = service.create(request, "customer@example.com", "request-123");
 
+        assertEquals("customer@example.com", created.getCustomerId());
         assertEquals(new BigDecimal("1197.00"), created.getTotalAmount());
         assertEquals(OrderStatus.PLACED, created.getStatus());
         assertEquals(2, created.getItems().size());
@@ -45,14 +46,32 @@ class OrderServiceTest {
     }
 
     @Test
-    void returnsExistingOrderForRepeatedIdempotencyKey() {
-        var request = new CreateOrderRequest("customer-1", List.of(
+    void returnsExistingOrderForRepeatedIdempotencyKeyAndAuthenticatedCustomer() {
+        var request = new CreateOrderRequest(List.of(
                 new ItemRequest("p-1", "Cotton Shirt", new BigDecimal("499.00"), 1)));
-        var existing = new OrderDocument("customer-1", "request-123", List.of(), BigDecimal.ZERO, java.time.Instant.now());
-        when(repository.findByCustomerIdAndIdempotencyKey("customer-1", "request-123")).thenReturn(Optional.of(existing));
+        var existing = new OrderDocument("customer@example.com", "request-123", List.of(), BigDecimal.ZERO, java.time.Instant.now());
+        when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "request-123")).thenReturn(Optional.of(existing));
 
-        assertSame(existing, service.create(request, "request-123"));
+        assertSame(existing, service.create(request, "customer@example.com", "request-123"));
         verify(repository, never()).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void rejectsAccessToAnotherCustomersOrder() {
+        var order = new OrderDocument("owner@example.com", null, List.of(), BigDecimal.ZERO, java.time.Instant.now());
+        when(repository.findById("order-private")).thenReturn(Optional.of(order));
+
+        assertThrows(OrderNotFoundException.class,
+                () -> service.getByIdForCustomer("order-private", "attacker@example.com"));
+    }
+
+    @Test
+    void listsOnlyTheAuthenticatedCustomersOrders() {
+        var own = List.of(new OrderDocument("customer@example.com", null, List.of(), BigDecimal.ZERO, java.time.Instant.now()));
+        when(repository.findAllByCustomerIdOrderByCreatedAtDesc("customer@example.com")).thenReturn(own);
+
+        assertEquals(own, service.getCustomerOrders("customer@example.com"));
+        verify(repository).findAllByCustomerIdOrderByCreatedAtDesc("customer@example.com");
     }
 
     @Test
