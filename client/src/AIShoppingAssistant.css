@@ -1,0 +1,22 @@
+.karvio-ai{position:fixed;right:22px;bottom:22px;z-index:1200;display:flex;align-items:flex-end;flex-direction:column;gap:12px;font-family:inherit}
+.karvio-ai-launcher{border:0;border-radius:999px;background:#172033;color:#fff;padding:14px 19px;font:inherit;font-weight:750;box-shadow:0 8px 28px #10182835;cursor:pointer}
+.karvio-ai-launcher span{color:#ff9a45;margin-right:8px}
+.karvio-ai-panel{width:min(370px,calc(100vw - 28px));height:min(520px,calc(100dvh - 110px));display:flex;flex-direction:column;overflow:hidden;border:1px solid #e6e8ed;border-radius:18px;background:#fff;box-shadow:0 18px 60px #10182830}
+.karvio-ai-header{display:flex;align-items:center;justify-content:space-between;padding:15px 17px;background:#172033;color:#fff}
+.karvio-ai-header>div{display:flex;align-items:center;gap:10px}
+.karvio-ai-header strong,.karvio-ai-header small{display:block}
+.karvio-ai-header small{margin-top:2px;color:#c5ccda;font-size:11px}
+.karvio-ai-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:#ff8b35;color:#172033;font-size:20px}
+.karvio-ai-header>button{border:0;background:transparent;color:#fff;font-size:26px;cursor:pointer}
+.karvio-ai-messages{display:flex;flex:1;flex-direction:column;gap:10px;overflow:auto;padding:16px;background:#f8f9fb}
+.karvio-ai-message{max-width:88%;align-self:flex-start;margin:0;padding:10px 12px;border-radius:13px 13px 13px 4px;background:#fff;color:#263247;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.karvio-ai-message.user{align-self:flex-end;border-radius:13px 13px 4px 13px;background:#fff0e4;color:#713b13}
+.karvio-ai-message.typing{color:#697386;font-style:italic}
+.karvio-ai-suggestions{display:flex;flex-wrap:wrap;gap:7px;padding:0 13px 12px}
+.karvio-ai-suggestions button{border:1px solid #e3e6ec;border-radius:999px;background:#fff;padding:7px 10px;color:#39445a;font-size:11px;cursor:pointer}
+.karvio-ai-form{display:flex;gap:8px;padding:12px;border-top:1px solid #eceef2}
+.karvio-ai-form input{min-width:0;flex:1;border:1px solid #dce1e8;border-radius:10px;padding:11px;font:inherit;font-size:13px}
+.karvio-ai-form button{border:0;border-radius:10px;background:#f47b2b;color:#fff;padding:0 14px;font:inherit;font-weight:700;cursor:pointer}
+.karvio-ai-form button:disabled,.karvio-ai-suggestions button:disabled{opacity:.55;cursor:not-allowed}
+.karvio-ai-disclaimer{padding:0 12px 11px;color:#788294;text-align:center;font-size:10px}
+@media(max-width:520px){.karvio-ai{right:12px;bottom:12px}.karvio-ai-panel{width:calc(100vw - 24px);height:min(500px,calc(100dvh - 82px))}.karvio-ai-launcher{padding:12px 16px}}
