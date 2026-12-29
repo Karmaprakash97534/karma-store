@@ -28,7 +28,7 @@ async function seedProduct() {
 
 async function fillCheckout(page, customer) {
   await page.getByRole("button", { name: "Proceed to Checkout" }).click();
-  await expect(page.getByRole("heading", { name: "Checkout" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
   await page.getByLabel("Full Name").fill(customer.name);
   await page.getByLabel("Mobile Number").fill(customer.phone);
   await page.getByLabel("Full Delivery Address").fill("KARVIO E2E Test Address");
@@ -53,6 +53,7 @@ test("real browser customer journey registers, checks out, verifies ownership an
   const mongoUri = process.env.MONGODB_URI;
   expect(mongoUri, "CI must provide the isolated test MongoDB URI").toBeTruthy();
   await mongoose.connect(mongoUri);
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}` });
   let product;
   let orderId;
   let email;
@@ -141,6 +142,7 @@ test("real browser guest checkout creates an unowned COD order", async ({ page }
   const mongoUri = process.env.MONGODB_URI;
   expect(mongoUri, "CI must provide the isolated test MongoDB URI").toBeTruthy();
   await mongoose.connect(mongoUri);
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}` });
   let product;
   let orderId;
 
