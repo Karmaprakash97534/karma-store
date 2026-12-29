@@ -21,6 +21,8 @@ public class Payment {
     @Indexed
     private String customerId;
     private long amountPaise;
+    private long refundedAmountPaise;
+    private long pendingRefundAmountPaise;
     private String currency;
     private PaymentStatus status;
     private String provider;
@@ -43,6 +45,8 @@ public class Payment {
         this.orderId = orderId;
         this.customerId = customerId;
         this.amountPaise = amountPaise;
+        this.refundedAmountPaise = 0L;
+        this.pendingRefundAmountPaise = 0L;
         this.currency = currency;
         this.idempotencyKey = idempotencyKey;
         this.status = PaymentStatus.CREATED;
@@ -92,6 +96,8 @@ public class Payment {
     public String getOrderId() { return orderId; }
     public String getCustomerId() { return customerId; }
     public long getAmountPaise() { return amountPaise; }
+    public long getRefundedAmountPaise() { return refundedAmountPaise; }
+    public long getPendingRefundAmountPaise() { return pendingRefundAmountPaise; }
     public String getCurrency() { return currency; }
     public PaymentStatus getStatus() { return status; }
     public String getProvider() { return provider; }
