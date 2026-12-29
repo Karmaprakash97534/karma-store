@@ -181,7 +181,7 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     // checkout limit and Retry-After response deterministically.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
     const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
-    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    await rateLimitCollection.deleteMany({ key: { $regex: /^checkout:/ } });
     for (let attempt = 0; attempt < 17; attempt += 1) {
       const limited = await placeOrder({
         ...payload,
