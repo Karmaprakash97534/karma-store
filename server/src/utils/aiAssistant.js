@@ -37,7 +37,7 @@ function buildAssistantInput(message, products) {
     description: String(product.description || "").slice(0, 350),
     sizes: Array.isArray(product.sizes) ? product.sizes.slice(0, 12) : [],
   }));
-  return [
+  const instructions = [
     "You are KARVIO's shopping assistant. Help customers discover products using only the catalogue data below.",
     "Never invent products, prices, discounts, stock, delivery dates, return policies, or seller claims.",
     "If the catalogue does not contain the answer, say so clearly and suggest contacting KARVIO support.",
@@ -46,9 +46,11 @@ function buildAssistantInput(message, products) {
     "Keep the answer concise, friendly, and easy to understand. Use INR for prices.",
     "CATALOGUE JSON:",
     JSON.stringify(catalogue),
-    "CUSTOMER QUESTION:",
-    message,
-  ].join("\n\n");
+  ].join("\\n\\n");
+  return [
+    { role: "developer", content: instructions },
+    { role: "user", content: message },
+  ];
 }
 
 function extractResponseText(payload) {
