@@ -7,6 +7,10 @@ from .config import Settings
 from .schemas import CatalogueProduct
 
 
+MAX_CATALOGUE_SCAN = 100
+CATALOGUE_SCAN_MULTIPLIER = 5
+
+
 class CatalogueError(RuntimeError):
     """Raised when the commerce catalogue cannot be queried safely."""
 
@@ -33,9 +37,12 @@ class CatalogueClient:
 
     async def search(self, query: str, limit: int) -> dict[str, Any]:
         url = f"{self.settings.karvio_api_base_url.rstrip('/')}/api/v1/products/search"
+        # Fetch a bounded candidate window so malformed records do not unnecessarily
+        # reduce the number of valid products returned to the shopper.
+        scan_limit = min(max(limit * CATALOGUE_SCAN_MULTIPLIER, limit), MAX_CATALOGUE_SCAN)
         try:
             async with httpx.AsyncClient(timeout=self.settings.catalogue_timeout_seconds) as client:
-                response = await client.get(url, params={"q": query, "limit": limit})
+                response = await client.get(url, params={"q": query, "limit": scan_limit})
                 response.raise_for_status()
                 payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:
@@ -49,7 +56,7 @@ class CatalogueClient:
             raise CatalogueError("KARVIO catalogue returned an invalid product list.")
 
         products = []
-        for item in raw_products[:limit]:
+        for item in raw_products[:scan_limit]:
             if not isinstance(item, dict):
                 continue
 
@@ -69,10 +76,14 @@ class CatalogueClient:
                 "sizes": item.get("sizes", []),
             }
             try:
-                products.append(CatalogueProduct.model_validate(candidate).model_dump())
+                product = CatalogueProduct.model_validate(candidate).model_dump()
             except ValidationError:
                 # Skip malformed public records rather than failing the whole shopping response.
                 continue
+
+            products.append(product)
+            if len(products) >= limit:
+                break
 
         returned_query = payload.get("query", query)
         if not isinstance(returned_query, str):
