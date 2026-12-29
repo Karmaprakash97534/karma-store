@@ -15,9 +15,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.karvio.order.api.OrderRequests.CreateOrderRequest;
 import com.karvio.order.api.OrderRequests.ItemRequest;
+import com.karvio.order.api.OrderPaymentUpdateRequest;
 import com.karvio.order.catalogue.ProductPricingClient;
 import com.karvio.order.model.OrderDocument;
 import com.karvio.order.model.OrderStatus;
+import com.karvio.order.model.OrderPaymentStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.karvio.order.repository.OrderRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -206,5 +209,60 @@ class OrderServiceTest {
     void throwsWhenOrderDoesNotExist() {
         when(repository.findById("missing")).thenReturn(Optional.empty());
         assertThrows(OrderNotFoundException.class, () -> service.getById("missing"));
+    }
+
+    @Test
+    void capturedPaymentSynchronizesAtomicallyUsingIntegerPaise() {
+        var order = new OrderDocument("customer-1", null, List.of(), new BigDecimal("1197.00"), java.time.Instant.now());
+        when(repository.findById("order-pay-1")).thenReturn(Optional.of(order));
+        when(repository.transitionPaymentStatus(eq("order-pay-1"),
+                eq(java.util.Set.of(OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.FAILED)),
+                eq(OrderPaymentStatus.CAPTURED), eq("pay_1"))).thenReturn(true);
+
+        OrderDocument result = service.synchronizePayment("order-pay-1",
+                new OrderPaymentUpdateRequest("pay_1", 119700, "INR", "CAPTURED"));
+
+        assertSame(order, result);
+        verify(repository).transitionPaymentStatus(eq("order-pay-1"), any(), eq(OrderPaymentStatus.CAPTURED), eq("pay_1"));
+    }
+
+    @Test
+    void rejectsPaymentAmountMismatchBeforeUpdatingOrder() {
+        var order = new OrderDocument("customer-1", null, List.of(), new BigDecimal("1197.00"), java.time.Instant.now());
+        when(repository.findById("order-pay-2")).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalOrderStateException.class, () -> service.synchronizePayment("order-pay-2",
+                new OrderPaymentUpdateRequest("pay_1", 119701, "INR", "CAPTURED")));
+        verify(repository, never()).transitionPaymentStatus(any(), any(), any(), any());
+    }
+
+    @Test
+    void lateFailureCallbackDoesNotDowngradeCapturedOrder() {
+        var order = new OrderDocument("customer-1", null, List.of(), new BigDecimal("1197.00"), java.time.Instant.now());
+        ReflectionTestUtils.setField(order, "paymentStatus", OrderPaymentStatus.CAPTURED);
+        ReflectionTestUtils.setField(order, "providerPaymentId", "pay_1");
+        when(repository.findById("order-pay-3")).thenReturn(Optional.of(order));
+
+        OrderDocument result = service.synchronizePayment("order-pay-3",
+                new OrderPaymentUpdateRequest("pay_1", 119700, "INR", "FAILED"));
+
+        assertEquals(OrderPaymentStatus.CAPTURED, result.getPaymentStatus());
+        verify(repository, never()).transitionPaymentStatus(any(), any(), any(), any());
+    }
+
+    @Test
+    void captureCanSupersedePreviouslyRecordedFailure() {
+        var order = new OrderDocument("customer-1", null, List.of(), new BigDecimal("1197.00"), java.time.Instant.now());
+        ReflectionTestUtils.setField(order, "paymentStatus", OrderPaymentStatus.FAILED);
+        ReflectionTestUtils.setField(order, "providerPaymentId", "pay_1");
+        when(repository.findById("order-pay-4")).thenReturn(Optional.of(order));
+        when(repository.transitionPaymentStatus(eq("order-pay-4"),
+                eq(java.util.Set.of(OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.FAILED)),
+                eq(OrderPaymentStatus.CAPTURED), eq("pay_1"))).thenReturn(true);
+
+        service.synchronizePayment("order-pay-4",
+                new OrderPaymentUpdateRequest("pay_1", 119700, "INR", "CAPTURED"));
+
+        verify(repository).transitionPaymentStatus(eq("order-pay-4"), any(), eq(OrderPaymentStatus.CAPTURED), eq("pay_1"));
     }
 }
