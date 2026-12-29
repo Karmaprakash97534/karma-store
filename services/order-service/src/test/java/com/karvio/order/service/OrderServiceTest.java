@@ -54,12 +54,13 @@ class OrderServiceTest {
     }
 
     @Test
-    void neverCallsCatalogueWhenIdempotencyKeyAlreadyExists() {
+    void rejectsLegacyIdempotencyRecordWithoutRequestFingerprint() {
         var request = new CreateOrderRequest(List.of(new ItemRequest("p-1", 1)));
         var existing = new OrderDocument("customer@example.com", "request-123", List.of(), BigDecimal.ZERO, java.time.Instant.now());
         when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "request-123")).thenReturn(Optional.of(existing));
 
-        assertSame(existing, service.create(request, "customer@example.com", "request-123"));
+        assertThrows(IdempotencyConflictException.class,
+                () -> service.create(request, "customer@example.com", "request-123"));
         verifyNoInteractions(productPricingClient);
         verify(repository, never()).save(any(OrderDocument.class));
     }
@@ -139,7 +140,7 @@ class OrderServiceTest {
         
         OrderDocument winner = service.create(request, "customer@example.com", "race-1");
         when(repository.findByCustomerIdAndIdempotencyKey("customer@example.com", "race-1"))
-                .thenReturn(Optional.empty(), Optional.empty(), Optional.of(winner));
+                .thenReturn(Optional.empty(), Optional.of(winner));
 
         OrderDocument replay = service.create(request, "customer@example.com", "race-1");
 
