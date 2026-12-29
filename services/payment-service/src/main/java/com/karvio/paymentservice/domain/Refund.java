@@ -3,6 +3,7 @@ package com.karvio.paymentservice.domain;
 import java.time.Instant;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 /**
@@ -10,8 +11,12 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * Razorpay or mutate a Payment; those operations require a later reconciled workflow.
  */
 @Document(collection = "payment_refunds")
-@CompoundIndex(name = "refund_payment_idempotency_uq",
-        def = "{'paymentId': 1, 'idempotencyKey': 1}", unique = true)
+@CompoundIndexes({
+    @CompoundIndex(name = "refund_payment_idempotency_uq",
+            def = "{'paymentId': 1, 'idempotencyKey': 1}", unique = true),
+    @CompoundIndex(name = "refund_worker_due_idx", def = "{'status': 1, 'createdAt': 1}"),
+    @CompoundIndex(name = "refund_worker_lease_idx", def = "{'status': 1, 'claimedAt': 1}")
+})
 public class Refund {
     @Id
     private String id;
@@ -22,6 +27,9 @@ public class Refund {
     private RefundStatus status;
     private String providerRefundId;
     private String failureReason;
+    private int processingAttempts;
+    private Instant claimedAt;
+    private String claimToken;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -97,6 +105,9 @@ public class Refund {
     public RefundStatus getStatus() { return status; }
     public String getProviderRefundId() { return providerRefundId; }
     public String getFailureReason() { return failureReason; }
+    public int getProcessingAttempts() { return processingAttempts; }
+    public Instant getClaimedAt() { return claimedAt; }
+    public String getClaimToken() { return claimToken; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
