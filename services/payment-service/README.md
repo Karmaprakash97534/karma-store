@@ -15,7 +15,7 @@ Spring Boot 3.5.7 / Java 21 service that isolates payment orchestration from the
 - Atomic event claims with leases, unique claim-token fencing, stale-claim recovery, bounded retries, exponential backoff, and dead-letter handling.
 - Authenticated Order Service status synchronization after verified capture/failure. If Order Service is unavailable, webhook processing is retried; callbacks are designed to be idempotent.
 - JWT resource-server authentication using the Identity Service issuer and shared HS256 signing secret.
-- Refund intent domain foundation: integer-paise INR amounts, per-payment idempotency key, guarded REQUESTED/PROCESSING/SUCCEEDED/FAILED lifecycle, and immutable provider refund reference.
+- Refund intent domain foundation: integer-paise INR amounts, per-payment idempotency key, guarded REQUESTED/PROCESSING/RECONCILIATION_REQUIRED/SUCCEEDED/FAILED lifecycle, and immutable provider refund reference.
 
 ## Refund safety boundary
 
