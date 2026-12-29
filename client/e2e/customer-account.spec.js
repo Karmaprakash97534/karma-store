@@ -7,7 +7,7 @@ const profile = {
   phone: "9876543210",
 };
 
-async function mockAccountApi(page, { loginStatus = 200, orders = [] } = {}) {
+async function mockAccountApi(page, { loginStatus = 200, orders = [], ordersStatus = 200 } = {}) {
   await page.route("**/api/v1/customers/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -43,7 +43,7 @@ async function mockAccountApi(page, { loginStatus = 200, orders = [] } = {}) {
     }
     if (request.method() === "GET" && endpoint === "orders") {
       return route.fulfill({
-        status: 200,
+        status: ordersStatus,
         contentType: "application/json",
         body: JSON.stringify({ success: true, orders, pagination: { page: 1, pages: 1, total: orders.length } }),
       });
@@ -200,4 +200,17 @@ test("signed-in customer order history renders only the API-provided account ord
   await expect(page.getByText("owned-order-12345678").or(page.getByText("#12345678"))).toBeVisible();
   await expect(page.getByText("KARVIO Test T-Shirt")).toBeVisible();
   await expect(page.getByText("Confirmed")).toBeVisible();
+});
+
+test("temporary order-history failure does not sign the customer out", async ({ page }) => {
+  await mockAccountApi(page, { ordersStatus: 500 });
+  await page.goto("/account");
+  await page.getByLabel("Email address").fill(profile.email);
+  await page.getByLabel("Password").fill("SecurePassword123");
+  await page.getByRole("button", { name: "Sign in securely" }).click();
+
+  await expect(page.getByRole("heading", { name: `Welcome, ${profile.name}` })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("Order history could not be loaded.");
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("karvioCustomerToken")))
+    .toBe("e2e-customer-token");
 });
