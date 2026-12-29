@@ -13,16 +13,16 @@ function validateAssistantMessage(value) {
   if (typeof value !== "string") return { error: "Message must be text." };
   const message = value.trim();
   if (!message) return { error: "Please enter a question." };
-  if (message.length > MAX_MESSAGE_LENGTH) return { error: `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer.` };
+  if (message.length > MAX_MESSAGE_LENGTH) return { error: \`Message must be \${MAX_MESSAGE_LENGTH} characters or fewer.\` };
   return { value: message };
 }
 
 function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return String(value).replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
 }
 
 function extractMaximumPrice(message) {
-  const match = String(message).match(/(?:under|below|less than|up to|upto|within|at most|max(?:imum)?(?: budget)?|budget(?: of)?)\\s*(?:₹|rs\\.?|inr)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)/i);
+  const match = String(message).match(/(?:under|below|less than|up to|upto|within|at most|max(?:imum)?(?: budget)?|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)/i);
   if (!match) return null;
   const amount = Number(match[1].replace(/,/g, ""));
   return Number.isFinite(amount) && amount >= 0 && amount <= 100000000 ? amount : null;
@@ -30,9 +30,9 @@ function extractMaximumPrice(message) {
 
 function buildCatalogueQuery(message) {
   const maximumPrice = extractMaximumPrice(message);
-  const rawTerms = String(message).toLowerCase().match(/[\\p{L}\\p{N}]{2,}/gu) || [];
+  const rawTerms = String(message).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
   const terms = [...new Set(rawTerms.filter((term) =>
-    !QUERY_STOP_WORDS.has(term) && !(maximumPrice !== null && /^\\d+$/.test(term))
+    !QUERY_STOP_WORDS.has(term) && !(maximumPrice !== null && /^\d+$/.test(term))
   ))].slice(0, 8);
 
   const clauses = [];
@@ -68,7 +68,7 @@ function buildAssistantInput(message, products) {
     "Keep the answer concise, friendly, and easy to understand. Use INR for prices.",
     "CATALOGUE JSON:",
     JSON.stringify(catalogue),
-  ].join("\\n\\n");
+  ].join("\n\n");
   return [
     { role: "developer", content: instructions },
     { role: "user", content: message },
@@ -84,7 +84,7 @@ function extractResponseText(payload) {
       if (part.type === "output_text" && typeof part.text === "string") chunks.push(part.text);
     }
   }
-  return chunks.join("\\n").trim();
+  return chunks.join("\n").trim();
 }
 
 module.exports = {
