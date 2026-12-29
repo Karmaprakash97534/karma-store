@@ -149,16 +149,19 @@ router.get("/orders", requireCustomer, async (req, res) => {
     const requestedPage = rawPage === undefined ? 1 : Number(rawPage);
     const page = Math.max(requestedPage, 1);
     const filter = { customerId: req.customer._id };
-
-    const [orders, total] = await Promise.all([
-      Order.find(filter)
-        .select("_id createdAt status items.productId items.name items.image items.price items.size items.quantity items.fulfillmentStatus subtotal shippingFee total paymentMethod paymentStatus deliveredAt")
-        .sort({ createdAt: -1, _id: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
-      Order.countDocuments(filter),
-    ]);
+    const total = await Order.countDocuments(filter);
+    const pages = Math.ceil(total / limit);
+    // Reject pages outside the customer's result set before building a MongoDB skip.
+    // This prevents huge but safe-integer page values from creating enormous offsets.
+    if (page > Math.max(pages, 1)) {
+      return res.status(400).json({ success: false, message: "Requested page is outside the available order history." });
+    }
+    const orders = await Order.find(filter)
+      .select("_id createdAt status items.productId items.name items.image items.price items.size items.quantity items.fulfillmentStatus subtotal shippingFee total paymentMethod paymentStatus deliveredAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean();
 
     return res.json({
       success: true,
