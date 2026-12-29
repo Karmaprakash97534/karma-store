@@ -40,8 +40,6 @@ export default function SellerOrders({ token }) {
   const [notice, setNotice] = useState("");
 
   const loadOrders = useCallback(async () => {
-    setLoading(true);
-    setError("");
     try {
       const result = await sellerRequest("/me/orders", token);
       setOrders(Array.isArray(result.orders) ? result.orders : []);
@@ -52,7 +50,9 @@ export default function SellerOrders({ token }) {
     }
   }, [token]);
 
+  // The loader starts an asynchronous network request; state changes occur after its response.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOrders();
   }, [loadOrders]);
 
@@ -82,7 +82,7 @@ export default function SellerOrders({ token }) {
           <h2>My orders</h2>
           <p>Only items assigned to your seller account are shown here.</p>
         </div>
-        <button type="button" className="seller-outline-button" onClick={loadOrders} disabled={loading}>
+        <button type="button" className="seller-outline-button" onClick={() => { setLoading(true); setError(""); loadOrders(); }} disabled={loading}>
           {loading ? "Refreshing..." : "Refresh orders"}
         </button>
       </div>

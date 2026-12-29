@@ -145,17 +145,16 @@ function Admin() {
 
   async function updateBrandVerification(brand, status) {
     let evidenceUrl = "";
-    let note = "";
     if (status === "verified") {
       evidenceUrl = window.prompt("Enter the HTTP/HTTPS evidence URL reviewed for this brand:");
       if (!evidenceUrl?.trim()) return;
-      note = window.prompt("Review note (optional):") || "";
-    } else if (status === "rejected") {
-      note = window.prompt("Explain why the submitted brand evidence was rejected:");
-      if (!note?.trim()) return;
-    } else {
-      note = window.prompt("Reason for resetting this brand to unverified (optional):") || "";
     }
+    const note = status === "verified"
+      ? window.prompt("Review note (optional):") || ""
+      : status === "rejected"
+        ? window.prompt("Explain why the submitted brand evidence was rejected:")
+        : window.prompt("Reason for resetting this brand to unverified (optional):") || "";
+    if (status === "rejected" && !note?.trim()) return;
     setUpdatingId(`brand:${brand.slug}`);
     setError("");
     setMessage("");

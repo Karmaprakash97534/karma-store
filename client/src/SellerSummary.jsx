@@ -13,8 +13,6 @@ export default function SellerSummary({ token }) {
   const [error, setError] = useState("");
 
   const loadSummary = useCallback(async () => {
-    setLoading(true);
-    setError("");
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/sellers/me/summary`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -29,7 +27,11 @@ export default function SellerSummary({ token }) {
     }
   }, [token]);
 
-  useEffect(() => { loadSummary(); }, [loadSummary]);
+  // The loader starts an asynchronous network request; state changes occur after its response.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadSummary();
+  }, [loadSummary]);
 
   return (
     <section className="seller-panel seller-summary-panel" id="earnings">
@@ -39,7 +41,7 @@ export default function SellerSummary({ token }) {
           <h2>Sales & earnings snapshot</h2>
           <p>Gross product sales only. This is not a payable balance or settlement statement.</p>
         </div>
-        <button type="button" className="seller-outline-button" onClick={loadSummary} disabled={loading}>
+        <button type="button" className="seller-outline-button" onClick={() => { setLoading(true); setError(""); loadSummary(); }} disabled={loading}>
           {loading ? "Refreshing..." : "Refresh"}
         </button>
       </div>
