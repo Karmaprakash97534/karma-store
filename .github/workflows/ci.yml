@@ -19,10 +19,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright test runner
-        working-directory: client
         run: npm install --no-save --package-lock=false @playwright/test
       - name: Install Chromium for Playwright
-        working-directory: client
         run: ./node_modules/.bin/playwright install --with-deps chromium
       - name: Start Vite for browser tests
         run: |
@@ -38,8 +36,7 @@ jobs:
           echo "Vite did not become ready."
           exit 1
       - name: Run customer account browser tests
-        working-directory: client
-        run: ./node_modules/.bin/playwright test --config playwright.config.js e2e/customer-account.spec.js
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-account.spec.js
       - name: Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -107,19 +104,16 @@ jobs:
           CUSTOMER_JWT_SECRET: karvio-ci-customer-secret-at-least-32-bytes-long
           CLIENT_URL: http://127.0.0.1:4173
       - name: Run real-backend customer browser tests
-        working-directory: client
-        run: ./node_modules/.bin/playwright test --config playwright.config.js e2e/customer-account-real-api.spec.js
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-account-real-api.spec.js
         env:
           KARVIO_E2E_API_URL: http://127.0.0.1:5000
       - name: Run real checkout ownership and guest browser API tests
-        working-directory: client
-        run: ./node_modules/.bin/playwright test --config playwright.config.js e2e/customer-checkout-real-api.spec.js
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-checkout-real-api.spec.js
         env:
           KARVIO_E2E_API_URL: http://127.0.0.1:5000
           MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
       - name: Run real storefront checkout browser journeys
-        working-directory: client
-        run: ./node_modules/.bin/playwright test --config playwright.config.js e2e/customer-checkout-browser-real-api.spec.js
+        run: ./node_modules/.bin/playwright test --config client/playwright.config.js client/e2e/customer-checkout-browser-real-api.spec.js
         env:
           KARVIO_E2E_API_URL: http://127.0.0.1:5000
           MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
