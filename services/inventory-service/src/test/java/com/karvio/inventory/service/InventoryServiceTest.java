@@ -52,7 +52,7 @@ class InventoryServiceTest {
     @Test void idempotencyKeyCannotBeReusedForDifferentQuantity() {
         InventoryStock stock = new InventoryStock("TSHIRT-BLK-M", 5);
         stock.getReservations().put(
-            "e7c5f4d4a8f2f9bfe6d4a0f1c3e7a9f4e8c5d6b7a0f1e2d3c4b5a69788776655",
+            "b7f06468dced375ec726a327f16fd99199f28485fd5338aa0c882dcdada6f078",
             new InventoryStock.ReservationEntry("r-1", 1, "ACTIVE", java.time.Instant.now(), java.time.Instant.now().plusSeconds(900)));
         when(repository.findBySku("TSHIRT-BLK-M")).thenReturn(Optional.of(stock));
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
