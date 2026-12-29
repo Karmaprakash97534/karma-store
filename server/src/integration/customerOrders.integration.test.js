@@ -348,6 +348,34 @@ test("authenticated checkout persists verified customer ownership and guest chec
     createdOrderIds.push(guestOrder._id);
     assert.equal(guestOrder.customerId, null);
     assert.equal((await Product.findById(product._id).lean()).stock, 3);
+
+    // Simulate order persistence failing after the inventory decrement. The
+    // transaction must roll back the stock update rather than oversell.
+    const originalOrderCreate = Order.create;
+    try {
+      Order.create = async () => {
+        throw new Error("simulated order persistence failure");
+      };
+      const failedCheckoutResponse = await fetch(`${base}/api/v1/orders`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": checkoutTestIp,
+        },
+        body: JSON.stringify({
+          ...guestPayload,
+          customerName: "KARVIO Rollback Test",
+        }),
+      });
+      assert.equal(failedCheckoutResponse.status, 500);
+      assert.equal(
+        (await Product.findById(product._id).lean()).stock,
+        3,
+        "failed order persistence must roll back the inventory decrement"
+      );
+    } finally {
+      Order.create = originalOrderCreate;
+    }
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (createdOrderIds.length) await Order.deleteMany({ _id: { $in: createdOrderIds } });
