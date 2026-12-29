@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { normalizeBrandDisplayName } = require("../utils/brandIdentity");
 
 const productSchema = new mongoose.Schema(
   {
@@ -24,5 +25,9 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+productSchema.pre("validate", function normalizeBrandBeforeValidation() {
+  this.brand = normalizeBrandDisplayName(this.brand);
+});
 
 module.exports = mongoose.model("Product", productSchema);
