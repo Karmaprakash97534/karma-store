@@ -40,3 +40,11 @@ class ShoppingSearchResponse(BaseModel):
     query: str
     count: int
     products: list[CatalogueProduct]
+
+
+class ShoppingRecommendationResponse(BaseModel):
+    request_id: str
+    query: str
+    answer: str
+    count: int
+    products: list[CatalogueProduct]
