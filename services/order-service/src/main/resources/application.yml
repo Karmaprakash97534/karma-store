@@ -3,7 +3,7 @@ server:
 karvio:
   security:
     # Must match the Identity Service secret exactly.
-    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+    jwt-secret: ${KARVIO_JWT_SECRET}
   services:
     product-base-url: ${PRODUCT_SERVICE_URL:http://localhost:8081}
     # Set the same high-entropy value in both services. No insecure default.
