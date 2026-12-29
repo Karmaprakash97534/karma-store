@@ -193,6 +193,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(received.status, 200);
     assert.equal(received.body.returnRequest.restockable, false);
 
+    await mongoose.connection.collection("seller_rate_limits").deleteOne({ key: trackRateLimitKey });
     const customerTrackingAfterInspection = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
     const customerTrackingBody = await customerTrackingAfterInspection.json();
     assert.equal(customerTrackingAfterInspection.status, 200);
