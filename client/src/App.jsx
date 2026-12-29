@@ -5,6 +5,7 @@ import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
+import AIShoppingAssistant from "./AIShoppingAssistant";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
 import { getAvailableBrands, normalizeBrand } from "./brandFilters";
@@ -996,6 +997,8 @@ function StoreApp() {
           </section>
         </div>
       )}
+
+      <AIShoppingAssistant apiBaseUrl={API_BASE_URL} />
     </div>
   );
 }
