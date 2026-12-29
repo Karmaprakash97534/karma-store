@@ -65,11 +65,12 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
         if (providerRefundId == null || providerRefundId.isBlank() || updatedAt == null) {
             throw new IllegalArgumentException("providerRefundId and updatedAt are required");
         }
-        Query query = activeClaim(refundId, claimToken);
-        query.addCriteria(new Criteria().orOperator(
-                Criteria.where("providerRefundId").exists(false),
-                Criteria.where("providerRefundId").is(null),
-                Criteria.where("providerRefundId").is(providerRefundId)));
+        Query query = Query.query(new Criteria().andOperator(
+                activeClaimCriteria(refundId, claimToken),
+                new Criteria().orOperator(
+                        Criteria.where("providerRefundId").exists(false),
+                        Criteria.where("providerRefundId").is(null),
+                        Criteria.where("providerRefundId").is(providerRefundId))));
         Update update = new Update().set("providerRefundId", providerRefundId).set("updatedAt", updatedAt);
         return mongoTemplate.updateFirst(query, update, Refund.class).getModifiedCount() == 1;
     }
@@ -78,8 +79,9 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
     public boolean markSucceeded(String refundId, String claimToken, Instant updatedAt) {
         requireClaim(refundId, claimToken);
         if (updatedAt == null) throw new IllegalArgumentException("updatedAt is required");
-        Query query = activeClaim(refundId, claimToken);
-        query.addCriteria(Criteria.where("providerRefundId").exists(true).nin(null, ""));
+        Query query = Query.query(new Criteria().andOperator(
+                activeClaimCriteria(refundId, claimToken),
+                Criteria.where("providerRefundId").exists(true).nin(null, "")));
         Update update = new Update().set("status", RefundStatus.SUCCEEDED)
                 .set("updatedAt", updatedAt).unset("claimedAt").unset("claimToken")
                 .unset("failureReason");
@@ -99,11 +101,15 @@ public class RefundClaimRepositoryImpl implements RefundClaimRepository {
         return mongoTemplate.updateFirst(query, update, Refund.class).getModifiedCount() == 1;
     }
 
-    private Query activeClaim(String refundId, String claimToken) {
-        return Query.query(new Criteria().andOperator(
+    private Criteria activeClaimCriteria(String refundId, String claimToken) {
+        return new Criteria().andOperator(
                 Criteria.where("_id").is(refundId),
                 Criteria.where("status").is(RefundStatus.PROCESSING),
-                Criteria.where("claimToken").is(claimToken)));
+                Criteria.where("claimToken").is(claimToken));
+    }
+
+    private Query activeClaim(String refundId, String claimToken) {
+        return Query.query(activeClaimCriteria(refundId, claimToken));
     }
 
     private void requireClaim(String refundId, String claimToken) {
