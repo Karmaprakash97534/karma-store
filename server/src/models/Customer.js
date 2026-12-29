@@ -15,10 +15,9 @@ const customerSchema = new mongoose.Schema(
 customerSchema.index({ email: 1 }, { unique: true, name: "customer_email_unique" });
 customerSchema.index({ phone: 1 }, { unique: true, name: "customer_phone_unique" });
 
-customerSchema.pre("validate", function normalizeCustomer(next) {
+customerSchema.pre("validate", function normalizeCustomer() {
   if (this.email) this.email = this.email.trim().toLowerCase();
   if (this.phone) this.phone = this.phone.replace(/[\\s-]/g, "");
-  next();
 });
 
 module.exports = mongoose.model("Customer", customerSchema);
