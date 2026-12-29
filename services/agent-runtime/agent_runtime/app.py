@@ -7,7 +7,8 @@ from .catalogue import CatalogueClient, CatalogueError
 from .config import Settings, get_settings
 from .providers import ProviderError, build_provider
 from .ranking import rank_catalogue_products
-from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse, ShoppingRecommendationResponse
+from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse, ShoppingRecommendationResponse, SupportRequest, SupportResponse
+from .support import answer_support_question
 
 
 def _request_id(value: str | None) -> str:
@@ -134,6 +135,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ranking_source=ranking_source,
             count=result["count"],
             products=products,
+        )
+
+    @app.post(
+        "/internal/v1/support/answer",
+        response_model=SupportResponse,
+        dependencies=[Depends(require_service_token)],
+    )
+    async def support_answer(
+        payload: SupportRequest,
+        x_request_id: str | None = Header(default=None),
+    ):
+        request_id = _request_id(x_request_id)
+        reply = answer_support_question(payload.message)
+        return SupportResponse(
+            request_id=request_id,
+            intent=reply.intent,
+            answer=reply.answer,
+            escalation_required=reply.escalation_required,
+            source=reply.source,
         )
 
     @app.post(
