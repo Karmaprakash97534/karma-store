@@ -2,6 +2,7 @@ package com.karvio.paymentservice.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import org.junit.jupiter.api.Test;
 
 class RefundTest {
@@ -33,14 +34,14 @@ class RefundTest {
     }
 
     @Test
-    void failedRefundCanBeExplicitlyRetriedWithoutLosingAuditReference() {
+    void failedRefundCannotBeBlindlyRetried() {
         Refund refund = new Refund("pay-1", 1250L, "INR", "refund-key-1");
         refund.markProcessing();
         refund.markFailed("provider temporarily unavailable");
         assertEquals(RefundStatus.FAILED, refund.getStatus());
-        refund.markProcessing();
-        assertEquals(RefundStatus.PROCESSING, refund.getStatus());
-        assertEquals(null, refund.getFailureReason());
+        assertThrows(IllegalStateException.class, refund::markProcessing);
+        assertEquals(RefundStatus.FAILED, refund.getStatus());
+        assertNull(refund.getFailureReason());
     }
 
     @Test
