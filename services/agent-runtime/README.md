@@ -62,3 +62,8 @@ The Node integration suite is run from the repository root with `npm test --work
 - Add distributed/edge rate limiting. The in-process limiter is only defence-in-depth for a single process.
 - Configure HTTPS, provider privacy policy, monitoring, alerts and budget limits.
 - Keep the feature flag disabled until deployment and end-to-end verification pass.
+
+
+## Customer support assistant (initial rollout)
+
+The storefront mounts `CustomerSupportChat`, which calls the Node API at `POST /api/v1/ai/support/answer`. The Node API keeps `AGENT_SERVICE_TOKEN` server-side and forwards the request to `POST /internal/v1/support/answer` in this runtime. Enable the feature explicitly with `AI_SUPPORT_ENABLED=true` on the Node API. Configure `AGENT_RUNTIME_URL` and a strong `AGENT_SERVICE_TOKEN` (at least 32 characters) on both services. In production, configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`; the public support proxy fails closed without the shared rate limiter. The support endpoint is deterministic policy/navigation guidance and does not read customer orders or perform refunds, cancellations, payment changes or account actions.
