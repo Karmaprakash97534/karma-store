@@ -1035,6 +1035,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 
 /* Keep cart actions reachable on short mobile viewports. */
-.cart-panel { min-height: 0; }
+.cart-panel { min-height: 0; overflow: hidden; }
 .cart-items { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .cart-summary { flex: 0 0 auto; position: relative; bottom: auto; z-index: auto; background: var(--paper); padding-bottom: env(safe-area-inset-bottom, 0px); }
