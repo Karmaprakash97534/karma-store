@@ -36,15 +36,9 @@ export default function CustomerAccount() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (!token) {
-      setCustomer(null);
-      setOrders([]);
-      setLoadingAccount(false);
-      return undefined;
-    }
+    if (!token) return undefined;
     let cancelled = false;
     async function loadAccount() {
-      setLoadingAccount(true);
       setError("");
       try {
         const headers = { authorization: `Bearer ${token}` };
@@ -106,6 +100,7 @@ export default function CustomerAccount() {
         throw new Error(result.message || "Authentication could not be completed.");
       }
       sessionStorage.setItem(TOKEN_KEY, result.token);
+      setLoadingAccount(true);
       setCustomer(result.customer || null);
       setToken(result.token);
       setPage(1);
@@ -121,6 +116,7 @@ export default function CustomerAccount() {
   function signOut() {
     sessionStorage.removeItem(TOKEN_KEY);
     setToken("");
+    setLoadingAccount(false);
     setCustomer(null);
     setOrders([]);
     setPagination(null);
@@ -181,9 +177,9 @@ export default function CustomerAccount() {
               )}
               {pagination && pagination.pages > 1 && (
                 <div className="customer-pagination">
-                  <button type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>
+                  <button type="button" disabled={page <= 1} onClick={() => { setLoadingAccount(true); setPage((current) => Math.max(1, current - 1)); }}>Previous</button>
                   <span>Page {pagination.page} of {pagination.pages}</span>
-                  <button type="button" disabled={page >= pagination.pages} onClick={() => setPage((current) => Math.min(pagination.pages, current + 1))}>Next</button>
+                  <button type="button" disabled={page >= pagination.pages} onClick={() => { setLoadingAccount(true); setPage((current) => Math.min(pagination.pages, current + 1)); }}>Next</button>
                 </div>
               )}
             </section>
