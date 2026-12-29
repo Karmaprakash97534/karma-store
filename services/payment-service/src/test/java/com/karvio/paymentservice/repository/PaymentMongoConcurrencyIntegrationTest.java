@@ -162,7 +162,7 @@ class PaymentMongoConcurrencyIntegrationTest {
                 tasks.add(() -> {
                     ready.countDown();
                     start.await();
-                    return refundAccounting.reserveRefund(payment.getId(), 2000);
+                    return refundAccounting.reserveRefund(payment.getId(), "refund-concurrent-" + i, 2000);
                 });
             }
             List<Future<Boolean>> futures = new ArrayList<>();
@@ -186,15 +186,16 @@ class PaymentMongoConcurrencyIntegrationTest {
         payment.transitionTo(PaymentStatus.CAPTURED);
         mongo.save(payment);
 
-        assertTrue(refundAccounting.reserveRefund(payment.getId(), 3000));
-        assertTrue(refundAccounting.completeRefundReservation(payment.getId(), 3000));
-        assertTrue(refundAccounting.reserveRefund(payment.getId(), 2000));
-        assertTrue(refundAccounting.releaseRefundReservation(payment.getId(), 2000));
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000));
+        assertTrue(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
+        assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000));
+        assertTrue(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-b", 2000));
 
         Payment stored = mongo.findById(payment.getId(), Payment.class);
         assertEquals(3000L, stored.getRefundedAmountPaise());
         assertEquals(0L, stored.getPendingRefundAmountPaise());
-        assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), 1));
+        assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-b", 2000));
+        assertFalse(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
     }
 
 }
