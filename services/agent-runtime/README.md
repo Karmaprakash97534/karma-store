@@ -1,0 +1,61 @@
+# KARVIO Agent Runtime
+
+A private Python service used by KARVIO's server-side API. The runtime does not connect directly to MongoDB.
+
+## Local setup
+
+Requirements: Python 3.11+ and a running KARVIO Express API.
+
+```bash
+cd services/agent-runtime
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS/Linux:
+# source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+uvicorn agent_runtime.app:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Set `KARVIO_API_BASE_URL` to the Express API origin. The local mock model provider is the default. Set `AGENT_PROVIDER=ollama` only when a local Ollama server and configured model are available.
+
+For local end-to-end proxy testing, configure the same strong random `AGENT_SERVICE_TOKEN` in the agent runtime and `server/.env`. Set `AGENT_RUNTIME_URL=http://127.0.0.1:8000` and explicitly set `AI_SHOPPING_ENABLED=true` in the Express environment. The feature flag is disabled by default.
+
+## Endpoints
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/health/live` | Public | Process liveness |
+| GET | `/health/ready` | Public | Runtime configuration readiness |
+| POST | `/internal/v1/shopping/search` | Service token | Read-only search of public approved catalogue products |
+| POST | `/internal/v1/generate` | Service token | Provider connectivity/test endpoint; not a production customer-facing chat contract |
+
+The Express public-facing proxy is `POST /api/v1/ai/shopping/search`. It validates inputs, checks the feature flag, applies an in-process per-IP request limit, and forwards requests using the server-side service token.
+
+## Example request
+
+```bash
+curl -X POST http://127.0.0.1:8000/internal/v1/shopping/search \
+  -H "Authorization: Bearer $AGENT_SERVICE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"blue shirt","limit":8}'
+```
+
+The shopping endpoint returns an allowlisted set of public product fields. It does not access orders, seller-private records, payments, refunds or inventory write operations.
+
+## Tests
+
+```bash
+python -m pytest
+```
+
+The Node integration suite is run from the repository root with `npm test --workspace server`.
+
+## Production requirements before enabling
+
+- Use private networking or equivalent network policy between Express and the runtime.
+- Store the same strong service credential in the two services' secret stores; rotate it using a coordinated rollout.
+- Add distributed/edge rate limiting. The in-process limiter is only defence-in-depth for a single process.
+- Configure HTTPS, provider privacy policy, monitoring, alerts and budget limits.
+- Keep the feature flag disabled until deployment and end-to-end verification pass.
