@@ -23,7 +23,11 @@ class CatalogueClient:
                 if response.status_code != 200:
                     return False
                 payload = response.json()
-                return isinstance(payload, dict) and payload.get("status") == "healthy" and payload.get("database") == "connected"
+                return (
+                    isinstance(payload, dict)
+                    and payload.get("status") == "healthy"
+                    and payload.get("database") == "connected"
+                )
         except (httpx.HTTPError, ValueError):
             return False
 
@@ -48,19 +52,21 @@ class CatalogueClient:
         for item in raw_products[:limit]:
             if not isinstance(item, dict):
                 continue
-            # Explicit allowlist: only public catalogue fields are passed to the model/UI.
+
+            # Do not stringify arbitrary objects: that could expose nested/private data
+            # or turn malformed values into apparently valid public fields.
             candidate = {
                 "id": str(item.get("_id", "")),
-                "name": str(item.get("name", "")),
-                "slug": str(item.get("slug", "")),
-                "category": str(item.get("category", "")),
-                "brand": str(item.get("brand", "")),
-                "description": str(item.get("description", "")),
+                "name": item.get("name", ""),
+                "slug": item.get("slug", ""),
+                "category": item.get("category", ""),
+                "brand": item.get("brand", ""),
+                "description": item.get("description", ""),
                 "price": item.get("price"),
                 "stock": item.get("stock"),
-                "image": str(item.get("image", "")),
-                "images": item.get("images", []) if isinstance(item.get("images", []), list) else [],
-                "sizes": item.get("sizes", []) if isinstance(item.get("sizes", []), list) else [],
+                "image": item.get("image", ""),
+                "images": item.get("images", []),
+                "sizes": item.get("sizes", []),
             }
             try:
                 products.append(CatalogueProduct.model_validate(candidate).model_dump())
@@ -68,8 +74,12 @@ class CatalogueClient:
                 # Skip malformed public records rather than failing the whole shopping response.
                 continue
 
+        returned_query = payload.get("query", query)
+        if not isinstance(returned_query, str):
+            returned_query = query
+
         return {
-            "query": str(payload.get("query", query))[:80],
+            "query": returned_query[:80],
             "count": len(products),
             "products": products,
         }
