@@ -14,6 +14,10 @@ karvio:
     jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
   services:
     order-base-url: ${ORDER_SERVICE_URL:http://localhost:8084}
+    # Must match ORDER_PAYMENT_SERVICE_TOKEN configured in Order Service.
+    order-payment-service-token: ${ORDER_PAYMENT_SERVICE_TOKEN:}
+    order-connect-timeout: ${ORDER_SERVICE_CONNECT_TIMEOUT:2s}
+    order-read-timeout: ${ORDER_SERVICE_READ_TIMEOUT:3s}
   payment:
     razorpay:
       key-id: ${RAZORPAY_KEY_ID:}
