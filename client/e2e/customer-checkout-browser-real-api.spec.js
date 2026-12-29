@@ -48,8 +48,21 @@ async function fillCheckout(page, customer) {
       hitTarget: hit ? { tag: hit.tagName, className: typeof hit.className === "string" ? hit.className : "", text: (hit.textContent || "").trim().slice(0, 80) } : null,
     };
   });
-  console.log("KARVIO mobile checkout geometry:", JSON.stringify(checkoutGeometry));
-  await proceedButton.click();
+  console.log("KARVIO checkout hit-test:", JSON.stringify(checkoutGeometry));
+  expect(checkoutGeometry.hitTarget?.tag).toBe("BUTTON");
+  expect(checkoutGeometry.hitTarget?.className).toContain("continue-button");
+
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    // Use genuine touch input on emulated mobile devices after verifying the hit target.
+    const buttonBox = await proceedButton.boundingBox();
+    expect(buttonBox).toBeTruthy();
+    await page.touchscreen.tap(
+      buttonBox.x + buttonBox.width / 2,
+      buttonBox.y + buttonBox.height / 2
+    );
+  } else {
+    await proceedButton.click();
+  }
   await expect(page.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
   await page.getByLabel("Full Name").fill(customer.name);
   await page.getByLabel("Mobile Number").fill(customer.phone);
