@@ -250,7 +250,7 @@ test("customer can set a new password from a reset link", async ({ page }) => {
   });
   await page.goto("/reset-password?token=sample-reset-token-with-sufficient-length-123456");
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
-  await page.getByLabel("New password").fill("Updated-Customer-Password-456!");
+  await page.getByLabel("New password", { exact: true }).fill("Updated-Customer-Password-456!");
   await page.getByLabel("Confirm new password").fill("Updated-Customer-Password-456!");
   await page.getByRole("button", { name: "Update password" }).click();
   await expect(page.getByRole("status")).toHaveText("Your password has been updated. You can now sign in.");
