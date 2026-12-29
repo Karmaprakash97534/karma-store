@@ -22,6 +22,7 @@ const API_URL = `${API_BASE_URL}/api/v1/products`;
 const AI_SHOPPING_ENABLED = import.meta.env.VITE_AI_SHOPPING_ENABLED === "true";
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
 const CART_KEY = "karvioCart";
+const CHECKOUT_KEY_STORAGE = "karvioCheckoutKey";
 
 function getProductFallbackImage(category = "") {
   const value = String(category).toLowerCase();
@@ -296,24 +297,34 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
+      const checkoutPayload = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
+      const checkoutSignature = JSON.stringify(checkoutPayload);
+      let storedCheckout = null;
+      try { storedCheckout = JSON.parse(localStorage.getItem(CHECKOUT_KEY_STORAGE) || "null"); } catch { storedCheckout = null; }
+      const checkoutKey = storedCheckout?.signature === checkoutSignature && storedCheckout?.key
+        ? storedCheckout.key
+        : (globalThis.crypto?.randomUUID?.() || `checkout-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+      localStorage.setItem(CHECKOUT_KEY_STORAGE, JSON.stringify({ signature: checkoutSignature, key: checkoutKey }));
+
       const response = await fetch(ORDERS_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": checkoutKey,
         },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
+        body: JSON.stringify(checkoutPayload),
       });
 
       const result = await response.json().catch(() => ({
@@ -337,6 +348,7 @@ function StoreApp() {
       setCheckoutOpen(false);
       setCartOpen(false);
       localStorage.removeItem(CART_KEY);
+      localStorage.removeItem(CHECKOUT_KEY_STORAGE);
 
       alert(
         `Order successfully placed!
