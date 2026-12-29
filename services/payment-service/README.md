@@ -48,9 +48,10 @@ Requires JDK 21, Maven 3.9+, and MongoDB. Run `mvn clean verify` from this direc
 
 The refund-accounting repository adds atomic MongoDB reservations against each captured payment:
 - `refundedAmountPaise` tracks confirmed refunds and `pendingRefundAmountPaise` tracks in-flight reservations.
-- `reserveRefund` checks the combined committed and pending total against the captured payment amount in the same conditional MongoDB update.
-- `releaseRefundReservation` releases a reservation only when the pending balance is sufficient.
-- `completeRefundReservation` atomically moves a reservation from pending to completed refund accounting.
-- Docker-backed integration tests cover concurrent reservations and reservation completion/release.
+- `reserveRefund` checks the combined committed and pending total against the captured payment amount in the same conditional MongoDB update, and permanently records the refund operation ID.
+- `releaseRefundReservation` releases a reservation only when the pending balance is sufficient; its operation ID remains consumed.
+- `completeRefundReservation` atomically moves a reservation from pending to completed refund accounting; its operation ID remains consumed.
+- A completed or released refund ID cannot be reserved again, preventing accidental reuse after terminal accounting.
+- Docker-backed integration tests cover concurrent reservations, completion/release races, cross-refund isolation, and rejection of ID reuse after completion or release.
 
 This is an internal persistence foundation only. It is not yet connected to a refund API or Razorpay refund execution. Ambiguous provider outcomes must retain their reservation until reconciliation; only a definite provider failure may safely release it.
