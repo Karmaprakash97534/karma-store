@@ -1,6 +1,11 @@
 server:
   port: ${PORT:8084}
 
+karvio:
+  security:
+    # Must match the Identity Service secret exactly.
+    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+
 spring:
   application:
     name: karvio-order-service
