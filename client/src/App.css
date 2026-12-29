@@ -1034,7 +1034,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 
-/* Keep cart actions reachable on short mobile viewports. */
-.cart-panel { box-sizing: border-box; height: 100%; min-height: 0; overflow: hidden; }
-.cart-items { flex: 1 1 0%; min-height: 0; overflow-y: auto; }
-.cart-summary { flex: 0 0 auto; position: relative; bottom: auto; z-index: auto; background: var(--paper); padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* Explicit grid rows keep checkout actions separate from the scrolling cart items. */
+.cart-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; box-sizing: border-box; height: 100%; min-height: 0; overflow: hidden; }
+.cart-panel > .cart-header { min-height: 0; }
+.cart-items { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cart-summary { min-height: 0; position: relative; background: var(--paper); padding-bottom: env(safe-area-inset-bottom, 0px); }
