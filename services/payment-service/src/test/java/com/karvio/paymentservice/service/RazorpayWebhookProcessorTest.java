@@ -120,4 +120,37 @@ class RazorpayWebhookProcessorTest {
                 }}}}
                 """.formatted(amount);
     }
+
+    @Test
+    void failedEventSynchronizesFailedStatusToOrderService() {
+        Payment payment = payment(PaymentStatus.CREATED, null);
+        when(paymentRepository.findByProviderOrderId("order_provider_1")).thenReturn(Optional.of(payment));
+        when(paymentRepository.transitionFromStatuses(eq("order_provider_1"),
+                eq(Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED)),
+                eq(PaymentStatus.FAILED), eq("pay_1"))).thenReturn(true);
+
+        processor.processClaimed(event("payment.failed"));
+
+        verify(orderPaymentStatusClient).synchronize("order-1", 12500, "INR", "pay_1", "FAILED");
+        verify(webhookService).markProcessed("evt-1", "claim-1");
+        verify(webhookService, never()).handleFailure(any(), anyString(), any());
+    }
+
+    @Test
+    void retriesWebhookWhenOrderServiceSynchronizationFails() {
+        Payment payment = payment(PaymentStatus.CREATED, null);
+        when(paymentRepository.findByProviderOrderId("order_provider_1")).thenReturn(Optional.of(payment));
+        when(paymentRepository.transitionFromStatuses(eq("order_provider_1"),
+                eq(Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED, PaymentStatus.FAILED)),
+                eq(PaymentStatus.CAPTURED), eq("pay_1"))).thenReturn(true);
+        doThrow(new org.springframework.web.client.RestClientException("order service unavailable"))
+                .when(orderPaymentStatusClient).synchronize("order-1", 12500, "INR", "pay_1", "CAPTURED");
+        PaymentWebhookEvent event = event("payment.captured");
+
+        processor.processClaimed(event);
+
+        verify(webhookService).handleFailure(eq(event), contains("Order Service payment synchronization failed"), any());
+        verify(webhookService, never()).markProcessed("evt-1", "claim-1");
+    }
+
 }
