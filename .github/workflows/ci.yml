@@ -133,3 +133,21 @@ jobs:
           cache-dependency-path: services/identity-service/pom.xml
       - name: Test Java identity service
         run: mvn --batch-mode --no-transfer-progress test
+
+  order-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/order-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/order-service/pom.xml
+      - name: Test Java order service
+        run: mvn --batch-mode --no-transfer-progress test

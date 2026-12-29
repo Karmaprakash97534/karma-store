@@ -1,0 +1,19 @@
+server:
+  port: ${PORT:8084}
+
+spring:
+  application:
+    name: karvio-order-service
+  data:
+    mongodb:
+      uri: ${ORDER_MONGODB_URI:mongodb://localhost:27017/karvio_orders}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
