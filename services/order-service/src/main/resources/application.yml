@@ -9,6 +9,8 @@ karvio:
     product-base-url: ${PRODUCT_SERVICE_URL:http://localhost:8081}
     # Set the same high-entropy value in both services. No insecure default.
     product-service-token: ${PRODUCT_SERVICE_TOKEN:}
+    # Shared only with Payment Service for signed-by-secret internal callbacks.
+    order-payment-service-token: ${ORDER_PAYMENT_SERVICE_TOKEN:}
     product-connect-timeout: ${PRODUCT_SERVICE_CONNECT_TIMEOUT:2s}
     product-read-timeout: ${PRODUCT_SERVICE_READ_TIMEOUT:3s}
 
