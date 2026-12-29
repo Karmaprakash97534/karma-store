@@ -32,7 +32,7 @@ class InventoryServiceTest {
         when(repository.findBySku("TSHIRT-BLK-M")).thenReturn(Optional.of(stock));
         when(mongo.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class), eq(InventoryStock.class)))
             .thenAnswer(invocation -> {
-                stock.getReservations().put("key", new InventoryStock.ReservationEntry("r-1", 2, "ACTIVE",
+                stock.getReservations().put("0bafe22156d2698c143b86040446d366ead863ba600d5c924f3d15c786ef4057", new InventoryStock.ReservationEntry("r-1", 2, "ACTIVE",
                     java.time.Instant.now(), java.time.Instant.now().plusSeconds(900)));
                 return stock;
             });
