@@ -108,3 +108,42 @@ test("AI shopping proxy enforces an in-process request limit", async () => {
     await app.close();
   }
 });
+
+
+test("AI shopping recommendation proxy validates the grounded answer contract", async () => {
+  let forwardedUrl;
+  const router = aiRoutes.createAiRouter({
+    env: {
+      AI_SHOPPING_ENABLED: "true",
+      AGENT_RUNTIME_URL: "http://agent.internal",
+      AGENT_SERVICE_TOKEN: "x".repeat(40),
+    },
+    fetchImpl: async (url) => {
+      forwardedUrl = url;
+      return {
+        ok: true,
+        json: async () => ({
+          request_id: "recommend-1",
+          query: "blue shirt",
+          answer: "I found one published catalogue match: Blue Shirt (₹799.00; in stock).",
+          count: 1,
+          products: [{ id: "p-1", name: "Blue Shirt", price: 799, stock: 2 }],
+        }),
+      };
+    },
+  });
+  const app = await startApp(router);
+  try {
+    const response = await fetch(`${app.baseUrl}/shopping/recommend`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "blue shirt" }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.match(body.answer, /Blue Shirt/);
+    assert.equal(forwardedUrl, "http://agent.internal/internal/v1/shopping/recommend");
+  } finally {
+    await app.close();
+  }
+});
