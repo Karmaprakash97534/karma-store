@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { expect, test } from "@playwright/test";
 import Product from "../../server/src/models/Product.js";
 import Order from "../../server/src/models/Order.js";
+import Customer from "../../server/src/models/Customer.js";
 
 const apiBase = process.env.KARVIO_E2E_API_URL || "http://127.0.0.1:5000";
 
@@ -45,7 +46,7 @@ async function addSeededProduct(page, productName) {
   const productCard = page.locator(".product-card").filter({ hasText: productName });
   await expect(productCard).toBeVisible();
   await productCard.getByRole("button", { name: `Add ${productName} to cart` }).click();
-  await expect(page.getByRole("heading", { name: "Your Cart" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Shopping Cart" })).toBeVisible();
 }
 
 test("real browser customer journey registers, checks out, verifies ownership and signs out", async ({ page }) => {
@@ -129,7 +130,6 @@ test("real browser customer journey registers, checks out, verifies ownership an
   } finally {
     if (orderId) await Order.deleteOne({ _id: orderId });
     if (email) {
-      const Customer = (await import("../../server/src/models/Customer.js")).default;
       await Customer.deleteMany({ email });
     }
     if (product?._id) await Product.deleteOne({ _id: product._id });
