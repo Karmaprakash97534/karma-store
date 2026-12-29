@@ -23,7 +23,8 @@ class ApiGatewayApplicationTest {
     void registersIsolatedJavaAndLegacyMarketplaceRoutes() {
         Set<String> routeIds = routeLocator.getRoutes()
                 .map(route -> route.getId())
-                .collect(Collectors.toSet());
+                .collect(Collectors.toSet())
+                .block();
 
         assertTrue(routeIds.contains("java-identity-service"));
         assertTrue(routeIds.contains("java-order-service"));
