@@ -17,7 +17,7 @@ customerSchema.index({ phone: 1 }, { unique: true, name: "customer_phone_unique"
 
 customerSchema.pre("validate", function normalizeCustomer() {
   if (this.email) this.email = this.email.trim().toLowerCase();
-  if (this.phone) this.phone = this.phone.replace(/[\\s-]/g, "");
+  if (this.phone) this.phone = this.phone.replace(/[\s-]/g, "");
 });
 
 module.exports = mongoose.model("Customer", customerSchema);
