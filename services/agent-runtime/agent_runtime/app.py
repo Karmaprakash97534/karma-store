@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from .catalogue import CatalogueClient, CatalogueError
 from .config import Settings, get_settings
 from .providers import ProviderError, build_provider
-from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse
+from .schemas import GenerateRequest, GenerateResponse, ShoppingSearchRequest, ShoppingSearchResponse, ShoppingRecommendationResponse
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -69,6 +69,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             query=result["query"],
             count=result["count"],
             products=result["products"],
+        )
+
+    @app.post(
+        "/internal/v1/shopping/recommend",
+        response_model=ShoppingRecommendationResponse,
+        dependencies=[Depends(require_service_token)],
+    )
+    async def shopping_recommend(payload: ShoppingSearchRequest):
+        request_id = str(uuid4())
+        try:
+            result = await app.state.catalogue_client.search(payload.query, payload.limit)
+        except CatalogueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+
+        products = result["products"]
+        if not products:
+            answer = f'No published catalogue products matched "{payload.query}". Try a different product name, brand or category.'
+        else:
+            shown = products[:3]
+            details = []
+            for product in shown:
+                price = product.get("price")
+                price_text = f'₹{price:,.2f}' if isinstance(price, (int, float)) else "price unavailable"
+                stock = product.get("stock")
+                stock_text = "in stock" if isinstance(stock, int) and stock > 0 else "stock not available"
+                details.append(f'{product["name"]} ({price_text}; {stock_text})')
+            answer = (
+                f'I found {len(products)} published catalogue match(es) for "{payload.query}". '
+                f'Top matches: ' + "; ".join(details) +
+                ". Product details, prices and stock shown below are from the KARVIO catalogue."
+            )
+
+        return ShoppingRecommendationResponse(
+            request_id=request_id,
+            query=result["query"],
+            answer=answer,
+            count=result["count"],
+            products=products,
         )
 
     @app.post(
