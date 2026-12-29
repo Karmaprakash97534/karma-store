@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
 
 
 class GenerateRequest(BaseModel):
@@ -32,7 +32,7 @@ class CatalogueProduct(BaseModel):
     category: Annotated[StrictStr, Field(max_length=80)]
     brand: Annotated[StrictStr, Field(max_length=80)]
     description: Annotated[StrictStr, Field(max_length=1200)]
-    price: int | float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    price: StrictInt | StrictFloat | None = Field(default=None, ge=0, allow_inf_nan=False)
     stock: StrictInt | None = Field(default=None, ge=0)
     image: Annotated[StrictStr, Field(max_length=2048)]
     images: list[Annotated[StrictStr, Field(max_length=2048)]] = Field(max_length=12)
