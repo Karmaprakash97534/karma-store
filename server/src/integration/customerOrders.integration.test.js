@@ -8,7 +8,6 @@ const Product = require("../models/Product");
 const customerRoutes = require("../routes/customerRoutes");
 const orderRoutes = require("../routes/orderRoutes");
 const { signAccessToken } = require("../utils/customerAuth");
-const { createRateLimitKey } = require("../utils/sellerRateLimit");
 
 test("customer order history is private, paginated, and excludes delivery details", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -243,13 +242,10 @@ test("authenticated checkout persists verified customer ownership and guest chec
   let otherCustomer;
   let product;
   const createdOrderIds = [];
-  let checkoutRateLimitCollection;
   const checkoutTestIp = "198.51.100.44";
-  const checkoutRateLimitKey = createRateLimitKey("checkout", checkoutTestIp);
 
   try {
     await mongoose.connect(uri);
-    checkoutRateLimitCollection = mongoose.connection.collection("seller_rate_limits");
     const [createdCustomer, createdOtherCustomer] = await Customer.create([
       {
         name: "Authenticated Checkout Customer",
@@ -299,7 +295,6 @@ test("authenticated checkout persists verified customer ownership and guest chec
       customerId: String(otherCustomer._id),
     };
 
-    await checkoutRateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
     const authenticatedResponse = await fetch(`${base}/api/v1/orders`, {
       method: "POST",
       headers: {
