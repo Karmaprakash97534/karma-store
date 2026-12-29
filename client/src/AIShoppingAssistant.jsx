@@ -29,7 +29,10 @@ export default function AIShoppingAssistant({ apiBaseUrl }) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message || "The assistant is temporarily unavailable.");
-      setMessages((current) => [...current, { role: "assistant", text: result.answer }]);
+      if (typeof result.answer !== "string" || !result.answer.trim()) {
+        throw new Error("The assistant returned an empty response. Please try again.");
+      }
+      setMessages((current) => [...current, { role: "assistant", text: result.answer.trim() }]);
     } catch (error) {
       setMessages((current) => [...current, {
         role: "assistant",
