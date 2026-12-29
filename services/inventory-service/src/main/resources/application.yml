@@ -5,6 +5,7 @@ karvio:
     jwt-secret: ${KARVIO_JWT_SECRET}
   inventory:
     reservation-ttl-minutes: ${INVENTORY_RESERVATION_TTL_MINUTES:15}
+    expiry-scan-ms: ${INVENTORY_EXPIRY_SCAN_MS:30000}
 spring:
   application:
     name: karvio-inventory-service
