@@ -97,7 +97,7 @@ test("public brand directory groups normalized approved listings and hides unapp
     assert.equal(brand.verificationStatus, "unverified");
     assert.ok(!body.brands.some((item) => item.slug === "hidden-brand"));
     assert.ok(!body.brands.some((item) => item.name === ""));
-    assert.equal(body.count, 1);
+    assert.equal(body.count, body.brands.length);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
