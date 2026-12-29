@@ -117,10 +117,12 @@ router.post("/login", async (req, res) => {
     if (!valid) {
       return res.status(401).json({ success: false, message: "Email or password is incorrect." });
     }
-    await Promise.all([ipLimitKey, emailLimitKey].map((key) => clearRateLimit({
+    // Keep the IP-wide bucket intact: a successful login to one account must not
+    // reset the shared IP limit and enable password spraying against other accounts.
+    await clearRateLimit({
       collection: mongoose.connection.collection("customer_rate_limits"),
-      key,
-    })));
+      key: emailLimitKey,
+    });
     return res.json({
       success: true,
       message: "Login successful.",
