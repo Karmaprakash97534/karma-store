@@ -214,3 +214,47 @@ test("temporary order-history failure does not sign the customer out", async ({ 
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("karvioCustomerToken")))
     .toBe("e2e-customer-token");
 });
+
+
+test("customer can request password reset without revealing account existence", async ({ page }) => {
+  let requestBody;
+  await page.route("**/api/v1/customers/forgot-password", async (route) => {
+    requestBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 202,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        message: "If an account exists for that email, password reset instructions will be sent.",
+      }),
+    });
+  });
+  await page.goto("/account");
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+  await page.getByLabel("Email address").fill(profile.email);
+  await page.getByRole("button", { name: "Send reset instructions" }).click();
+  await expect(page.getByRole("status")).toContainText("If an account exists");
+  expect(requestBody).toEqual({ email: profile.email });
+});
+
+test("customer can set a new password from a reset link", async ({ page }) => {
+  let requestBody;
+  await page.route("**/api/v1/customers/reset-password", async (route) => {
+    requestBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, message: "Password updated." }),
+    });
+  });
+  await page.goto("/reset-password?token=sample-reset-token-with-sufficient-length-123456");
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  await page.getByLabel("New password").fill("Updated-Customer-Password-456!");
+  await page.getByLabel("Confirm new password").fill("Updated-Customer-Password-456!");
+  await page.getByRole("button", { name: "Update password" }).click();
+  await expect(page.getByRole("status")).toHaveText("Your password has been updated. You can now sign in.");
+  expect(requestBody.token).toBe("sample-reset-token-with-sufficient-length-123456");
+  expect(requestBody.password).toBe("Updated-Customer-Password-456!");
+  await expect(page).toHaveURL(/\\/reset-password$/);
+});
