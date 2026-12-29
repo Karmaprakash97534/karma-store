@@ -21,6 +21,8 @@ public class OrderDocument {
     private List<OrderItem> items;
     private BigDecimal totalAmount;
     private OrderStatus status;
+    private OrderPaymentStatus paymentStatus = OrderPaymentStatus.PENDING;
+    private String providerPaymentId;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -50,6 +52,8 @@ public class OrderDocument {
     public List<OrderItem> getItems() { return items; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public OrderStatus getStatus() { return status; }
+    public OrderPaymentStatus getPaymentStatus() { return paymentStatus; }
+    public String getProviderPaymentId() { return providerPaymentId; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
