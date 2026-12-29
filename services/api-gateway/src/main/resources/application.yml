@@ -1,0 +1,32 @@
+server:
+  port: ${PORT:8082}
+
+spring:
+  application:
+    name: karvio-api-gateway
+  cloud:
+    gateway:
+      routes:
+        # Read-only Java catalogue service. Keep this route isolated until staging contract tests pass.
+        - id: java-product-catalogue
+          uri: ${KARVIO_PRODUCT_SERVICE_URI:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/products/**
+        # Existing Node API remains the owner of order, seller, admin and health routes.
+        - id: legacy-marketplace-api
+          uri: ${KARVIO_LEGACY_API_URI:http://localhost:5000}
+          predicates:
+            - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/health
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# This gateway is a staging foundation only. Do not route production traffic here
+# until API compatibility, authentication, CORS, rate limits and rollback are verified.
