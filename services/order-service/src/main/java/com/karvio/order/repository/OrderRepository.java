@@ -5,5 +5,5 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import com.karvio.order.model.OrderDocument;
 
 public interface OrderRepository extends MongoRepository<OrderDocument, String> {
-    Optional<OrderDocument> findByCustomerIdAndIdempotencyKey(String customerId, String idempotencyKey);
+    Optional<OrderDocument> findByCustomerIdAndIdempotencyKey(String customerId, String idempotencyKey);\n    java.util.List<OrderDocument> findAllByCustomerIdOrderByCreatedAtDesc(String customerId);
 }
