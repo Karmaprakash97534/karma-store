@@ -1,18 +1,22 @@
 server:
   port: ${SERVER_PORT:8081}
-
 karvio:
   security:
-    # Keep this secret private and identical to Order Service's PRODUCT_SERVICE_TOKEN.
     product-service-token: ${PRODUCT_SERVICE_TOKEN:}
-
 spring:
   application:
     name: karvio-product-service
   data:
     mongodb:
       uri: ${PRODUCT_MONGODB_URI:mongodb://localhost:27017/karvio_catalogue}
-
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
 management:
   endpoints:
     web:
@@ -22,6 +26,4 @@ management:
     health:
       probes:
         enabled: true
-
-# This service is a separate bounded context. Do not point it at the live
-# marketplace database until a reviewed schema migration and cutover plan exist.
+# Separate bounded context. Do not connect to the live marketplace database before migration review.
