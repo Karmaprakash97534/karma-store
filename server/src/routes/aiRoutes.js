@@ -11,6 +11,28 @@ const {
 } = require("../utils/aiAssistant");
 
 const router = express.Router();
+const requestWindows = new Map();
+const AI_REQUEST_LIMIT = 8;
+const AI_WINDOW_MS = 10 * 60 * 1000;
+
+function allowAssistantRequest(ip, now = Date.now()) {
+  const key = String(ip || "unknown");
+  const current = requestWindows.get(key);
+  if (!current || now - current.startedAt >= AI_WINDOW_MS) {
+    requestWindows.set(key, { startedAt: now, count: 1 });
+  } else if (current.count >= AI_REQUEST_LIMIT) {
+    return false;
+  } else {
+    current.count += 1;
+  }
+  if (requestWindows.size > 5000) {
+    for (const [candidate, window] of requestWindows) {
+      if (now - window.startedAt >= AI_WINDOW_MS) requestWindows.delete(candidate);
+    }
+    if (requestWindows.size > 5000) return false;
+  }
+  return true;
+}
 
 router.get("/status", (req, res) => {
   const configured = Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL);
@@ -21,6 +43,10 @@ router.post("/assistant", async (req, res) => {
   const validation = validateAssistantMessage(req.body?.message);
   if (validation.error) {
     return res.status(400).json({ success: false, message: validation.error });
+  }
+
+  if (!allowAssistantRequest(req.ip)) {
+    return res.status(429).json({ success: false, message: "Too many AI questions. Please wait a few minutes and try again." });
   }
 
   const apiKey = process.env.OPENAI_API_KEY;
