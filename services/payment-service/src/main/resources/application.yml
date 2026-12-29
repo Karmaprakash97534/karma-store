@@ -20,6 +20,9 @@ karvio:
     order-read-timeout: ${ORDER_SERVICE_READ_TIMEOUT:3s}
   payment:
     razorpay:
+      base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com}
+      refunds:
+        enabled: ${RAZORPAY_REFUNDS_ENABLED:false}
       key-id: ${RAZORPAY_KEY_ID:}
       key-secret: ${RAZORPAY_KEY_SECRET:}
       webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
