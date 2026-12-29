@@ -49,6 +49,20 @@ test("catalogue import preview rejects invalid values and malformed evidence URL
   assert.equal(report.items[0].brandReview, "unverified-review-required");
 });
 
+test("catalogue import preview rejects missing, null and blank prices", () => {
+  const report = buildCatalogueImportPlan([
+    { name: "Missing Price", category: "Home", image: "https://cdn.example/a.jpg", assetPermissionEvidenceUrl: "https://seller.example/a" },
+    { name: "Null Price", category: "Home", price: null, image: "https://cdn.example/b.jpg", assetPermissionEvidenceUrl: "https://seller.example/b" },
+    { name: "Blank Price", category: "Home", price: " ", image: "https://cdn.example/c.jpg", assetPermissionEvidenceUrl: "https://seller.example/c" },
+  ]);
+
+  assert.equal(report.needsReview, 3);
+  for (const item of report.items) {
+    assert.ok(item.blockers.some((blocker) => blocker.includes("price")));
+    assert.equal(item.price, null);
+  }
+});
+
 test("slugify normalizes names predictably", () => {
   assert.equal(slugify("  Cotton & Linen Shirt  "), "cotton-linen-shirt");
 });
