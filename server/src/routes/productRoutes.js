@@ -249,6 +249,47 @@ router.get("/suggestions", async (req, res, next) => {
     next(error);
   }
 });
+// Bounded public catalogue search for storefront and read-only AI discovery.
+router.get("/search", async (req, res, next) => {
+  try {
+    const query = String(req.query.q || "").trim();
+    if (query.length < 2) {
+      return res.json({ success: true, count: 0, products: [] });
+    }
+    if (query.length > 80) {
+      return res.status(400).json({ success: false, message: "Search query is too long." });
+    }
+
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 8, 1), 20);
+    const escapedQuery = query.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\router.get("/", async (req, res, next) => {");
+    const matcher = new RegExp(escapedQuery, "i");
+    const filter = {
+      active: true,
+      approvalStatus: { $in: ["approved", null] },
+      $or: [
+        { name: matcher },
+        { category: matcher },
+        { brand: matcher },
+        { description: matcher },
+      ],
+    };
+    const products = await Product.find(filter)
+      .select("_id name slug category brand description price stock image images sizes material fit features")
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+
+    return res.json({
+      success: true,
+      count: products.length,
+      query,
+      products,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true, approvalStatus: { $in: ["approved", null] } }).sort({ createdAt: -1 }).lean();
