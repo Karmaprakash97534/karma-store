@@ -12,11 +12,15 @@ spring:
               uri: lb://KARVIO-PRODUCT-SERVICE
               predicates:
                 - Path=/api/v1/products/**
-            # Legacy Node API remains authoritative for these paths during migration.
+            - id: java-order-service
+              uri: lb://KARVIO-ORDER-SERVICE
+              predicates:
+                - Path=/api/v1/orders/**
+            # All unmigrated domains remain on the existing Node API.
             - id: legacy-marketplace-api
               uri: ${KARVIO_LEGACY_API_URI:http://localhost:5000}
               predicates:
-                - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/health
+                - Path=/api/v1/sellers/**,/api/v1/admin/**,/api/v1/health
 eureka:
   client:
     service-url:
@@ -34,4 +38,4 @@ management:
     health:
       probes:
         enabled: true
-# Staging only. Production traffic stays on the existing storefront/API until gateway security and smoke tests pass.
+# Staging only. Production traffic remains on the existing storefront/API until security and smoke tests pass.
