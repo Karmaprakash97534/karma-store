@@ -1,6 +1,11 @@
 server:
   port: ${SERVER_PORT:8081}
 
+karvio:
+  security:
+    # Keep this secret private and identical to Order Service's PRODUCT_SERVICE_TOKEN.
+    product-service-token: ${PRODUCT_SERVICE_TOKEN:}
+
 spring:
   application:
     name: karvio-product-service
