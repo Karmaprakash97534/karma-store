@@ -57,3 +57,5 @@
 .customer-pagination button:disabled{opacity:.4;cursor:not-allowed}
 .customer-pagination span{color:#66758b;font-size:12px}
 @media(max-width:600px){.customer-account-header{height:66px;padding-inline:16px}.customer-account-brand{font-size:23px}.customer-account-shell{margin-top:24px}.customer-welcome{align-items:flex-start;flex-direction:column;padding:22px}.customer-order-top{grid-template-columns:1fr 1fr}.customer-order-top>div:last-child{grid-column:1/-1}.customer-order-bottom{flex-direction:column}.customer-orders-heading h2{font-size:21px}}
+
+.customer-forgot-link{align-self:flex-end;margin-top:4px;font-size:12px}
