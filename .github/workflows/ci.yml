@@ -18,6 +18,36 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Report committed npm dependency vulnerabilities
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          const counts = report.metadata?.vulnerabilities || {};
+          console.log("npm audit totals:", JSON.stringify(counts));
+          for (const item of Object.values(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              name: item.name,
+              severity: item.severity,
+              isDirect: item.isDirect,
+              range: item.range,
+              via: item.via,
+              effects: item.effects,
+              nodes: item.nodes,
+              fixAvailable: item.fixAvailable
+            }));
+          }
+          NODE
+      - name: Upload npm audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karvio-npm-audit-report
+          path: npm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Lint React storefront
         run: npm run lint --workspace client
       - name: Build React storefront
