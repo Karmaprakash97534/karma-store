@@ -1,0 +1,74 @@
+package com.karvio.order.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import com.karvio.order.api.OrderRequests.CreateOrderRequest;
+import com.karvio.order.api.OrderRequests.ItemRequest;
+import com.karvio.order.model.OrderDocument;
+import com.karvio.order.model.OrderStatus;
+import com.karvio.order.repository.OrderRepository;
+
+@ExtendWith(MockitoExtension.class)
+class OrderServiceTest {
+    @Mock OrderRepository repository;
+    private OrderService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new OrderService(repository);
+    }
+
+    @Test
+    void createsOrderAndCalculatesTotalFromLineItems() {
+        var request = new CreateOrderRequest("customer-1", List.of(
+                new ItemRequest("p-1", "Cotton Shirt", new BigDecimal("499.00"), 2),
+                new ItemRequest("p-2", "Belt", new BigDecimal("199.00"), 1)));
+        when(repository.save(any(OrderDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderDocument created = service.create(request, "request-123");
+
+        assertEquals(new BigDecimal("1197.00"), created.getTotalAmount());
+        assertEquals(OrderStatus.PLACED, created.getStatus());
+        assertEquals(2, created.getItems().size());
+        assertEquals("request-123", created.getIdempotencyKey());
+        verify(repository).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void returnsExistingOrderForRepeatedIdempotencyKey() {
+        var request = new CreateOrderRequest("customer-1", List.of(
+                new ItemRequest("p-1", "Cotton Shirt", new BigDecimal("499.00"), 1)));
+        var existing = new OrderDocument("customer-1", "request-123", List.of(), BigDecimal.ZERO, java.time.Instant.now());
+        when(repository.findByCustomerIdAndIdempotencyKey("customer-1", "request-123")).thenReturn(Optional.of(existing));
+
+        assertSame(existing, service.create(request, "request-123"));
+        verify(repository, never()).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void rejectsStatusChangeFromDeliveredOrder() {
+        var delivered = new OrderDocument("customer-1", null, List.of(), BigDecimal.ZERO, java.time.Instant.now());
+        delivered.updateStatus(OrderStatus.DELIVERED, java.time.Instant.now());
+        when(repository.findById("order-1")).thenReturn(Optional.of(delivered));
+
+        assertThrows(IllegalOrderStateException.class,
+                () -> service.updateStatus("order-1", OrderStatus.CANCELLED));
+        verify(repository, never()).save(any(OrderDocument.class));
+    }
+
+    @Test
+    void throwsWhenOrderDoesNotExist() {
+        when(repository.findById("missing")).thenReturn(Optional.empty());
+        assertThrows(OrderNotFoundException.class, () -> service.getById("missing"));
+    }
+}
