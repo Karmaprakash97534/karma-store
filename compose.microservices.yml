@@ -41,6 +41,17 @@ services:
       mongodb: {condition: service_healthy}
       service-discovery: {condition: service_started}
     restart: unless-stopped
+  inventory-service:
+    build: ./services/inventory-service
+    environment:
+      SERVER_PORT: 8085
+      INVENTORY_MONGODB_URI: mongodb://mongodb:27017/karvio_inventory
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?Set KARVIO_JWT_SECRET (32+ random characters)}
+      EUREKA_SERVER_URL: http://service-discovery:8761/eureka/
+    depends_on:
+      mongodb: {condition: service_healthy}
+      service-discovery: {condition: service_started}
+    restart: unless-stopped
   order-service:
     build: ./services/order-service
     environment:
@@ -66,6 +77,7 @@ services:
       service-discovery: {condition: service_started}
       product-service: {condition: service_started}
       order-service: {condition: service_started}
+      inventory-service: {condition: service_started}
     ports: ["127.0.0.1:8082:8082"]
     restart: unless-stopped
 volumes:
