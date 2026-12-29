@@ -213,6 +213,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
 
   const suffix = `${process.pid}-${Date.now()}`;
   const idempotencyKey = `reconcile-${suffix}`;
+  const productId = new mongoose.Types.ObjectId();
   let product;
   let ambiguousProduct;
   const body = {
@@ -272,6 +273,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
   let attempt;
   try {
     product = await Product.create({
+      _id: productId,
       name: "Reconciliation reserved-stock product", slug: `reconciliation-stock-${suffix}`,
       category: "Testing", price: 125, stock: 9, sizes: ["M"], active: true,
     });
