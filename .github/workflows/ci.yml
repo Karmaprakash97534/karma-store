@@ -69,6 +69,7 @@ jobs:
           node --check server/src/integration/brandVerification.integration.test.js
           node --check server/src/routes/orderRoutes.js
           node --check server/src/routes/customerRoutes.js
+          node --check server/src/integration/customerOrders.integration.test.js
           node --check server/src/models/Customer.js
           node --check server/src/models/Order.js
           node --check server/src/middleware/requireCustomer.js
