@@ -113,6 +113,7 @@ test("customer password recovery is non-enumerating, single-use, expires, and re
         key: { $in: [
           createRateLimitKey("customer-reset-ip", ip),
           createRateLimitKey("customer-reset-email", email),
+          createRateLimitKey("customer-reset-complete-ip", ip),
           createRateLimitKey("customer-login-ip", ip),
           createRateLimitKey("customer-login-email", email),
         ] },
