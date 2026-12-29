@@ -196,7 +196,7 @@ test("customer returns require delivered orders and refunds require an external 
 
     const queue = await adminRequest("/api/v1/orders/admin/returns");
     assert.equal(queue.status, 200);
-    assert.equal(queue.body.count, 1);
+    assert.equal(queue.body.count, 2, "admin queue should include both valid item-line return requests");
 
     const skipApproval = await adminRequest(`/api/v1/orders/admin/returns/${returnId}`, {
       method: "PATCH", body: JSON.stringify({ status: "Received", restockable: false }),
