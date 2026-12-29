@@ -1,5 +1,6 @@
 
 const express = require("express");
+const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
@@ -107,6 +108,11 @@ router.post("/", async (req, res) => {
     });
   }
 
+  const idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
+  if (idempotencyKey && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    return res.status(400).json({ success: false, message: "Checkout retry key invalid hai. Dobara checkout start karein." });
+  }
+
   const stockTotals = new Map();
   for (const item of items) {
     if (
@@ -122,6 +128,43 @@ router.post("/", async (req, res) => {
     }
     const id = String(item.productId);
     stockTotals.set(id, (stockTotals.get(id) || 0) + item.quantity);
+  }
+
+  const idempotencyRequestHash = idempotencyKey
+    ? crypto.createHash("sha256").update(JSON.stringify({
+        customerName: customerName.trim(),
+        phone: phone.trim(),
+        shippingAddress: shippingAddress.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        pincode: pincode.trim(),
+        items: items.map((item) => ({
+          productId: String(item.productId),
+          quantity: item.quantity,
+          size: item.size.trim(),
+        })),
+      })).digest("hex")
+    : null;
+
+  if (idempotencyKey) {
+    const previousOrder = await Order.findOne({ idempotencyKey }).lean();
+    if (previousOrder) {
+      if (previousOrder.idempotencyRequestHash !== idempotencyRequestHash) {
+        return res.status(409).json({ success: false, message: "Checkout key pehle kisi different cart ke liye use ho chuki hai. Cart refresh karke retry karein." });
+      }
+      return res.status(200).json({
+        success: true,
+        idempotentReplay: true,
+        message: "Yeh checkout request pehle hi process ho chuki hai.",
+        order: {
+          id: previousOrder._id,
+          status: previousOrder.status,
+          subtotal: previousOrder.subtotal,
+          shippingFee: previousOrder.shippingFee,
+          total: previousOrder.total,
+        },
+      });
+    }
   }
 
   if (!(await checkCheckoutRateLimit(req, res))) return;
@@ -237,6 +280,7 @@ router.post("/", async (req, res) => {
         total,
         paymentMethod: "COD",
         status: "Pending",
+        ...(idempotencyKey ? { idempotencyKey, idempotencyRequestHash } : {}),
       }], { session });
       order = created[0];
     }, {
@@ -257,6 +301,26 @@ router.post("/", async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.code === 11000 && idempotencyKey) {
+      const existingOrder = await Order.findOne({ idempotencyKey }).lean();
+      if (existingOrder) {
+        if (existingOrder.idempotencyRequestHash !== idempotencyRequestHash) {
+          return res.status(409).json({ success: false, message: "Checkout key pehle kisi different cart ke liye use ho chuki hai." });
+        }
+        return res.status(200).json({
+          success: true,
+          idempotentReplay: true,
+          message: "Yeh checkout request pehle hi process ho chuki hai.",
+          order: {
+            id: existingOrder._id,
+            status: existingOrder.status,
+            subtotal: existingOrder.subtotal,
+            shippingFee: existingOrder.shippingFee,
+            total: existingOrder.total,
+          },
+        });
+      }
+    }
     if (error.status) {
       return res.status(error.status).json({ success: false, message: error.message });
     }
