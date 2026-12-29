@@ -277,6 +277,14 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
       name: "Reconciliation reserved-stock product", slug: `reconciliation-stock-${suffix}`,
       category: "Testing", price: 125, stock: 9, sizes: ["M"], active: true,
     });
+    // Mirror the atomic stock decrement performed by the real checkout route:
+    // stock 9 -> 8 represents one unit already reserved for this pending order.
+    const primaryReservation = await Product.updateOne(
+      { _id: product._id, active: true, stock: { $gte: 1 } },
+      { $inc: { stock: -1 } }
+    );
+    assert.equal(primaryReservation.modifiedCount, 1);
+    assert.equal((await Product.findById(product._id)).stock, 8);
     order = await Order.create({
       customer: {
         name: body.customerName, phone: body.phone, address: body.shippingAddress,
@@ -313,12 +321,19 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const unchangedOrder = await Order.findById(order._id).lean();
     assert.equal(unchangedOrder.status, "Pending");
     assert.equal(unchangedOrder.paymentStatus, "PENDING");
-    assert.equal((await Product.findById(product._id)).stock, 9, "reconciliation must not release the existing stock reservation");
+    assert.equal((await Product.findById(product._id)).stock, 8, "reconciliation must preserve the existing one-unit stock reservation");
 
     ambiguousProduct = await Product.create({
       name: "Ambiguous reserved-stock product", slug: `ambiguous-reconciliation-stock-${suffix}`,
       category: "Testing", price: 125, stock: 9, sizes: ["M"], active: true,
     });
+    // Seed the same one-unit reservation for the ambiguous/empty-result path.
+    const ambiguousReservation = await Product.updateOne(
+      { _id: ambiguousProduct._id, active: true, stock: { $gte: 1 } },
+      { $inc: { stock: -1 } }
+    );
+    assert.equal(ambiguousReservation.modifiedCount, 1);
+    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 8);
     const ambiguousOrder = await Order.create({
       customer: {
         name: body.customerName, phone: body.phone, address: body.shippingAddress,
@@ -358,7 +373,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const unresolvedOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(unresolvedOrder.status, "Pending");
     assert.equal(unresolvedOrder.paymentStatus, "PENDING");
-    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 9, "ambiguous results must not release the reservation");
+    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 8, "ambiguous results must preserve the existing one-unit reservation");
 
     // An empty receipt search can be provider-visibility lag, not proof that
     // Razorpay failed to create the order. It must remain unresolved as well.
@@ -375,7 +390,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const stillPendingOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(stillPendingOrder.status, "Pending");
     assert.equal(stillPendingOrder.paymentStatus, "PENDING");
-    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 9, "empty results must not release the reservation");
+    assert.equal((await Product.findById(ambiguousProduct._id)).stock, 8, "empty results must preserve the existing one-unit reservation");
     await PaymentAttempt.deleteOne({ _id: ambiguousAttempt._id });
     await Order.deleteOne({ _id: ambiguousOrder._id });
     await Product.deleteOne({ _id: ambiguousProduct._id });
