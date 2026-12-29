@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.lang.reflect.Field;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -31,6 +30,7 @@ class PaymentCreationServiceTest {
             setId(p, "paymentmongoid123456789012");
             return p;
         });
+        when(repository.claimProviderOrderCreation("paymentmongoid123456789012")).thenReturn(true);
         when(razorpay.createOrder(129950L, "paymentmongoid123456789012"))
                 .thenReturn(new RazorpayOrderClient.RazorpayOrder("order_rzp123", 129950L, "INR"));
         when(razorpay.getKeyId()).thenReturn("rzp_test_public");

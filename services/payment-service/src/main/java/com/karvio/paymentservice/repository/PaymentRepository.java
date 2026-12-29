@@ -4,7 +4,7 @@ import java.util.Optional;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import com.karvio.paymentservice.domain.Payment;
 
-public interface PaymentRepository extends MongoRepository<Payment, String> {
+public interface PaymentRepository extends MongoRepository<Payment, String>, PaymentAttemptClaimRepository {
     Optional<Payment> findByOrderIdAndIdempotencyKey(String orderId, String idempotencyKey);
     Optional<Payment> findByProviderOrderId(String providerOrderId);
     Optional<Payment> findByProviderPaymentId(String providerPaymentId);

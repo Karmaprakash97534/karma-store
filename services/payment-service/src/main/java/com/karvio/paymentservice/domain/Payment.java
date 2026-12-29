@@ -16,13 +16,10 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public class Payment {
     @Id
     private String id;
-
     @Indexed
     private String orderId;
-
     @Indexed
     private String customerId;
-
     private long amountPaise;
     private String currency;
     private PaymentStatus status;
@@ -30,6 +27,7 @@ public class Payment {
     private String providerOrderId;
     private String providerPaymentId;
     private String idempotencyKey;
+    private boolean providerOrderCreationAttempted;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -100,6 +98,7 @@ public class Payment {
     public String getProviderOrderId() { return providerOrderId; }
     public String getProviderPaymentId() { return providerPaymentId; }
     public String getIdempotencyKey() { return idempotencyKey; }
+    public boolean isProviderOrderCreationAttempted() { return providerOrderCreationAttempted; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

@@ -50,13 +50,16 @@ public class PaymentCreationService {
             return checkout(payment);
         }
 
-        // A previous provider call may have timed out after Razorpay created the order.
-        // Do not blindly create another provider order for this persisted attempt.
-        if (!payment.getCreatedAt().equals(payment.getUpdatedAt())) {
+        if (!paymentRepository.claimProviderOrderCreation(payment.getId())) {
+            Payment latest = paymentRepository.findByIdAndCustomerId(payment.getId(), customerId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment attempt not found"));
+            if (latest.getProviderOrderId() != null) return checkout(latest);
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Payment attempt requires provider reconciliation before retry");
+                    "Payment attempt is already being processed or requires provider reconciliation");
         }
 
+        // If the network times out after Razorpay accepts the request, keep the claim.
+        // A retry must reconcile the provider receipt rather than blindly create another order.
         RazorpayOrderClient.RazorpayOrder providerOrder =
                 razorpayClient.createOrder(amountPaise, payment.getId());
         payment.attachProviderOrder(providerOrder.id());
