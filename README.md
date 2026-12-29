@@ -19,6 +19,7 @@ The deployed URLs may change as hosting is updated. A successful health response
 - Product details, size selection, and stock-aware shopping flow.
 - Shopping cart persisted in browser local storage.
 - Cash on Delivery (COD) checkout and order creation.
+- Backend Razorpay foundations: server-side order client, persisted payment attempts, monotonic payment states, and signed raw-body webhook processing. The customer-facing payment lifecycle is still under development and is not release-ready.
 - Order tracking/status flow supported by the API.
 
 ### Seller workflows — Angular + API
@@ -140,7 +141,7 @@ npm test --workspace server
 - Admin and seller login throttling uses atomic counters in MongoDB with a TTL index, so limits are shared across backend instances that use the same database. Successful authentication clears the corresponding IP counter. Add security-event audit logging, account-level protections, and MFA before handling high-value production operations.
 - Configure production CORS to the exact deployed frontend origin.
 - Use a dedicated least-privilege database user and backups.
-- Add a payment provider only through a server-side integration; the current checkout supports COD only.
+- Razorpay server-side integration foundations are present, but customer checkout, provider reconciliation, refund recovery, sandbox end-to-end tests, and release gates are still being completed. COD remains the supported customer checkout method until those checks pass.
 Build the Angular portal separately:
 
 
@@ -162,7 +163,7 @@ The current deployment guide covers the React storefront on Vercel and the Expre
 
 ## Current limitations and next milestones
 
-- Checkout currently supports **Cash on Delivery only**. Razorpay or another online payment gateway is not implemented.
+- COD is the currently supported customer checkout method. Razorpay server-side foundations and webhook handling have been merged, but the complete customer checkout, provider reconciliation, refund recovery, and sandbox end-to-end verification are not yet release-ready.
 - Replace shared admin-password access with proper identity, role-based permissions, secure sessions/tokens, MFA where appropriate, rate limiting, and audit logs.
 - Add production-grade customer accounts, password recovery, and account security.
 - Complete returns/refunds, shipping-provider integration, transactional notifications, seller payouts, and marketplace dispute workflows.
@@ -174,7 +175,7 @@ The current deployment guide covers the React storefront on Vercel and the Expre
 - Keep database credentials and admin secrets in hosting environment variables, never in source control.
 - Use a least-privilege MongoDB database user and restrict network access.
 - Configure CORS to the exact frontend origins.
-- Do not accept real customer payments until payment processing and webhook verification are implemented and tested.
+- Do not accept real customer payments until the complete checkout lifecycle, provider reconciliation, refund/recovery handling, sandbox end-to-end tests, and operational controls are verified. Razorpay live mode remains disabled.
 - Do not treat a green frontend build or API health check as proof that the complete purchase flow is production-ready.
 
 ## Author
