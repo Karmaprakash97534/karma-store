@@ -21,9 +21,7 @@ public class RazorpayWebhookController {
     private final ObjectMapper objectMapper;
     private final String webhookSecret;
 
-    public RazorpayWebhookController(
-            PaymentWebhookService webhookService,
-            ObjectMapper objectMapper,
+    public RazorpayWebhookController(PaymentWebhookService webhookService, ObjectMapper objectMapper,
             @Value("${karvio.payment.razorpay.webhook-secret:}") String webhookSecret) {
         this.webhookService = webhookService;
         this.objectMapper = objectMapper;
@@ -31,14 +29,11 @@ public class RazorpayWebhookController {
     }
 
     @PostMapping("/razorpay")
-    public ResponseEntity<Map<String, String>> receive(
-            @RequestBody String rawBody,
+    public ResponseEntity<Map<String, String>> receive(@RequestBody String rawBody,
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature) {
         if (!RazorpaySignatureVerifier.verify(rawBody, signature, webhookSecret)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("status", "invalid_signature"));
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("status", "invalid_signature"));
         }
-
         try {
             Map<?, ?> payload = objectMapper.readValue(rawBody, Map.class);
             Object eventId = payload.get("id");
@@ -47,10 +42,8 @@ public class RazorpayWebhookController {
                     || !(eventType instanceof String type) || type.isBlank()) {
                 return ResponseEntity.badRequest().body(Map.of("status", "invalid_event"));
             }
-
-            boolean recorded = webhookService.recordIfNew(id, type);
-            return ResponseEntity.accepted().body(Map.of(
-                    "status", recorded ? "received" : "duplicate"));
+            boolean recorded = webhookService.recordIfNew(id, type, rawBody);
+            return ResponseEntity.accepted().body(Map.of("status", recorded ? "received" : "duplicate"));
         } catch (JsonProcessingException ex) {
             return ResponseEntity.badRequest().body(Map.of("status", "invalid_json"));
         }

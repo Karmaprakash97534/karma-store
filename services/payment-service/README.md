@@ -1,36 +1,33 @@
 # KARVIO Payment Service
 
-Spring Boot 3.5.7 / Java 21 service foundation for isolating payment orchestration from the existing storefront and Order Service.
+Spring Boot 3.5.7 / Java 21 service for isolating payment orchestration from the storefront and Order Service.
 
 ## Implemented
 
 - MongoDB payment aggregate, INR amounts in integer paise, guarded payment state transitions, and order/idempotency uniqueness.
-- Razorpay HMAC-SHA256 signature verifier with constant-time comparison.
-- Signed Razorpay webhook receipt endpoint with durable unique event-ID deduplication.
-- JWT resource-server authentication using the same issuer and HS256 secret as Identity and Order Services.
-- Trusted order quote endpoint: `GET /api/v1/payments/orders/{orderId}/quote`.
-- The quote endpoint forwards the caller's signed JWT to Order Service `GET /api/v1/orders/{orderId}`; Order Service enforces order ownership. The amount is read from the server-side order document, converted exactly to paise, and never accepted from the browser.
-- Unit tests for signature verification, payment lifecycle rules, and trusted amount conversion.
+- Razorpay HMAC-SHA256 signature verification with constant-time comparison.
+- Authenticated Razorpay order initiation using the trusted Order Service total, with a durable single-winner claim for each payment attempt.
+- Authenticated checkout signature verification against the persisted Razorpay order ID. This authenticates the callback and marks payment AUTHORIZED; it does not independently prove capture.
+- Signed webhook endpoint that validates the exact raw request body, persists the verified raw payload, and deduplicates provider event IDs.
+- Webhook receipt lifecycle fields: RECEIVED, PROCESSING, PROCESSED, RETRYABLE_FAILURE, and DEAD_LETTER. The asynchronous processor and retry worker are not implemented yet.
+- JWT resource-server authentication using the Identity Service issuer and shared HS256 secret.
+- Trusted order quote endpoint: GET /api/v1/payments/orders/{orderId}/quote. Payment amounts come from the server-side Order Service response, not the browser.
 
 ## Configuration
 
-- `PAYMENT_MONGODB_URI`
-- `KARVIO_JWT_SECRET` — must exactly match Identity and Order Service configuration.
-- `ORDER_SERVICE_URL` — defaults to `http://localhost:8084`.
-- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+- PAYMENT_MONGODB_URI
+- KARVIO_JWT_SECRET — must match the Identity and Order Service signing secret.
+- ORDER_SERVICE_URL — defaults to http://localhost:8084.
+- RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET — use TEST credentials for sandbox validation.
 
-## Security boundaries
+## Security and rollout boundaries
 
 - User-facing payment endpoints require a valid Identity Service JWT.
-- The Razorpay webhook route is exempt from JWT only because it verifies the provider HMAC over the exact raw request body.
-- Order ownership is checked by Order Service using the forwarded caller JWT.
-- Browser-provided totals are not accepted.
+- The webhook route is exempt from JWT only because it verifies provider HMAC over the exact raw request body.
 - COD remains independent and unchanged.
-
-## Not implemented yet
-
-No Razorpay order-creation API call, checkout verification endpoint, payment status processing from webhooks, Order Service payment-state synchronization, refunds, or production routing is implemented. The quote endpoint is not a payment transaction and does not charge a customer. Do not configure production checkout to use this service until sandbox and end-to-end tests pass.
+- No production payment routing, live credentials, or production transaction has been enabled.
+- Captured/failed event processing, provider reconciliation, Order Service payment-status synchronization, refunds, and end-to-end sandbox validation remain outstanding. Do not route production checkout to this service until those gates pass.
 
 ## Run
 
-Requires JDK 21, Maven 3.9+, and MongoDB. Run `mvn clean verify` from this directory.
+Requires JDK 21, Maven 3.9+, and MongoDB. Run mvn clean verify from this directory.

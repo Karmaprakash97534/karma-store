@@ -14,13 +14,10 @@ public class PaymentWebhookService {
         this.repository = repository;
     }
 
-    /**
-     * Atomically records an event using MongoDB's unique eventId index.
-     * Returns false when the provider retries an event already received.
-     */
-    public boolean recordIfNew(String eventId, String eventType) {
+    /** Atomically records a verified event and its exact raw payload. */
+    public boolean recordIfNew(String eventId, String eventType, String rawPayload) {
         try {
-            repository.save(new PaymentWebhookEvent(eventId, eventType, Instant.now()));
+            repository.save(new PaymentWebhookEvent(eventId, eventType, rawPayload, Instant.now()));
             return true;
         } catch (DuplicateKeyException duplicate) {
             return false;
