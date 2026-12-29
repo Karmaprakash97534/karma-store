@@ -19,6 +19,28 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Audit npm dependencies
+        run: |
+          npm audit --json > npm-audit.json || true
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          const summary = report.metadata?.vulnerabilities || {};
+          console.log("npm audit severity summary:", JSON.stringify(summary));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            const via = (item.via || []).map((entry) =>
+              typeof entry === "string" ? entry : `${entry.title || entry.name} (${entry.url || "no advisory URL"})`
+            );
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              advisories: via,
+            }));
+          }
+          NODE
       - name: Build React storefront
         run: npm run build
       - name: Lint React storefront
