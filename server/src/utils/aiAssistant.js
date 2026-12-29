@@ -18,7 +18,7 @@ function validateAssistantMessage(value) {
 }
 
 function escapeRegex(value) {
-  return String(value).replace(/[.*+?^{}()|[\]\\]/g, "\\return String(value).replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");").replace(/\$/g, "\\$");
+  return String(value).replace(/[.*+?^{}()|[\]\\]/g, "\\$&").replace(/\$/g, "\\$");
 }
 
 function extractMaximumPrice(message) {
