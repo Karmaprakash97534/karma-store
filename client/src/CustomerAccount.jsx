@@ -40,33 +40,42 @@ export default function CustomerAccount() {
     let cancelled = false;
     async function loadAccount() {
       setError("");
+      const headers = { authorization: `Bearer ${token}` };
       try {
-        const headers = { authorization: `Bearer ${token}` };
-        const [profileResponse, ordersResponse] = await Promise.all([
-          fetch(`${CUSTOMER_API}/me`, { headers }),
-          fetch(`${CUSTOMER_API}/orders?page=${page}&limit=10`, { headers }),
-        ]);
+        const profileResponse = await fetch(`${CUSTOMER_API}/me`, { headers });
         const profile = await profileResponse.json().catch(() => ({}));
-        const history = await ordersResponse.json().catch(() => ({}));
         if (!profileResponse.ok || !profile.success) {
-          throw new Error(profile.message || "Your session has expired. Please sign in again.");
+          const message = profile.message || "Your account profile could not be loaded.";
+          if (profileResponse.status === 401 || profileResponse.status === 403) {
+            sessionStorage.removeItem(TOKEN_KEY);
+            if (!cancelled) {
+              setToken("");
+              setCustomer(null);
+              setOrders([]);
+            }
+          }
+          throw new Error(message);
         }
+        if (cancelled) return;
+        setCustomer(profile.customer);
+      } catch (profileError) {
+        if (!cancelled) setError(profileError.message || "Account profile could not be loaded.");
+        return;
+      }
+
+      try {
+        const ordersResponse = await fetch(`${CUSTOMER_API}/orders?page=${page}&limit=10`, { headers });
+        const history = await ordersResponse.json().catch(() => ({}));
         if (!ordersResponse.ok || !history.success) {
           throw new Error(history.message || "Order history could not be loaded.");
         }
         if (!cancelled) {
-          setCustomer(profile.customer);
           setOrders(Array.isArray(history.orders) ? history.orders : []);
           setPagination(history.pagination || null);
         }
-      } catch (loadError) {
-        if (!cancelled) {
-          sessionStorage.removeItem(TOKEN_KEY);
-          setToken("");
-          setCustomer(null);
-          setOrders([]);
-          setError(loadError.message || "Account could not be loaded.");
-        }
+      } catch (historyError) {
+        // Order-history outages must not revoke a valid customer session.
+        if (!cancelled) setError(historyError.message || "Order history could not be loaded.");
       } finally {
         if (!cancelled) setLoadingAccount(false);
       }
