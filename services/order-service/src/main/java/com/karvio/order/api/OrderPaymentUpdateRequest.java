@@ -7,6 +7,6 @@ import jakarta.validation.constraints.Positive;
 public record OrderPaymentUpdateRequest(
         @NotBlank String providerPaymentId,
         @Positive long amountPaise,
-        @Pattern(regexp = "INR") String currency,
-        @Pattern(regexp = "CAPTURED|FAILED") String status) {
+        @NotBlank @Pattern(regexp = "INR") String currency,
+        @NotBlank @Pattern(regexp = "CAPTURED|FAILED") String status) {
 }
