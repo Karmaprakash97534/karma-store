@@ -52,10 +52,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     async def readiness():
+        catalogue_ready = await app.state.catalogue_client.check_ready()
+        if not catalogue_ready:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="KARVIO catalogue dependency is not ready.",
+            )
         return {
             "status": "ready",
             "provider": runtime_settings.agent_provider,
             "model": runtime_settings.agent_model,
+            "catalogue": "ready",
         }
 
     @app.post(
