@@ -70,9 +70,23 @@ async function fillCheckout(page, customer) {
   await page.getByLabel("City").fill("Hyderabad");
   await page.getByLabel("State").fill("Telangana");
   await page.getByLabel("PIN Code").fill("500001");
-  await page.locator(".checkout-panel").evaluate((panel) => {
-    panel.scrollTop = panel.scrollHeight;
+  const checkoutForm = page.locator(".checkout-form");
+  await checkoutForm.evaluate((form) => {
+    form.scrollTop = form.scrollHeight;
   });
+  const placeOrderButton = page.getByRole("button", { name: "Place COD Order" });
+  await placeOrderButton.scrollIntoViewIfNeeded();
+  const submitHitTarget = await placeOrderButton.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      button: { top: rect.top, bottom: rect.bottom, height: rect.height },
+      hitTarget: hit ? { tag: hit.tagName, className: typeof hit.className === "string" ? hit.className : "" } : null,
+    };
+  });
+  console.log("KARVIO checkout submit hit-test:", JSON.stringify(submitHitTarget));
+  expect(submitHitTarget.hitTarget?.tag).toBe("BUTTON");
+  expect(submitHitTarget.hitTarget?.className).toContain("place-order-button");
 }
 
 async function addSeededProduct(page, productName) {
@@ -136,7 +150,14 @@ test("real browser customer journey registers, checks out, verifies ownership an
     const checkoutResponsePromise = page.waitForResponse((response) =>
       response.url().endsWith("/api/v1/orders") && response.request().method() === "POST"
     );
-    await page.getByRole("button", { name: "Place COD Order" }).click();
+    const placeOrderButton = page.getByRole("button", { name: "Place COD Order" });
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+      const box = await placeOrderButton.boundingBox();
+      expect(box).toBeTruthy();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    } else {
+      await placeOrderButton.click();
+    }
     const checkoutResponse = await checkoutResponsePromise;
     expect(checkoutResponse.status()).toBe(201);
     const checkoutBody = await checkoutResponse.json();
@@ -199,7 +220,14 @@ test("real browser guest checkout creates an unowned COD order", async ({ page }
     const checkoutResponsePromise = page.waitForResponse((response) =>
       response.url().endsWith("/api/v1/orders") && response.request().method() === "POST"
     );
-    await page.getByRole("button", { name: "Place COD Order" }).click();
+    const placeOrderButton = page.getByRole("button", { name: "Place COD Order" });
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+      const box = await placeOrderButton.boundingBox();
+      expect(box).toBeTruthy();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    } else {
+      await placeOrderButton.click();
+    }
     const checkoutResponse = await checkoutResponsePromise;
     expect(checkoutResponse.status()).toBe(201);
     orderId = (await checkoutResponse.json()).order.id;
