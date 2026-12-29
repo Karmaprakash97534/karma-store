@@ -18,7 +18,7 @@ Set these variables in the **backend** environment (for local development, in `s
 - `OPENAI_API_KEY`: an OpenAI API key. Keep it private; never add it to Vite/client variables or commit it.
 - `OPENAI_MODEL`: a model enabled for the API project.
 
-The assistant stays disabled until both values are configured. Check availability with:
+The assistant stays disabled until both backend values are configured. The customer widget is also hidden unless the storefront staging build explicitly sets `VITE_ENABLE_AI_ASSISTANT=true`; the default is `false` so a preview cannot accidentally send requests to the currently configured production API. Check availability with:
 
 ```http
 GET /api/v1/ai/status
