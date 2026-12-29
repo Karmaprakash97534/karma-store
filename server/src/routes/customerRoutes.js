@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Customer = require("../models/Customer");
+const Order = require("../models/Order");
 const requireCustomer = require("../middleware/requireCustomer");
 const {
   hashPassword,
@@ -129,6 +130,35 @@ router.post("/login", async (req, res) => {
   } catch (error) {
     console.error("Customer login error:", error.message);
     return res.status(500).json({ success: false, message: "Login could not be completed." });
+  }
+});
+
+router.get("/orders", requireCustomer, async (req, res) => {
+  try {
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 50) : 20;
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const page = Number.isInteger(requestedPage) ? Math.max(requestedPage, 1) : 1;
+    const filter = { customerId: req.customer._id };
+
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .select("_id createdAt status items subtotal shippingFee total paymentMethod paymentStatus deliveredAt")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Order.countDocuments(filter),
+    ]);
+
+    return res.json({
+      success: true,
+      orders,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
+  } catch (error) {
+    console.error("Customer order history error:", error.message);
+    return res.status(500).json({ success: false, message: "Order history could not be loaded." });
   }
 });
 
