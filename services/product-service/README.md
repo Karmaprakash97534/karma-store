@@ -7,7 +7,7 @@ Java 21 / Spring Boot 3.5.7 read-only catalogue microservice foundation.
 - `GET /actuator/health`
 - `GET /api/v1/products?page=0&size=24`
 - `GET /api/v1/products/suggestions?prefix=phone&limit=8`
-- `GET /api/v1/products/{productId}` — returns only the ID, name, and price of an active, approved product for trusted server-side checkout pricing.
+- `GET /api/v1/products/{productId}` — returns only the ID, name, and price of an active, approved product for trusted server-side checkout pricing. Requires `X-Karvio-Service-Token` matching `PRODUCT_SERVICE_TOKEN`; missing or incorrect credentials receive 401.
 
 Only active products with `approvalStatus=approved` and a positive price are eligible for the purchase lookup. The service uses its own MongoDB database, `karvio_catalogue`, by default. It is intentionally not connected to the existing production marketplace database and contains no seeded or fabricated products.
 
