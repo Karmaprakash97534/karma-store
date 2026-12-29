@@ -1,0 +1,22 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: karvio-product-service
+  data:
+    mongodb:
+      uri: ${PRODUCT_MONGODB_URI:mongodb://localhost:27017/karvio_catalogue}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# This service is a separate bounded context. Do not point it at the live
+# marketplace database until a reviewed schema migration and cutover plan exist.
