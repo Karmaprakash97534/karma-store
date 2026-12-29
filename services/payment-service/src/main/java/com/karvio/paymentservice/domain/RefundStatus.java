@@ -4,6 +4,7 @@ package com.karvio.paymentservice.domain;
 public enum RefundStatus {
     REQUESTED,
     PROCESSING,
+    RECONCILIATION_REQUIRED,
     SUCCEEDED,
     FAILED
 }
