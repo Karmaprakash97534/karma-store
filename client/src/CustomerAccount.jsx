@@ -113,16 +113,30 @@ export default function CustomerAccount() {
     }
   }
 
-  function signOut() {
-    sessionStorage.removeItem(TOKEN_KEY);
-    setToken("");
-    setLoadingAccount(false);
-    setCustomer(null);
-    setOrders([]);
-    setPagination(null);
-    setPage(1);
-    setError("");
-    setNotice("You have signed out.");
+  async function signOut() {
+    const activeToken = token;
+    let revoked = false;
+    try {
+      const response = await fetch(`${CUSTOMER_API}/logout`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${activeToken}` },
+      });
+      revoked = response.ok;
+    } catch {
+      // Always clear this browser session locally, even if the network is unavailable.
+    } finally {
+      sessionStorage.removeItem(TOKEN_KEY);
+      setToken("");
+      setLoadingAccount(false);
+      setCustomer(null);
+      setOrders([]);
+      setPagination(null);
+      setPage(1);
+      setError("");
+      setNotice(revoked
+        ? "You have securely signed out."
+        : "Signed out on this device. Server-side session revocation could not be confirmed.");
+    }
   }
 
   return (
