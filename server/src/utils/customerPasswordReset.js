@@ -46,7 +46,7 @@ async function sendPasswordResetEmail({ email, token }) {
       to: [email],
       subject: "Reset your KARVIO password",
       text: "We received a request to reset your KARVIO password. This link expires in 15 minutes and can be used once: " +
-        resetUrl + "\\n\\nIf you did not request this, you can ignore this email.",
+        resetUrl + "\n\nIf you did not request this, you can ignore this email.",
     }),
     signal: AbortSignal.timeout(10000),
   });
