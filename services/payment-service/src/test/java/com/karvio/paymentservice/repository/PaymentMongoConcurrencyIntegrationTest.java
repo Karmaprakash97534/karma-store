@@ -16,9 +16,6 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.MongoDBContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import com.karvio.paymentservice.domain.Payment;
 import com.karvio.paymentservice.domain.PaymentStatus;
 import com.karvio.paymentservice.domain.PaymentWebhookEvent;
@@ -29,13 +26,9 @@ import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 
 /**
  * Real MongoDB tests for atomic claims, lease fencing, and payment state transitions.
- * Docker-backed tests are skipped automatically on hosts without Docker.
+ * CI supplies a MongoDB service; local runs can use MONGODB_URI or localhost.
  */
-@Testcontainers(disabledWithoutDocker = true)
 class PaymentMongoConcurrencyIntegrationTest {
-    @Container
-    static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7.0");
-
     private static com.mongodb.client.MongoClient client;
     private static MongoTemplate mongo;
     private PaymentWebhookEventClaimRepositoryImpl eventClaims;
@@ -43,7 +36,8 @@ class PaymentMongoConcurrencyIntegrationTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void connect() {
-        client = MongoClients.create(MONGO.getReplicaSetUrl());
+        String uri = System.getenv().getOrDefault("MONGODB_URI", "mongodb://127.0.0.1:27017/karvio_payment_it");
+        client = MongoClients.create(uri);
         mongo = new MongoTemplate(new SimpleMongoClientDatabaseFactory(client, "karvio_payment_it"));
     }
 
@@ -113,7 +107,9 @@ class PaymentMongoConcurrencyIntegrationTest {
                 "stale worker must not complete a reclaimed event");
         assertTrue(eventClaims.markProcessed("evt-lease", second.getClaimToken(), firstClaimAt.plusSeconds(182)));
         assertEquals(WebhookProcessingStatus.PROCESSED,
-                mongo.findById("evt-lease", PaymentWebhookEvent.class).getProcessingStatus());
+                mongo.findOne(org.springframework.data.mongodb.core.query.Query.query(
+                        org.springframework.data.mongodb.core.query.Criteria.where("eventId").is("evt-lease")),
+                        PaymentWebhookEvent.class).getProcessingStatus());
     }
 
     @Test
