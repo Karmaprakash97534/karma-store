@@ -6,7 +6,9 @@ spring:
     name: karvio-api-gateway
   cloud:
     gateway:
-      routes:
+      server:
+        webflux:
+          routes:
         # Read-only Java catalogue service. Keep this route isolated until staging contract tests pass.
         - id: java-product-catalogue
           uri: ${KARVIO_PRODUCT_SERVICE_URI:http://localhost:8081}
