@@ -1,0 +1,36 @@
+package com.karvio.order.catalogue;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+@Component
+public class ProductPricingClient {
+    private final RestClient client;
+
+    public ProductPricingClient(RestClient.Builder builder,
+            @Value("${karvio.services.product-base-url:http://localhost:8081}") String baseUrl) {
+        this.client = builder.baseUrl(baseUrl).build();
+    }
+
+    public ProductPrice getPurchasableProduct(String productId) {
+        try {
+            ProductPrice product = client.get()
+                    .uri("/api/v1/products/{productId}", productId)
+                    .retrieve()
+                    .body(ProductPrice.class);
+            if (product == null || product.id() == null || product.name() == null || product.price() == null) {
+                throw new ProductCatalogueUnavailableException("Product catalogue returned an incomplete product");
+            }
+            return product;
+        } catch (HttpClientErrorException.NotFound exception) {
+            throw new ProductNotAvailableException(productId);
+        } catch (RestClientException exception) {
+            throw new ProductCatalogueUnavailableException("Product catalogue is temporarily unavailable", exception);
+        }
+    }
+
+    public record ProductPrice(String id, String name, java.math.BigDecimal price) { }
+}
