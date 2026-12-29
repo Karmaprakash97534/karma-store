@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import com.karvio.paymentservice.domain.Payment;
 import com.karvio.paymentservice.domain.PaymentStatus;
 import com.karvio.paymentservice.domain.PaymentWebhookEvent;
+import com.karvio.paymentservice.domain.Refund;
+import com.karvio.paymentservice.domain.RefundStatus;
 import com.karvio.paymentservice.domain.WebhookProcessingStatus;
 import com.mongodb.client.MongoClients;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -34,6 +36,7 @@ class PaymentMongoConcurrencyIntegrationTest {
     private PaymentWebhookEventClaimRepositoryImpl eventClaims;
     private PaymentStateTransitionRepositoryImpl paymentTransitions;
     private PaymentRefundAccountingRepositoryImpl refundAccounting;
+    private RefundClaimRepositoryImpl refundClaims;
 
     @org.junit.jupiter.api.BeforeAll
     static void connect() {
@@ -50,10 +53,12 @@ class PaymentMongoConcurrencyIntegrationTest {
     @BeforeEach
     void cleanCollections() {
         mongo.dropCollection(PaymentWebhookEvent.class);
+        mongo.dropCollection(Refund.class);
         mongo.dropCollection(Payment.class);
         eventClaims = new PaymentWebhookEventClaimRepositoryImpl(mongo);
         paymentTransitions = new PaymentStateTransitionRepositoryImpl(mongo);
         refundAccounting = new PaymentRefundAccountingRepositoryImpl(mongo);
+        refundClaims = new RefundClaimRepositoryImpl(mongo);
     }
 
     @Test
@@ -245,4 +250,69 @@ class PaymentMongoConcurrencyIntegrationTest {
         }
     }
 
+
+    @Test
+    void concurrentWorkersCannotClaimSameRefundMoreThanOnce() throws Exception {
+        Instant now = Instant.parse("2026-12-30T10:00:00Z");
+        mongo.save(new Refund("payment-refund-claim", 2500, "INR", "refund-claim-key"));
+        int workers = 12;
+        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Callable<Optional<Refund>>> tasks = new ArrayList<>();
+            for (int i = 0; i < workers; i++) tasks.add(() -> {
+                ready.countDown(); start.await();
+                return refundClaims.claimNextDue(now, Duration.ofMinutes(2), 5);
+            });
+            List<Future<Optional<Refund>>> futures = new ArrayList<>();
+            for (Callable<Optional<Refund>> task : tasks) futures.add(pool.submit(task));
+            ready.await(); start.countDown();
+            long winners = 0;
+            for (Future<Optional<Refund>> future : futures) if (future.get().isPresent()) winners++;
+            assertEquals(1, winners);
+            Refund stored = mongo.findOne(org.springframework.data.mongodb.core.query.Query.query(
+                    org.springframework.data.mongodb.core.query.Criteria.where("idempotencyKey").is("refund-claim-key")),
+                    Refund.class);
+            assertEquals(RefundStatus.PROCESSING, stored.getStatus());
+            assertEquals(1, stored.getProcessingAttempts());
+            assertNotNull(stored.getClaimToken());
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void expiredRefundLeaseCanBeReclaimedAndStaleWorkerIsFencedOut() {
+        Instant firstAt = Instant.parse("2026-12-30T10:00:00Z");
+        Refund saved = mongo.save(new Refund("payment-refund-lease", 1500, "INR", "refund-lease-key"));
+        Refund first = refundClaims.claimNextDue(firstAt, Duration.ofMinutes(2), 5).orElseThrow();
+        Refund second = refundClaims.claimNextDue(firstAt.plus(Duration.ofMinutes(3)),
+                Duration.ofMinutes(2), 5).orElseThrow();
+        assertEquals(saved.getId(), first.getId());
+        assertEquals(first.getId(), second.getId());
+        assertNotEquals(first.getClaimToken(), second.getClaimToken());
+        assertFalse(refundClaims.attachProviderRefundId(first.getId(), first.getClaimToken(),
+                "rfp_stale", firstAt.plusSeconds(181)));
+        assertTrue(refundClaims.attachProviderRefundId(second.getId(), second.getClaimToken(),
+                "rfp_current", firstAt.plusSeconds(182)));
+        assertTrue(refundClaims.markSucceeded(second.getId(), second.getClaimToken(), firstAt.plusSeconds(183)));
+        assertFalse(refundClaims.markFailed(first.getId(), first.getClaimToken(),
+                "late stale failure", firstAt.plusSeconds(184)));
+        Refund stored = mongo.findById(saved.getId(), Refund.class);
+        assertEquals(RefundStatus.SUCCEEDED, stored.getStatus());
+        assertEquals("rfp_current", stored.getProviderRefundId());
+        assertEquals(2, stored.getProcessingAttempts());
+    }
+
+    @Test
+    void refundCannotSucceedWithoutProviderReferenceAndProviderReferenceCannotBeReplaced() {
+        Instant now = Instant.parse("2026-12-30T10:00:00Z");
+        Refund saved = mongo.save(new Refund("payment-refund-provider", 900, "INR", "refund-provider-key"));
+        Refund claimed = refundClaims.claimNextDue(now, Duration.ofMinutes(2), 5).orElseThrow();
+        assertFalse(refundClaims.markSucceeded(saved.getId(), claimed.getClaimToken(), now.plusSeconds(1)));
+        assertTrue(refundClaims.attachProviderRefundId(saved.getId(), claimed.getClaimToken(),
+                "rfp_123", now.plusSeconds(2)));
+        assertFalse(refundClaims.attachProviderRefundId(saved.getId(), claimed.getClaimToken(),
+                "rfp_other", now.plusSeconds(3)));
+        assertTrue(refundClaims.markSucceeded(saved.getId(), claimed.getClaimToken(), now.plusSeconds(4)));
+    }
 }
