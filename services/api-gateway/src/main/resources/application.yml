@@ -9,6 +9,20 @@ spring:
       server:
         webflux:
           routes:
+            # Explicit, isolated paths for the Java identity and order bounded contexts.
+            # Strip the two routing-only path segments before forwarding.
+            - id: java-identity-service
+              uri: ${KARVIO_IDENTITY_SERVICE_URI:http://localhost:8083}
+              predicates:
+                - Path=/java/identity/**
+              filters:
+                - StripPrefix=2
+            - id: java-order-service
+              uri: ${KARVIO_ORDER_SERVICE_URI:http://localhost:8084}
+              predicates:
+                - Path=/java/orders/**
+              filters:
+                - StripPrefix=2
             # Read-only Java catalogue service. Keep this route isolated until staging contract tests pass.
             - id: java-product-catalogue
               uri: ${KARVIO_PRODUCT_SERVICE_URI:http://localhost:8081}
