@@ -1,5 +1,6 @@
 
 import Admin from "./Admin";
+import AiShoppingAssistant from "./AiShoppingAssistant";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import SellerApply from "./SellerApply";
@@ -18,6 +19,7 @@ const API_BASE_URL = (
 ).replace(/\/+$/, "");
 
 const API_URL = `${API_BASE_URL}/api/v1/products`;
+const AI_SHOPPING_ENABLED = import.meta.env.VITE_AI_SHOPPING_ENABLED === "true";
 const ORDERS_URL = `${API_BASE_URL}/api/v1/orders`;
 const CART_KEY = "karvioCart";
 
@@ -497,6 +499,18 @@ function StoreApp() {
               ))}
             </div>
           </section>
+        )}
+
+        {AI_SHOPPING_ENABLED && (
+          <AiShoppingAssistant
+            apiBaseUrl={API_BASE_URL}
+            onApplySearch={(value) => {
+              setSelectedCategory("All");
+              setSelectedBrand("All");
+              setSearchTerm(value);
+              document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          />
         )}
 
         <section className="products-section" id="products">
