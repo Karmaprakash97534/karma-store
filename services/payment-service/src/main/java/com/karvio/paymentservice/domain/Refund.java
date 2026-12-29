@@ -22,6 +22,9 @@ public class Refund {
     private RefundStatus status;
     private String providerRefundId;
     private String failureReason;
+    private int processingAttempts;
+    private Instant claimedAt;
+    private String claimToken;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -97,6 +100,9 @@ public class Refund {
     public RefundStatus getStatus() { return status; }
     public String getProviderRefundId() { return providerRefundId; }
     public String getFailureReason() { return failureReason; }
+    public int getProcessingAttempts() { return processingAttempts; }
+    public Instant getClaimedAt() { return claimedAt; }
+    public String getClaimToken() { return claimToken; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
