@@ -1,0 +1,135 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const Customer = require("../models/Customer");
+const requireCustomer = require("../middleware/requireCustomer");
+const {
+  hashPassword,
+  verifyPassword,
+  signAccessToken,
+} = require("../utils/customerAuth");
+const { createRateLimitKey, consumeRateLimit, clearRateLimit } = require("../utils/sellerRateLimit");
+
+const router = express.Router();
+const WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LIMIT = 8;
+const REGISTER_LIMIT = 5;
+
+function normalizeInput(body = {}) {
+  return {
+    name: String(body.name || "").trim(),
+    email: String(body.email || "").trim().toLowerCase(),
+    phone: String(body.phone || "").replace(/[\s-]/g, ""),
+    password: typeof body.password === "string" ? body.password : "",
+  };
+}
+
+function validateRegistration(value) {
+  if (!value.name || value.name.length > 100) return "Name is required (maximum 100 characters).";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 254) return "Enter a valid email address.";
+  if (!/^[6-9]\d{9}$/.test(value.phone)) return "Enter a valid 10-digit Indian mobile number.";
+  if (value.password.length < 12 || value.password.length > 128) return "Password must be 12 to 128 characters.";
+  return null;
+}
+
+async function checkLimit(req, res, bucket, identifier, limit) {
+  try {
+    const key = createRateLimitKey(bucket, identifier);
+    const result = await consumeRateLimit({
+      collection: mongoose.connection.collection("customer_rate_limits"),
+      key,
+      limit,
+      windowMs: WINDOW_MS,
+    });
+    if (!result.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({ success: false, message: "Too many attempts. Please wait and try again." });
+      return null;
+    }
+    return key;
+  } catch (error) {
+    console.error("Customer rate-limit storage error:", error.message);
+    res.status(503).json({ success: false, message: "Customer authentication is temporarily unavailable." });
+    return null;
+  }
+}
+
+function publicCustomer(customer) {
+  return {
+    id: customer._id,
+    name: customer.name,
+    email: customer.email,
+    phone: customer.phone,
+    createdAt: customer.createdAt,
+  };
+}
+
+router.post("/register", async (req, res) => {
+  const value = normalizeInput(req.body);
+  const validationError = validateRegistration(value);
+  if (validationError) return res.status(400).json({ success: false, message: validationError });
+
+  const limitKey = await checkLimit(req, res, "customer-register", req.ip || "unknown", REGISTER_LIMIT);
+  if (!limitKey) return;
+
+  try {
+    const passwordHash = await hashPassword(value.password);
+    const customer = await Customer.create({
+      name: value.name,
+      email: value.email,
+      phone: value.phone,
+      passwordHash,
+    });
+    return res.status(201).json({
+      success: true,
+      message: "Customer account created successfully.",
+      token: signAccessToken(customer._id),
+      customer: publicCustomer(customer),
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "An account with these details already exists." });
+    }
+    console.error("Customer registration error:", error.message);
+    return res.status(500).json({ success: false, message: "Customer account could not be created." });
+  }
+});
+
+router.post("/login", async (req, res) => {
+  const value = normalizeInput(req.body);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 254 ||
+      !value.password || value.password.length > 128) {
+    return res.status(400).json({ success: false, message: "Enter a valid email and password." });
+  }
+
+  const limitKey = await checkLimit(req, res, "customer-login", req.ip || "unknown", LOGIN_LIMIT);
+  if (!limitKey) return;
+
+  try {
+    const customer = await Customer.findOne({ email: value.email }).select("+passwordHash");
+    const valid = customer && customer.status === "active"
+      ? await verifyPassword(value.password, customer.passwordHash)
+      : false;
+    if (!valid) {
+      return res.status(401).json({ success: false, message: "Email or password is incorrect." });
+    }
+    await clearRateLimit({
+      collection: mongoose.connection.collection("customer_rate_limits"),
+      key: limitKey,
+    });
+    return res.json({
+      success: true,
+      message: "Login successful.",
+      token: signAccessToken(customer._id),
+      customer: publicCustomer(customer),
+    });
+  } catch (error) {
+    console.error("Customer login error:", error.message);
+    return res.status(500).json({ success: false, message: "Login could not be completed." });
+  }
+});
+
+router.get("/me", requireCustomer, async (req, res) => {
+  return res.json({ success: true, customer: publicCustomer(req.customer) });
+});
+
+module.exports = router;
