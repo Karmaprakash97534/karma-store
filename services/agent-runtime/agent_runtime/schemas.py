@@ -53,3 +53,17 @@ class ShoppingRecommendationResponse(BaseModel):
     ranking_source: str
     count: int
     products: list[CatalogueProduct]
+
+
+class SupportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    message: str = Field(min_length=3, max_length=1000)
+
+
+class SupportResponse(BaseModel):
+    request_id: str
+    intent: str
+    answer: str
+    escalation_required: bool
+    source: str
