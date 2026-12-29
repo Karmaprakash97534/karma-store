@@ -16,18 +16,19 @@ const LOGIN_LIMIT = 8;
 const REGISTER_LIMIT = 5;
 
 function normalizeInput(body = {}) {
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body : {};
   return {
-    name: String(body.name || "").trim(),
-    email: String(body.email || "").trim().toLowerCase(),
-    phone: String(body.phone || "").replace(/[\s-]/g, ""),
-    password: typeof body.password === "string" ? body.password : "",
+    name: typeof input.name === "string" ? input.name.trim() : "",
+    email: typeof input.email === "string" ? input.email.trim().toLowerCase() : "",
+    phone: typeof input.phone === "string" ? input.phone.replace(/[\\s-]/g, "") : "",
+    password: typeof input.password === "string" ? input.password : "",
   };
 }
 
 function validateRegistration(value) {
   if (!value.name || value.name.length > 100) return "Name is required (maximum 100 characters).";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 254) return "Enter a valid email address.";
-  if (!/^[6-9]\d{9}$/.test(value.phone)) return "Enter a valid 10-digit Indian mobile number.";
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.email) || value.email.length > 254) return "Enter a valid email address.";
+  if (!/^[6-9]\\d{9}$/.test(value.phone)) return "Enter a valid 10-digit Indian mobile number.";
   if (value.password.length < 12 || value.password.length > 128) return "Password must be 12 to 128 characters.";
   return null;
 }
@@ -73,7 +74,6 @@ router.post("/register", async (req, res) => {
   if (!limitKey) return;
 
   try {
-    // Fail before creating an account if the dedicated signing secret is missing.
     signAccessToken("507f1f77bcf86cd799439011");
     const passwordHash = await hashPassword(value.password);
     const customer = await Customer.create({
@@ -99,7 +99,7 @@ router.post("/register", async (req, res) => {
 
 router.post("/login", async (req, res) => {
   const value = normalizeInput(req.body);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || value.email.length > 254 ||
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.email) || value.email.length > 254 ||
       !value.password || value.password.length > 128) {
     return res.status(400).json({ success: false, message: "Enter a valid email and password." });
   }
@@ -114,11 +114,7 @@ router.post("/login", async (req, res) => {
     const valid = customer && customer.status === "active"
       ? await verifyPassword(value.password, customer.passwordHash)
       : false;
-    if (!valid) {
-      return res.status(401).json({ success: false, message: "Email or password is incorrect." });
-    }
-    // Keep the IP-wide bucket intact: a successful login to one account must not
-    // reset the shared IP limit and enable password spraying against other accounts.
+    if (!valid) return res.status(401).json({ success: false, message: "Email or password is incorrect." });
     await clearRateLimit({
       collection: mongoose.connection.collection("customer_rate_limits"),
       key: emailLimitKey,
@@ -139,7 +135,7 @@ router.get("/orders", requireCustomer, async (req, res) => {
   try {
     const rawLimit = req.query.limit;
     const rawPage = req.query.page;
-    const isPositiveInteger = (value) => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value));
+    const isPositiveInteger = (value) => /^\\d+$/.test(String(value)) && Number.isSafeInteger(Number(value));
     if ((rawLimit !== undefined && !isPositiveInteger(rawLimit)) ||
         (rawPage !== undefined && !isPositiveInteger(rawPage))) {
       return res.status(400).json({ success: false, message: "Page and limit must be whole numbers." });
@@ -151,8 +147,6 @@ router.get("/orders", requireCustomer, async (req, res) => {
     const filter = { customerId: req.customer._id };
     const total = await Order.countDocuments(filter);
     const pages = Math.ceil(total / limit);
-    // Reject pages outside the customer's result set before building a MongoDB skip.
-    // This prevents huge but safe-integer page values from creating enormous offsets.
     if (page > Math.max(pages, 1)) {
       return res.status(400).json({ success: false, message: "Requested page is outside the available order history." });
     }
