@@ -7,7 +7,7 @@ const Product = require("../models/Product");
 const Seller = require("../models/Seller");
 const Order = require("../models/Order");
 const PaymentAttempt = require("../models/PaymentAttempt");
-const { createRazorpayOrder } = require("../utils/razorpayClient");
+const { createRazorpayOrder, fetchRazorpayOrdersByReceipt } = require("../utils/razorpayClient");
 const { getRazorpayTestCredentials, verifyCheckoutSignature } = require("../utils/razorpaySecurity");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
@@ -84,8 +84,40 @@ router.post("/orders", async (req, res) => {
         return res.status(409).json({ success: false, message: "Idempotency-Key was already used for different checkout details. Generate a new key." });
       }
       const order = await Order.findById(existing.orderId).select("_id subtotal shippingFee total status paymentStatus").lean();
-      if (!order || !existing.razorpayOrderId) {
-        return res.status(409).json({ success: false, message: "This checkout attempt is already being processed. Retry shortly with the same key." });
+      if (!order) return res.status(409).json({ success: false, message: "The original checkout order could not be found. Contact support." });
+      let recoveredOrderId = existing.razorpayOrderId;
+      if (!recoveredOrderId && existing.failureCode === "PROVIDER_ORDER_OUTCOME_UNKNOWN") {
+        const receipt = "kv-" + String(existing._id).slice(-24);
+        try {
+          const matches = await fetchRazorpayOrdersByReceipt({ receipt, credentials });
+          const exactMatches = matches.filter((item) =>
+            item.id && item.id.startsWith("order_") &&
+            item.receipt === receipt &&
+            item.amount === existing.amountPaise &&
+            item.currency === existing.currency &&
+            item.notes?.paymentAttemptId === String(existing._id) &&
+            item.notes?.karvioOrderId === String(existing.orderId)
+          );
+          if (exactMatches.length === 1 && matches.length === 1) {
+            const recovered = await PaymentAttempt.findOneAndUpdate(
+              { _id: existing._id, razorpayOrderId: null, failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN", status: "CREATED" },
+              { $set: { razorpayOrderId: exactMatches[0].id }, $unset: { failureCode: 1 } },
+              { new: true, runValidators: true }
+            );
+            if (recovered) recoveredOrderId = recovered.razorpayOrderId;
+          }
+          // Zero results can reflect provider visibility delay; multiple or non-matching
+          // results require manual review. Never release stock based on an empty lookup.
+        } catch (reconciliationError) {
+          console.error("Razorpay order reconciliation deferred:", reconciliationError.message);
+        }
+      }
+      if (!recoveredOrderId) {
+        return res.status(202).json({
+          success: true,
+          code: "CHECKOUT_RECONCILIATION_PENDING",
+          message: "Payment setup is still being reconciled. Inventory remains reserved; retry with the same checkout key.",
+        });
       }
       const attemptExpired = !existing.expiresAt || new Date(existing.expiresAt).getTime() <= Date.now();
       const attemptPayable = ["CREATED", "AUTHORIZED"].includes(existing.status) &&
@@ -100,7 +132,7 @@ router.post("/orders", async (req, res) => {
       return res.json({
         success: true,
         order: { id: order._id, subtotal: order.subtotal, shippingFee: order.shippingFee, total: order.total },
-        payment: { provider: "razorpay", keyId: credentials.keyId, orderId: existing.razorpayOrderId, amount: existing.amountPaise, currency: existing.currency, attemptId: existing._id, status: existing.status },
+        payment: { provider: "razorpay", keyId: credentials.keyId, orderId: recoveredOrderId, amount: existing.amountPaise, currency: existing.currency, attemptId: existing._id, status: existing.status },
       });
     }
 
