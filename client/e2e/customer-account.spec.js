@@ -7,7 +7,7 @@ const profile = {
   phone: "9876543210",
 };
 
-async function mockAccountApi(page, { loginStatus = 200 } = {}) {
+async function mockAccountApi(page, { loginStatus = 200, orders = [] } = {}) {
   await page.route("**/api/v1/customers/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -45,7 +45,7 @@ async function mockAccountApi(page, { loginStatus = 200 } = {}) {
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ success: true, orders: [], pagination: { page: 1, pages: 1, total: 0 } }),
+        body: JSON.stringify({ success: true, orders, pagination: { page: 1, pages: 1, total: orders.length } }),
       });
     }
     if (request.method() === "POST" && endpoint === "logout") {
@@ -107,4 +107,95 @@ test("account form remains usable at mobile viewport", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByLabel("Email address")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in securely" })).toBeVisible();
+});
+
+
+const seededCart = [{
+  key: "product-e2e-001-One Size",
+  productId: "product-e2e-001",
+  name: "KARVIO Test T-Shirt",
+  price: 499,
+  size: "One Size",
+  stock: 5,
+  quantity: 1,
+}];
+
+async function openCheckout(page, token) {
+  await page.addInitScript(({ cart, customerToken }) => {
+    localStorage.setItem("karvioCart", JSON.stringify(cart));
+    if (customerToken) sessionStorage.setItem("karvioCustomerToken", customerToken);
+  }, { cart: seededCart, customerToken: token });
+  await page.goto("/?cart=open");
+  await page.getByRole("button", { name: "Proceed to Checkout" }).click();
+  await expect(page.getByRole("heading", { name: "Checkout" })).toBeVisible();
+  await page.getByLabel("Full Name").fill("KARVIO Browser Tester");
+  await page.getByLabel("Mobile Number").fill("9876543210");
+  await page.getByLabel("Full Delivery Address").fill("10 Test Street");
+  await page.getByLabel("City").fill("Hyderabad");
+  await page.getByLabel("State").fill("Telangana");
+  await page.getByLabel("PIN Code").fill("500001");
+}
+
+test("authenticated customer can place COD checkout with verified session", async ({ page }) => {
+  await mockAccountApi(page);
+  let checkoutRequest;
+  await page.route("**/api/v1/orders", async (route) => {
+    checkoutRequest = {
+      authorization: route.request().headers().authorization,
+      body: route.request().postDataJSON(),
+    };
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, order: { id: "order-e2e-001", total: 598 } }),
+    });
+  });
+  page.on("dialog", (dialog) => dialog.accept());
+
+  await openCheckout(page, "verified-customer-e2e-token");
+  await page.getByRole("button", { name: "Place COD Order" }).click();
+  await expect.poll(() => checkoutRequest?.authorization).toBe("Bearer verified-customer-e2e-token");
+  expect(checkoutRequest.body.items).toEqual([
+    { productId: "product-e2e-001", quantity: 1, size: "One Size" },
+  ]);
+  expect(checkoutRequest.body.customerName).toBe("KARVIO Browser Tester");
+  await expect(page.getByRole("heading", { name: "Checkout" })).toHaveCount(0);
+});
+
+test("guest checkout remains available and does not send a customer token", async ({ page }) => {
+  await mockAccountApi(page);
+  let checkoutAuthorization;
+  await page.route("**/api/v1/orders", async (route) => {
+    checkoutAuthorization = route.request().headers().authorization;
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, order: { id: "guest-order-e2e", total: 598 } }),
+    });
+  });
+  page.on("dialog", (dialog) => dialog.accept());
+
+  await openCheckout(page, null);
+  await page.getByRole("button", { name: "Place COD Order" }).click();
+  await expect.poll(() => checkoutAuthorization).toBeUndefined();
+  await expect(page.getByRole("heading", { name: "Checkout" })).toHaveCount(0);
+});
+
+test("signed-in customer order history renders only the API-provided account orders", async ({ page }) => {
+  const ownedOrder = {
+    _id: "owned-order-12345678",
+    total: 598,
+    status: "Confirmed",
+    paymentMethod: "COD",
+    paymentStatus: "PENDING",
+    createdAt: "2026-12-29T10:00:00.000Z",
+    items: [{ productId: "product-e2e-001", name: "KARVIO Test T-Shirt", quantity: 1, price: 499 }],
+  };
+  await mockAccountApi(page, { orders: [ownedOrder] });
+  await page.addInitScript(() => sessionStorage.setItem("karvioCustomerToken", "verified-customer-e2e-token"));
+  await page.goto("/account");
+
+  await expect(page.getByText("owned-order-12345678").or(page.getByText("#12345678"))).toBeVisible();
+  await expect(page.getByText("KARVIO Test T-Shirt")).toBeVisible();
+  await expect(page.getByText("Confirmed")).toBeVisible();
 });
