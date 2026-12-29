@@ -203,10 +203,33 @@ router.post("/reset-password", async (req, res) => {
     });
   }
 
+  const resetLimitKey = await checkLimit(
+    req,
+    res,
+    "customer-reset-complete-ip",
+    req.ip || "unknown",
+    10
+  );
+  if (!resetLimitKey) return;
+
   try {
+    // Avoid expensive password hashing for random or expired reset tokens.
+    const eligibleCustomer = await Customer.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: new Date() },
+      status: "active",
+    }).select("_id");
+    if (!eligibleCustomer) {
+      return res.status(400).json({
+        success: false,
+        message: "The reset link is invalid or expired, or the new password does not meet the requirements.",
+      });
+    }
+
     const passwordHash = await hashPassword(password);
     const result = await Customer.updateOne(
       {
+        _id: eligibleCustomer._id,
         passwordResetTokenHash: tokenHash,
         passwordResetExpiresAt: { $gt: new Date() },
         status: "active",
