@@ -15,7 +15,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
     @CompoundIndex(name = "refund_payment_idempotency_uq",
             def = "{'paymentId': 1, 'idempotencyKey': 1}", unique = true),
     @CompoundIndex(name = "refund_worker_due_idx", def = "{'status': 1, 'createdAt': 1}"),
-    @CompoundIndex(name = "refund_worker_lease_idx", def = "{'status': 1, 'claimedAt': 1}")
+    @CompoundIndex(name = "refund_worker_lease_idx", def = "{'status': 1, 'claimedAt': 1}"),
+    @CompoundIndex(name = "refund_reconciliation_due_idx", def = "{'status': 1, 'nextAttemptAt': 1}")
 })
 public class Refund {
     @Id
@@ -30,6 +31,7 @@ public class Refund {
     private int processingAttempts;
     private Instant claimedAt;
     private String claimToken;
+    private Instant nextAttemptAt;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -54,11 +56,12 @@ public class Refund {
     }
 
     public void markProcessing() {
-        if (status != RefundStatus.REQUESTED) {
+        if (status != RefundStatus.REQUESTED && status != RefundStatus.RECONCILIATION_REQUIRED) {
             throw new IllegalStateException("Refund cannot enter PROCESSING from " + status);
         }
         status = RefundStatus.PROCESSING;
         failureReason = null;
+        nextAttemptAt = null;
         updatedAt = Instant.now();
     }
 
@@ -82,6 +85,7 @@ public class Refund {
         }
         status = RefundStatus.SUCCEEDED;
         failureReason = null;
+        nextAttemptAt = null;
         updatedAt = Instant.now();
     }
 
@@ -94,6 +98,7 @@ public class Refund {
         }
         failureReason = reason.substring(0, Math.min(reason.length(), 500));
         status = RefundStatus.FAILED;
+        nextAttemptAt = null;
         updatedAt = Instant.now();
     }
 
@@ -108,6 +113,7 @@ public class Refund {
     public int getProcessingAttempts() { return processingAttempts; }
     public Instant getClaimedAt() { return claimedAt; }
     public String getClaimToken() { return claimToken; }
+    public Instant getNextAttemptAt() { return nextAttemptAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
