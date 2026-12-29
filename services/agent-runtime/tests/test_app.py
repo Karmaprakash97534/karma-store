@@ -120,3 +120,60 @@ def test_shopping_search_rejects_extra_fields_and_invalid_query():
         headers=headers,
         json={"query": "shirt", "tenant_id": "attacker-selected"},
     ).status_code == 422
+
+
+def test_shopping_recommendation_is_grounded_in_catalogue_records():
+    client = make_client()
+    headers = {"Authorization": "Bearer test-service-token-with-more-than-32-chars"}
+
+    class FakeCatalogue:
+        async def search(self, query, limit):
+            return {
+                "query": query,
+                "count": 1,
+                "products": [{
+                    "id": "product-7",
+                    "name": "Blue Cotton Shirt",
+                    "slug": "blue-cotton-shirt",
+                    "category": "Fashion",
+                    "brand": "Demo",
+                    "description": "Cotton shirt",
+                    "price": 799,
+                    "stock": 4,
+                    "image": "",
+                    "images": [],
+                    "sizes": ["M", "L"],
+                }],
+            }
+
+    client.app.state.catalogue_client = FakeCatalogue()
+    response = client.post(
+        "/internal/v1/shopping/recommend",
+        headers=headers,
+        json={"query": "blue shirt", "limit": 6},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert "Blue Cotton Shirt" in body["answer"]
+    assert "₹799.00" in body["answer"]
+    assert "4" in body["answer"]
+    assert body["products"][0]["id"] == "product-7"
+
+
+def test_shopping_recommendation_handles_no_catalogue_matches():
+    client = make_client()
+    headers = {"Authorization": "Bearer test-service-token-with-more-than-32-chars"}
+
+    class EmptyCatalogue:
+        async def search(self, query, limit):
+            return {"query": query, "count": 0, "products": []}
+
+    client.app.state.catalogue_client = EmptyCatalogue()
+    response = client.post(
+        "/internal/v1/shopping/recommend",
+        headers=headers,
+        json={"query": "rare item"},
+    )
+    assert response.status_code == 200
+    assert response.json()["count"] == 0
+    assert "No published catalogue products" in response.json()["answer"]
