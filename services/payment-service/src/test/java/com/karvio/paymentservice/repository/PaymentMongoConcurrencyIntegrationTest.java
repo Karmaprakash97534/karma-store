@@ -191,10 +191,14 @@ class PaymentMongoConcurrencyIntegrationTest {
         assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000),
                 "the same refund identity must not reserve twice");
         assertTrue(refundAccounting.completeRefundReservation(payment.getId(), "refund-ledger-a", 3000));
+        assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-a", 3000),
+                "a completed refund identity must never be reused");
         assertTrue(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000));
         assertFalse(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-a", 2000),
                 "one refund must not release another refund's reservation");
         assertTrue(refundAccounting.releaseRefundReservation(payment.getId(), "refund-ledger-b", 2000));
+        assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-ledger-b", 2000),
+                "a released refund identity must never be reused");
 
         Payment stored = mongo.findById(payment.getId(), Payment.class);
         assertEquals(3000L, stored.getRefundedAmountPaise());
@@ -234,6 +238,8 @@ class PaymentMongoConcurrencyIntegrationTest {
             Payment stored = mongo.findById(payment.getId(), Payment.class);
             assertTrue(stored.getPendingRefundAmountPaise() == 0L);
             assertTrue(stored.getRefundedAmountPaise() == 0L || stored.getRefundedAmountPaise() == 2500L);
+            assertFalse(refundAccounting.reserveRefund(payment.getId(), "refund-terminal-race", 2500),
+                    "the refund identity must remain consumed whichever terminal operation wins");
         } finally {
             pool.shutdownNow();
         }
