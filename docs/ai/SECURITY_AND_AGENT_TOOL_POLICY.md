@@ -59,3 +59,11 @@ A pending action must include:
 - Idempotency reference and final outcome.
 
 Approval must be checked by the application service at execution time. A model-generated statement that approval occurred is not valid approval evidence.
+
+
+## Public AI endpoint protection
+
+- Production AI shopping endpoints require shared Upstash Redis REST rate limiting; the API fails closed with HTTP 503 when shared rate limiting is not configured or unavailable.
+- Local development may use the in-process limiter, but it is not safe as a multi-instance production control.
+- Configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as server-side secrets only; never expose them through client-side environment variables.
+- The shared limiter uses an atomic Redis counter with a one-minute expiry and a hashed client-IP key. Edge-level abuse controls and private service networking remain additional deployment requirements.
