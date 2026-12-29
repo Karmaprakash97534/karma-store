@@ -34,9 +34,11 @@ public class PaymentRefundAccountingRepositoryImpl implements PaymentRefundAccou
         Document filter = new Document("_id", paymentId)
                 .append("status", new Document("$in", List.of("CAPTURED", "PARTIALLY_REFUNDED", "REFUND_PENDING")))
                 .append(reservationPath, new Document("$exists", false))
+                .append("refundOperationIds", new Document("$ne", refundId))
                 .append("$expr", withinCapturedAmount);
         Update update = new Update().inc("pendingRefundAmountPaise", amountPaise)
-                .set(reservationPath, amountPaise).set("updatedAt", Instant.now());
+                .set(reservationPath, amountPaise).addToSet("refundOperationIds", refundId)
+                .set("updatedAt", Instant.now());
         return mongoTemplate.updateFirst(new BasicQuery(filter), update, Payment.class).getModifiedCount() == 1;
     }
 
