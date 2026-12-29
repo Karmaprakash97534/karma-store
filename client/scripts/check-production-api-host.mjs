@@ -1,10 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-const root = path.resolve(process.argv[2] || "client/dist");
-const forbiddenHosts = [
-  "karma-store-mansi.onrender.com",
-];
+const root = path.resolve(process.argv[2] || "dist");
+const forbiddenHosts = ["karma-store-mansi.onrender.com"];
 const matches = [];
 
 async function scan(directory) {
