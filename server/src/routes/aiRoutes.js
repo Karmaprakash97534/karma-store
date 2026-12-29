@@ -33,9 +33,10 @@ function createAiRouter({
     }
 
     const query = typeof req.body?.query === "string" ? req.body.query.trim() : "";
-    const requestedLimit = req.body?.limit === undefined ? 8 : Number(req.body.limit);
+    const requestedLimit = req.body?.limit === undefined ? 8 : req.body.limit;
     if (query.length < 2 || query.length > 80 ||
-        !Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 20) {
+        typeof requestedLimit !== "number" || !Number.isInteger(requestedLimit) ||
+        requestedLimit < 1 || requestedLimit > 20) {
       return res.status(400).json({ success: false, message: "Enter a valid search query and result limit." });
     }
 
@@ -123,14 +124,18 @@ function createAiRouter({
       }
 
       const result = await response.json();
-      if (!result || !Array.isArray(result.products) || typeof result.count !== "number") {
+      if (!result || !Array.isArray(result.products) ||
+          !Number.isInteger(result.count) || result.count !== result.products.length ||
+          result.products.length > requestedLimit || typeof result.query !== "string" ||
+          result.query.length > 80 || typeof result.request_id !== "string") {
         return res.status(502).json({ success: false, message: "AI shopping returned an invalid response." });
       }
-      if (runtimePath.endsWith("/recommend") && typeof result.answer !== "string") {
+      if (runtimePath.endsWith("/recommend") &&
+          (typeof result.answer !== "string" || result.answer.length > 3000)) {
         return res.status(502).json({ success: false, message: "AI shopping returned an invalid recommendation." });
       }
 
-      return res.json({ success: true, ...result });
+      return res.json({ ...result, success: true });
     } catch {
       return res.status(503).json({ success: false, message: "AI shopping is temporarily unavailable." });
     }
