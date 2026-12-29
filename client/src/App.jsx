@@ -998,7 +998,7 @@ function StoreApp() {
         </div>
       )}
 
-      <AIShoppingAssistant apiBaseUrl={API_BASE_URL} />
+      {import.meta.env.VITE_ENABLE_AI_ASSISTANT === "true" && <AIShoppingAssistant apiBaseUrl={API_BASE_URL} />}
     </div>
   );
 }
