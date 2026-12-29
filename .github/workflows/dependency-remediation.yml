@@ -28,6 +28,12 @@ jobs:
         run: npm audit fix
       - name: Verify regenerated lockfile installs cleanly
         run: npm ci
+      - name: Validate storefront lint and production build
+        run: |
+          npm run lint --workspace client
+          npm run build --workspace client
+      - name: Run backend tests
+        run: npm test --workspace server
       - name: Generate post-fix audit report
         id: audit
         shell: bash
@@ -46,8 +52,8 @@ jobs:
             "",
             "Review the full artifact before merging. This workflow uses npm audit fix without --force."
           ];
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\\n") + "\\n");
-          fs.writeFileSync("npm-audit-summary.md", lines.join("\\n"));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          fs.writeFileSync("npm-audit-summary.md", lines.join("\n"));
           console.log(JSON.stringify(counts));
           NODE
       - name: Upload post-fix audit report
