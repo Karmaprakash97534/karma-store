@@ -28,10 +28,27 @@ async function seedProduct() {
 
 async function fillCheckout(page, customer) {
   const proceedButton = page.getByRole("button", { name: "Proceed to Checkout" });
-  await page.locator(".cart-panel").evaluate((panel) => {
-    panel.scrollTop = panel.scrollHeight;
+  await page.locator(".cart-items").evaluate((items) => {
+    items.scrollTop = items.scrollHeight;
   });
   await proceedButton.scrollIntoViewIfNeeded();
+  const checkoutGeometry = await proceedButton.evaluate((button) => {
+    const panel = button.closest(".cart-panel");
+    const summary = button.closest(".cart-summary");
+    const rect = button.getBoundingClientRect();
+    const summaryRect = summary.getBoundingClientRect();
+    const centerX = Math.max(0, Math.min(window.innerWidth - 1, rect.left + rect.width / 2));
+    const centerY = Math.max(0, Math.min(window.innerHeight - 1, rect.top + rect.height / 2));
+    const hit = document.elementFromPoint(centerX, centerY);
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      panel: { top: panel.getBoundingClientRect().top, bottom: panel.getBoundingClientRect().bottom, height: panel.getBoundingClientRect().height, scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight },
+      summary: { top: summaryRect.top, bottom: summaryRect.bottom, height: summaryRect.height },
+      button: { top: rect.top, bottom: rect.bottom, height: rect.height, visible: rect.bottom > 0 && rect.top < window.innerHeight },
+      hitTarget: hit ? { tag: hit.tagName, className: typeof hit.className === "string" ? hit.className : "", text: (hit.textContent || "").trim().slice(0, 80) } : null,
+    };
+  });
+  console.log("KARVIO mobile checkout geometry:", JSON.stringify(checkoutGeometry));
   await proceedButton.click();
   await expect(page.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
   await page.getByLabel("Full Name").fill(customer.name);
