@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 
 const productRoutes = require("./routes/productRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
@@ -58,6 +59,7 @@ app.get("/api/v1/health", (req, res) => {
 });
 
 app.use("/api/v1/products", productRoutes);
+app.use("/api/v1/ai", aiRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);

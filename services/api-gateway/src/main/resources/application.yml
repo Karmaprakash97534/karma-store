@@ -9,16 +9,83 @@ spring:
       server:
         webflux:
           routes:
+            # Explicit, isolated paths for the Java identity and order bounded contexts.
+            # Strip the two routing-only path segments before forwarding.
+            - id: java-identity-service
+              uri: lb://karvio-identity-service
+              predicates:
+                - Path=/java/identity/**
+              filters:
+                - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: orderService
+                    fallbackUri: forward:/fallback/service-unavailable
+                - name: CircuitBreaker
+                  args:
+                    name: identityService
+                    fallbackUri: forward:/fallback/service-unavailable
+            - id: java-order-service
+              uri: lb://karvio-order-service
+              predicates:
+                - Path=/java/orders/**
+              filters:
+                - StripPrefix=2
             # Read-only Java catalogue service. Keep this route isolated until staging contract tests pass.
             - id: java-product-catalogue
-              uri: ${KARVIO_PRODUCT_SERVICE_URI:http://localhost:8081}
+              uri: lb://karvio-product-service
               predicates:
                 - Path=/api/v1/products/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: productService
+                    fallbackUri: forward:/fallback/service-unavailable
             # Existing Node API remains the owner of order, seller, admin and health routes.
             - id: legacy-marketplace-api
               uri: ${KARVIO_LEGACY_API_URI:http://localhost:5000}
               predicates:
                 - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/health
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: ${KARVIO_DISCOVERY_ENABLED:true}
+    fetch-registry: ${KARVIO_DISCOVERY_ENABLED:true}
+  instance:
+    prefer-ip-address: true
+
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      identityService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      orderService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+      productService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    instances:
+      identityService:
+        timeout-duration: 4s
+      orderService:
+        timeout-duration: 4s
+      productService:
+        timeout-duration: 4s
 
 management:
   endpoints:

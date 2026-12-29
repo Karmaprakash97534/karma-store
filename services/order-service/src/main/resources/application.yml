@@ -6,7 +6,7 @@ karvio:
     # Must match the Identity Service secret exactly.
     jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
   services:
-    product-base-url: ${PRODUCT_SERVICE_URL:http://localhost:8081}
+    product-base-url: ${PRODUCT_SERVICE_URL:http://karvio-product-service}
     # Set the same high-entropy value in both services. No insecure default.
     product-service-token: ${PRODUCT_SERVICE_TOKEN:}
     # Shared only with Payment Service for signed-by-secret internal callbacks.
@@ -17,10 +17,26 @@ karvio:
 spring:
   application:
     name: karvio-order-service
+  cloud:
+    discovery:
+      enabled: ${KARVIO_DISCOVERY_ENABLED:true}
+    service-registry:
+      auto-registration:
+        enabled: ${KARVIO_DISCOVERY_ENABLED:true}
+  
   data:
     mongodb:
       auto-index-creation: true
       uri: ${ORDER_MONGODB_URI:mongodb://localhost:27017/karvio_orders}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: ${KARVIO_DISCOVERY_ENABLED:true}
+    fetch-registry: ${KARVIO_DISCOVERY_ENABLED:true}
+  instance:
+    prefer-ip-address: true
 
 management:
   endpoints:

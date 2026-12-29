@@ -2,6 +2,7 @@ package com.karvio.order.catalogue;
 
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -14,7 +15,7 @@ import com.karvio.order.service.ProductNotAvailableException;
 public class ProductPricingClient {
     private final RestClient client;
 
-    public ProductPricingClient(RestClient.Builder builder,
+    public ProductPricingClient(@LoadBalanced RestClient.Builder builder,
             @Value("${karvio.services.product-base-url:http://localhost:8081}") String baseUrl,
             @Value("${karvio.services.product-service-token:}") String serviceToken,
             @Value("${karvio.services.product-connect-timeout:2s}") Duration connectTimeout,
