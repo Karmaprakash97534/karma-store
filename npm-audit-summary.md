@@ -1,0 +1,1 @@
+## KARVIO dependency remediation audit\n\n| Critical | High | Moderate | Low | Total |\n|---:|---:|---:|---:|---:|\n| 0 | 0 | 0 | 0 | 0 |\n\nReview the full artifact before merging. This workflow uses npm audit fix without --force.
