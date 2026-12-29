@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 
 class GenerateRequest(BaseModel):
@@ -24,19 +24,19 @@ class ShoppingSearchRequest(BaseModel):
 
 
 class CatalogueProduct(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    id: str = Field(min_length=1, max_length=128)
-    name: str = Field(min_length=1, max_length=160)
-    slug: str = Field(min_length=1, max_length=180)
-    category: str = Field(max_length=80)
-    brand: str = Field(max_length=80)
-    description: str = Field(max_length=1200)
+    id: Annotated[StrictStr, Field(min_length=1, max_length=128)]
+    name: Annotated[StrictStr, Field(min_length=1, max_length=160)]
+    slug: Annotated[StrictStr, Field(min_length=1, max_length=180)]
+    category: Annotated[StrictStr, Field(max_length=80)]
+    brand: Annotated[StrictStr, Field(max_length=80)]
+    description: Annotated[StrictStr, Field(max_length=1200)]
     price: int | float | None = Field(default=None, ge=0, allow_inf_nan=False)
-    stock: int | None = Field(default=None, ge=0)
-    image: str = Field(max_length=2048)
-    images: list[Annotated[str, Field(max_length=2048)]] = Field(max_length=10)
-    sizes: list[Annotated[str, Field(max_length=32)]] = Field(max_length=20)
+    stock: StrictInt | None = Field(default=None, ge=0)
+    image: Annotated[StrictStr, Field(max_length=2048)]
+    images: list[Annotated[StrictStr, Field(max_length=2048)]] = Field(max_length=12)
+    sizes: list[Annotated[StrictStr, Field(max_length=20)]] = Field(max_length=30)
 
 
 class ShoppingSearchResponse(BaseModel):
