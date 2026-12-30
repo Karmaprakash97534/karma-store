@@ -98,12 +98,19 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
       items: [{ productId: String(idempotentProduct._id), quantity: 1, size: "M" }],
     };
     const idempotencyHeaders = { "Idempotency-Key": "checkout-" + suffix + "-retry" };
-    const firstIdempotent = await placeOrder(idempotentPayload, idempotencyHeaders);
-    const replayedIdempotent = await placeOrder(idempotentPayload, idempotencyHeaders);
-    assert.equal(firstIdempotent.status, 201);
-    assert.equal(replayedIdempotent.status, 200);
+    const concurrentIdempotent = await Promise.all([
+      placeOrder(idempotentPayload, idempotencyHeaders),
+      placeOrder(idempotentPayload, idempotencyHeaders),
+    ]);
+    assert.equal(concurrentIdempotent.filter((result) => result.status === 201).length, 1);
+    assert.equal(concurrentIdempotent.filter((result) => result.status === 200).length, 1);
+    const createdIdempotent = concurrentIdempotent.find((result) => result.status === 201);
+    const replayedIdempotent = concurrentIdempotent.find((result) => result.status === 200);
     assert.equal(replayedIdempotent.body.idempotentReplay, true);
-    assert.equal(String(replayedIdempotent.body.order.id), String(firstIdempotent.body.order.id));
+    assert.equal(String(replayedIdempotent.body.order.id), String(createdIdempotent.body.order.id));
+    const laterReplay = await placeOrder(idempotentPayload, idempotencyHeaders);
+    assert.equal(laterReplay.status, 200);
+    assert.equal(String(laterReplay.body.order.id), String(createdIdempotent.body.order.id));
     assert.equal((await Product.findById(idempotentProduct._id).lean()).stock, 1);
     assert.equal(await Order.countDocuments({ "items.productId": idempotentProduct._id }), 1);
 
