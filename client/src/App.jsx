@@ -106,6 +106,7 @@ function StoreApp() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
+  const [cartNotice, setCartNotice] = useState("");
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -312,13 +313,19 @@ function StoreApp() {
   }
 
   function changeQuantity(item, change) {
+    if (change > 0 && item.quantity >= item.stock) {
+      setCartNotice(`Only ${item.stock} unit(s) of ${item.name} are available.`);
+      return;
+    }
     setCart((currentCart) => updateCartQuantity(currentCart, item.key, change));
+    setCartNotice("");
   }
 
   function removeFromCart(key) {
     setCart((currentCart) =>
       currentCart.filter((item) => item.key !== key)
     );
+    setCartNotice("");
   }
 
   function updateCustomer(field, value) {
@@ -810,6 +817,9 @@ function StoreApp() {
                           )}
                         </strong>
 
+                        {cartNotice && (
+                          <p className="cart-stock-notice" role="status" aria-live="polite">{cartNotice}</p>
+                        )}
                         <div className="quantity-controls">
                           <button
                             type="button"
