@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Order = require("../models/Order");
 const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
