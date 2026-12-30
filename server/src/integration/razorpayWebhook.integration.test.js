@@ -81,6 +81,11 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
 
   let lateOrder;
   let lateAttempt;
+  let failedProduct;
+  let failedOrder;
+  let failedAttempt;
+  let cancelledOrder;
+  let cancelledAttempt;
 
   const paymentEntity = {
     id: `pay_test_${suffix}`,
@@ -178,7 +183,7 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal((await PaymentAttempt.findById(lateAttempt._id)).webhookEventIds.length, 1);
 
     // A failed payment releases previously reserved stock exactly once.
-    const failedProduct = await Product.create({
+    failedProduct = await Product.create({
       name: "Webhook failure restock product",
       slug: `webhook-failure-restock-${suffix}`,
       category: "Testing",
@@ -186,12 +191,12 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
       stock: 3,
       sizes: ["M"],
     });
-    const failedOrder = await Order.create({
+    failedOrder = await Order.create({
       customer: { name: "KARVIO Failed Payment", phone: "9876543210", address: "Test Street", city: "Hyderabad", state: "Telangana", pincode: "500001" },
       items: [{ productId: failedProduct._id, name: failedProduct.name, price: 125, size: "M", quantity: 2 }],
       subtotal: 250, shippingFee: 0, total: 250, paymentMethod: "Razorpay",
     });
-    const failedAttempt = await PaymentAttempt.create({
+    failedAttempt = await PaymentAttempt.create({
       orderId: failedOrder._id, amountPaise: 25000,
       idempotencyKey: `failed-payment-test-${suffix}`,
       razorpayOrderId: `order_failed_${suffix}`,
@@ -215,12 +220,12 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal((await Product.findById(failedProduct._id)).stock, 5);
 
     // A capture after a cancelled order must enter reconciliation, not fulfilment.
-    const cancelledOrder = await Order.create({
+    cancelledOrder = await Order.create({
       customer: { name: "KARVIO Cancelled Capture", phone: "9876543210", address: "Test Street", city: "Hyderabad", state: "Telangana", pincode: "500001" },
       items: [{ productId: new mongoose.Types.ObjectId(), name: "Cancelled order item", price: 125, size: "M", quantity: 1 }],
       subtotal: 125, shippingFee: 0, total: 125, paymentMethod: "Razorpay", status: "Cancelled",
     });
-    const cancelledAttempt = await PaymentAttempt.create({
+    cancelledAttempt = await PaymentAttempt.create({
       orderId: cancelledOrder._id, amountPaise: 12500,
       idempotencyKey: `cancelled-capture-test-${suffix}`,
       razorpayOrderId: `order_cancelled_${suffix}`,
@@ -235,14 +240,19 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     const stillCancelled = await Order.findById(cancelledOrder._id).lean();
     assert.equal(stillCancelled.status, "Cancelled");
     assert.equal(stillCancelled.paymentStatus, "REFUND_PENDING");
-    await PaymentAttempt.deleteMany({ _id: { $in: [failedAttempt._id, cancelledAttempt._id] } });
-    await Order.deleteMany({ _id: { $in: [failedOrder._id, cancelledOrder._id] } });
-    await Product.deleteOne({ _id: failedProduct._id });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await PaymentAttempt.deleteOne({ _id: attempt._id });
     if (lateAttempt) await PaymentAttempt.deleteOne({ _id: lateAttempt._id });
-    await Order.deleteMany({ _id: { $in: [order._id, ...(lateOrder ? [lateOrder._id] : [])] } });
+    if (failedAttempt) await PaymentAttempt.deleteOne({ _id: failedAttempt._id });
+    if (cancelledAttempt) await PaymentAttempt.deleteOne({ _id: cancelledAttempt._id });
+    await Order.deleteMany({ _id: { $in: [
+      order._id,
+      ...(lateOrder ? [lateOrder._id] : []),
+      ...(failedOrder ? [failedOrder._id] : []),
+      ...(cancelledOrder ? [cancelledOrder._id] : []),
+    ] } });
+    if (failedProduct) await Product.deleteOne({ _id: failedProduct._id });
     await mongoose.disconnect();
     if (previousSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
     else process.env.RAZORPAY_WEBHOOK_SECRET = previousSecret;
