@@ -99,6 +99,18 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal(invalid.status, 400);
     assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CREATED");
 
+    const unsupportedEvent = await sendEvent("refund.processed", "evt-unsupported", paymentEntity);
+    assert.equal(unsupportedEvent.status, 200);
+    assert.equal(unsupportedEvent.body.ignored, true);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CREATED");
+
+    const currencyMismatch = await sendEvent("payment.captured", "evt-currency-mismatch", {
+      ...paymentEntity,
+      currency: "USD",
+    });
+    assert.equal(currencyMismatch.status, 409);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).status, "CREATED");
+
     const amountMismatch = await sendEvent("payment.captured", "evt-mismatch", {
       ...paymentEntity,
       amount: 1,
