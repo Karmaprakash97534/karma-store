@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const { signAdminToken } = require("../utils/adminAuth");
 const { createRateLimitKey, consumeRateLimit, clearRateLimit } = require("../utils/sellerRateLimit");
+const requireAdmin = require("../middleware/requireAdmin");
 
 const router = express.Router();
 
