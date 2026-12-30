@@ -120,6 +120,9 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     const duplicate = await sendEvent("payment.captured", "evt-captured", paymentEntity);
     assert.equal(duplicate.status, 200);
     assert.equal((await PaymentAttempt.findById(attempt._id)).webhookEventIds.length, 1);
+    const replayWithDifferentHeader = await sendEvent("payment.captured", "evt-captured-header-changed", paymentEntity);
+    assert.equal(replayWithDifferentHeader.status, 200);
+    assert.equal((await PaymentAttempt.findById(attempt._id)).webhookPayloadHashes.length, 1);
 
     const lateFailure = await sendEvent("payment.failed", "evt-late-failure", {
       ...paymentEntity,
