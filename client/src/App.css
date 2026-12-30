@@ -1032,3 +1032,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media(max-width:420px){
   .marketplace-sidebar.is-open{grid-template-columns:1fr}
 }
+
+.retry-products-button { min-height: 42px; margin-top: 12px; padding: 0 18px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.retry-products-button:hover { background: var(--accent); color: var(--ink); }
+.retry-products-button:focus-visible { outline: 3px solid #829b50; outline-offset: 3px; }
