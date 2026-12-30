@@ -279,6 +279,7 @@ router.patch("/admin/:id/commission", requireAdmin, async (req, res) => {
       seller: {
         id: String(savedSeller._id),
         businessName: savedSeller.businessName,
+        commissionRateBps,
         commissionRatePercent: commissionRateBps / 100,
       },
       policy: {
