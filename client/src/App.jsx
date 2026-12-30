@@ -562,7 +562,7 @@ function StoreApp() {
                   <button type="button" className="active-filter-clear" onClick={() => { setSearchTerm(""); setSelectedCategory("All"); setSelectedBrand("All"); setMaxPrice(50000); setMinRating(0); setInStockOnly(false); setShowWishlistOnly(false); }}>Clear all filters</button>
                 </div>
               )}
-              {loading && <p className="load-message">Products load ho rahe hain...</p>}
+              {loading && <p className="load-message" role="status" aria-live="polite" aria-atomic="true">Products load ho rahe hain...</p>}
               {!loading && error && <div className="load-message" role="alert"><p>{error}</p><button type="button" className="retry-products-button" onClick={() => setProductLoadAttempt((attempt) => attempt + 1)}>Try loading products again</button></div>}
               {!loading && !error && products.length === 0 && <p className="load-message">Abhi koi product available nahi hai.</p>}
               {!loading && !error && products.length > 0 && filteredProducts.length === 0 && <p className="load-message">No products match your filters. Try changing the filters or clear all.</p>}
