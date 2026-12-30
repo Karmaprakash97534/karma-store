@@ -3,6 +3,18 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+
+interface DashboardSummary {
+  generatedAt: string;
+  metrics: {
+    activeProducts: number; totalProducts: number; activeSellers: number;
+    pendingSellerApplications: number; pendingOrders: number; totalOrders: number;
+    lowStockProducts: number; pendingReturns: number; pendingQuotes: number;
+    gmv: number; last30DaysGmv: number;
+  };
+  recentOrders: { _id: string; total: number; status: string; paymentMethod: string; createdAt: string }[];
+}
+
 interface SellerApplication {
   _id: string;
   businessName: string;
@@ -37,6 +49,7 @@ const emptyProduct = (): ProductForm => ({
       <aside class="sidebar">
         <div class="brand"><span class="brand-mark">K</span><div><strong>KARVIO</strong><small>CONTROL CENTER</small></div></div>
         <p class="nav-label">WORKSPACE</p>
+        <button class="nav" [class.active]="view === 'dashboard'" (click)="view = 'dashboard'; loadDashboard()">▦ &nbsp; Overview</button>
         <button class="nav" [class.active]="view === 'admin'" (click)="view = 'admin'">▦ &nbsp; Admin review</button>
         <button class="nav" [class.active]="view === 'catalog'" (click)="view = 'catalog'; loadAdminProducts()">▤ &nbsp; Product moderation</button>
         <button class="nav" [class.active]="view === 'orders'" (click)="view = 'orders'; loadOrders()">▧ &nbsp; Orders</button>
@@ -44,7 +57,32 @@ const emptyProduct = (): ProductForm => ({
         <div class="sidebar-foot">Marketplace administration<br><span>React storefront · Angular admin & seller</span></div>
       </aside>
       <main class="main">
-        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : view === 'orders' ? 'ORDERS' : 'SELLER' }}</span><h1>{{ view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : view === 'orders' ? 'Order management' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
+        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'dashboard' ? 'OVERVIEW' : view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : view === 'orders' ? 'ORDERS' : 'SELLER' }}</span><h1>{{ view === 'dashboard' ? 'Marketplace overview' : view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : view === 'orders' ? 'Order management' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
+
+        <ng-container *ngIf="view === 'dashboard'">
+          <section class="intro"><div><h2>Live marketplace health</h2><p>Metrics are loaded from the protected KARVIO API. No demo figures are shown.</p></div><span class="count" *ngIf="dashboardSummary">Updated {{ dashboardSummary.generatedAt | date:'short' }}</span></section>
+          <section class="auth-panel"><div><strong>Admin authorization</strong><p>Sign in to load real marketplace metrics.</p></div><div class="auth-controls"><input *ngIf="!adminToken" type="password" [(ngModel)]="adminPassword" placeholder="Admin password" (keyup.enter)="loadDashboard()"><button (click)="loadDashboard()" [disabled]="dashboardLoading">{{ dashboardLoading ? 'Loading…' : (adminToken ? 'Refresh overview' : 'Sign in & load') }}</button></div></section>
+          <p class="message error" *ngIf="dashboardError">{{ dashboardError }}</p>
+          <ng-container *ngIf="dashboardSummary as summary">
+            <section class="dashboard-grid">
+              <article class="metric-card"><span>GMV · all active orders</span><strong>₹{{ summary.metrics.gmv | number:'1.0-0' }}</strong><small>Not platform revenue or profit</small></article>
+              <article class="metric-card"><span>GMV · last 30 days</span><strong>₹{{ summary.metrics.last30DaysGmv | number:'1.0-0' }}</strong><small>Rolling 30-day period</small></article>
+              <article class="metric-card"><span>Active products</span><strong>{{ summary.metrics.activeProducts | number }}</strong><small>{{ summary.metrics.totalProducts }} total listings</small></article>
+              <article class="metric-card"><span>Active sellers</span><strong>{{ summary.metrics.activeSellers | number }}</strong><small>{{ summary.metrics.pendingSellerApplications }} applications pending</small></article>
+              <article class="metric-card"><span>Orders awaiting fulfilment</span><strong>{{ summary.metrics.pendingOrders | number }}</strong><small>{{ summary.metrics.totalOrders }} non-cancelled orders</small></article>
+              <article class="metric-card"><span>Low-stock products</span><strong>{{ summary.metrics.lowStockProducts | number }}</strong><small>Active products with stock ≤ 5</small></article>
+              <article class="metric-card"><span>Return requests</span><strong>{{ summary.metrics.pendingReturns | number }}</strong><small>Awaiting review</small></article>
+              <article class="metric-card"><span>Wholesale quotes</span><strong>{{ summary.metrics.pendingQuotes | number }}</strong><small>Awaiting response</small></article>
+            </section>
+            <section class="table-card"><div class="table-head"><div><h3>Recent orders</h3><p>Latest five non-cancelled orders.</p></div><span class="pill">LIVE API</span></div>
+              <div class="empty" *ngIf="!summary.recentOrders.length">No orders recorded yet.</div>
+              <div class="table-wrap" *ngIf="summary.recentOrders.length"><table><thead><tr><th>ORDER</th><th>DATE</th><th>VALUE</th><th>PAYMENT</th><th>STATUS</th></tr></thead><tbody>
+                <tr *ngFor="let order of summary.recentOrders"><td>#{{ order._id.slice(-8).toUpperCase() }}</td><td>{{ order.createdAt | date:'medium' }}</td><td>₹{{ order.total | number:'1.0-2' }}</td><td>{{ order.paymentMethod }}</td><td>{{ order.status }}</td></tr>
+              </tbody></table></div>
+            </section>
+          </ng-container>
+          <div class="empty" *ngIf="!dashboardSummary && !dashboardLoading && !dashboardError">Sign in to view dashboard metrics.</div>
+        </ng-container>
 
         <ng-container *ngIf="view === 'admin'">
           <section class="intro"><div><h2>Seller review queue</h2><p>Review marketplace partner applications before granting seller access.</p></div><span class="count">{{ applications.length }} records</span></section>
@@ -128,7 +166,7 @@ export class AppComponent {
   private readonly http = inject(HttpClient);
   readonly year = new Date().getFullYear();
   readonly apiBase = (globalThis as typeof globalThis & { KARVIO_API_URL?: string }).KARVIO_API_URL || 'http://localhost:5000/api/v1';
-  view: 'admin' | 'catalog' | 'orders' | 'seller' = 'admin';
+  view: 'dashboard' | 'admin' | 'catalog' | 'orders' | 'seller' = 'dashboard';
   adminPassword = '';
   adminToken = '';
   applications: SellerApplication[] = [];
@@ -145,6 +183,9 @@ export class AppComponent {
   products: SellerProduct[] = [];
   adminProducts: AdminProduct[] = [];
   adminOrders: AdminOrder[] = [];
+  dashboardSummary: DashboardSummary | null = null;
+  dashboardLoading = false;
+  dashboardError = '';
   ordersLoading = false;
   ordersError = '';
   ordersNotice = '';
@@ -164,6 +205,24 @@ export class AppComponent {
       error: (e: { error?: { message?: string } }) => onError(e.error?.message || 'Admin sign in failed.')
     });
   }
+
+  loadDashboard(): void {
+    if (!this.adminToken) {
+      this.loginAdmin(() => this.loadDashboard(), (message) => { this.dashboardError = message; });
+      return;
+    }
+    this.dashboardLoading = true;
+    this.dashboardError = '';
+    this.http.get<DashboardSummary & { success: boolean }>(this.apiBase + '/admin/dashboard/summary', { headers: this.adminHeaders() }).subscribe({
+      next: (response) => { this.dashboardSummary = response; this.dashboardLoading = false; },
+      error: (e: { status?: number; error?: { message?: string } }) => {
+        if (e.status === 401) this.adminToken = '';
+        this.dashboardLoading = false;
+        this.dashboardError = e.error?.message || 'Could not load live dashboard metrics.';
+      }
+    });
+  }
+
   loadOrders(): void {
     if (!this.adminToken) { this.loginAdmin(() => this.loadOrders(), (message) => { this.ordersError = message; }); return; }
     this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
