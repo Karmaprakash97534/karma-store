@@ -3,6 +3,7 @@ import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
 import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
 import { addCartItem, normalizeCartItems } from "./cart";
+import RequestQuote from "./RequestQuote";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -145,6 +146,7 @@ function ProductDetail() {
                     <p style={{ margin: "5px 0 0", fontSize: 13, color: "#526174" }}>Minimum order: {Number(product.minimumOrderQuantity || 1).toLocaleString("en-IN")} units. Contact the seller to confirm bulk availability and final quotation.</p>
                   </div>
                 )}
+                {product.wholesaleEnabled && <RequestQuote product={product} />}
                 <p className={hasStock ? "product-detail-stock in-stock" : "product-detail-stock out-stock"}>
                   {hasStock ? `✓ In stock · ${product.stock} available` : "Currently out of stock"}
                 </p>
