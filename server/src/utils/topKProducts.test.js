@@ -16,7 +16,7 @@ test("preserves original order for equal scores", () => {
 
 test("supports custom scoring and K larger than catalogue", () => {
   const products = [{ id: "a", popularity: 2 }, { id: "b", popularity: 4 }];
-  assert.deepEqual(topKProducts(products, 10, (p) => p.popularity), products);
+  assert.deepEqual(topKProducts(products, 10, (p) => p.popularity), [...products].reverse());
 });
 
 test("returns empty for zero K or empty catalogue", () => {
