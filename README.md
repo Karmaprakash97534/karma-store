@@ -45,6 +45,7 @@ The deployed URLs may change as hosting is updated. A successful health response
 - Cash on Delivery is the currently supported customer checkout method.
 - Razorpay work currently includes test-mode configuration guards, payment-state utilities, signature verification and webhook handling primitives with integration tests.
 - The documented Razorpay stage is not yet a complete customer online-payment checkout: server-created provider orders and customer Checkout UI remain required before online payments can be enabled.
+- A test-mode payment initiation API is now available at `POST /api/v1/payments/razorpay/orders`. It calculates the amount from database product prices, reserves stock transactionally, stores a payment attempt, requires an idempotency key and returns only public checkout parameters. The customer storefront does not yet call this endpoint; signature verification/captured-webhook confirmation and full customer UI remain required.
 - Keep live Razorpay credentials disabled until merchant onboarding, end-to-end test-mode verification, refund/reconciliation operations and production monitoring are complete.
 - Shipping carrier integration and label/tracking automation must be configured and verified separately; do not assume a carrier integration is live.
 
