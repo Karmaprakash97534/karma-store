@@ -34,7 +34,7 @@ for (const category of CATEGORY_GROUPS) {
 }
 
 const aliases = {
-  Fashion: ["apparel", "clothing", "mens fashion", "womens fashion", "t shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "footwear", "accessories"],
+  Fashion: ["apparel", "clothing", "mens fashion", "womens fashion", "men s fashion", "women s fashion", "t shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "footwear", "accessories"],
   Electronics: ["consumer electronics", "electronic accessories"],
   "Home & Kitchen": ["home", "kitchen", "home and living", "home appliances"],
   Beauty: ["personal care", "skincare", "cosmetics"],
