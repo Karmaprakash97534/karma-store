@@ -14,6 +14,8 @@ router.post("/", async (req, res) => {
   const buyerEmail = String(body.buyerEmail || "").trim().toLowerCase();
   const buyerPhone = String(body.buyerPhone || "").replace(/[\s-]/g, "");
   const businessName = String(body.businessName || "").trim();
+  const buyerGstin = String(body.buyerGstin || "").trim().toUpperCase();
+  const purchaseOrderReference = String(body.purchaseOrderReference || "").trim();
   const message = String(body.message || "").trim();
   const quantity = Number(body.quantity);
 
@@ -22,7 +24,8 @@ router.post("/", async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail) || buyerEmail.length > 254) return res.status(400).json({ success: false, message: "Enter a valid email address." });
   if (!/^[6-9]\d{9}$/.test(buyerPhone)) return res.status(400).json({ success: false, message: "Enter a valid 10-digit Indian mobile number." });
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000) return res.status(400).json({ success: false, message: "Quantity must be a whole number from 1 to 1,000,000." });
-  if (businessName.length > 120 || message.length > 1000) return res.status(400).json({ success: false, message: "Business name or message is too long." });
+  if (businessName.length > 120 || message.length > 1000 || purchaseOrderReference.length > 80) return res.status(400).json({ success: false, message: "Business name, purchase order reference or message is too long." });
+  if (buyerGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(buyerGstin)) return res.status(400).json({ success: false, message: "Enter a valid 15-character GSTIN or leave it blank." });
 
   try {
     const key = createRateLimitKey("quote-request", req.ip || req.socket.remoteAddress || "unknown");
@@ -36,7 +39,7 @@ router.post("/", async (req, res) => {
     if (quantity < Number(product.minimumOrderQuantity || 1)) return res.status(400).json({ success: false, message: `Minimum order quantity is ${Number(product.minimumOrderQuantity || 1)}.` });
     const quote = await QuoteRequest.create({
       productId: product._id, sellerId: product.sellerId || null, productName: product.name,
-      requestedQuantity: quantity, buyerName, buyerEmail, buyerPhone, businessName, message,
+      requestedQuantity: quantity, buyerName, buyerEmail, buyerPhone, businessName, buyerGstin, purchaseOrderReference, message,
     });
     return res.status(201).json({ success: true, message: "Your bulk quote request has been submitted. KARVIO will contact you.", requestId: quote._id });
   } catch (error) {
