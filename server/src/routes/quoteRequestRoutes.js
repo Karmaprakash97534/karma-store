@@ -5,7 +5,7 @@ const QuoteRequest = require("../models/QuoteRequest");
 const requireAdmin = require("../middleware/requireAdmin");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 const { normalizeGstin, normalizePurchaseOrderReference } = require("../utils/businessBuyerValidation");
-const { canTransitionQuoteStatus } = require("../utils/quoteStatus");
+const { canTransitionQuoteStatus, buildQuoteStatusUpdate } = require("../utils/quoteStatus");
 
 const router = express.Router();
 
@@ -80,13 +80,12 @@ router.patch("/admin/:id", requireAdmin, async (req, res) => {
     // cannot overwrite a newer transition.
     const request = await QuoteRequest.findOneAndUpdate(
       { _id: req.params.id, status: existing.status },
-      { $set: {
-        status,
+      buildQuoteStatusUpdate(status, {
         sellerNote: note,
-        ...(status === "Quoted" ? { quotedUnitPrice } : {}),
-        reviewedByAdminId: String(req.admin.id),
+        quotedUnitPrice,
+        adminId: req.admin.id,
         reviewedAt: new Date(),
-      } },
+      }),
       { new: true, runValidators: true }
     );
     if (!request) return res.status(409).json({ success: false, message: "Quote status changed. Refresh and retry." });
