@@ -102,7 +102,7 @@ services:
       context: ./services/order-service
       dockerfile: Dockerfile
     environment:
-      SERVER_PORT: 8084
+      PORT: 8084
       ORDER_MONGODB_URI: mongodb://${MONGO_ORDER_USER}:${MONGO_ORDER_PASSWORD}@mongo:27017/karvio_orders?authSource=karvio_orders&replicaSet=rs0
       KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?}
       PRODUCT_SERVICE_URL: http://product-service:8081
