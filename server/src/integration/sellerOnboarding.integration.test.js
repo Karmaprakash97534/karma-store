@@ -120,10 +120,10 @@ test("seller onboarding works from public application through admin approval, ac
       headers: adminAuthorization,
     });
     assert.equal(privateWithAdmin.status, 200);
-    assert.ok(privateWithAdmin.body.applications.some((item) => item._id === applicationId));
+    assert.ok(privateWithAdmin.body.applications.some((item) => item._id === submitted.body.applicationId));
 
     // 3. Admin approval creates a pending seller and returns a one-time token.
-    const approvalPath = `/api/v1/sellers/applications/${applicationId}/status`;
+    const approvalPath = `/api/v1/sellers/applications/${submitted.body.applicationId}/status`;
     const approvalResponses = await Promise.all([
       request(approvalPath, {
         method: "PATCH",
