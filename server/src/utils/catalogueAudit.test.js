@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { summarizeCatalogue } = require("./catalogueAudit");
+const { classifyCategory, summarizeCatalogue } = require("./catalogueAudit");
 
 test("catalogue audit counts missing brands, missing images and placeholders", () => {
   const report = summarizeCatalogue([
@@ -58,4 +58,11 @@ test("catalogue audit maps subcategories to the 500-product allocation and repor
   assert.equal(report.categoryTargets.find((item) => item.category === "Fashion").remaining, 119);
   assert.equal(report.categoryTargets.find((item) => item.category === "Electronics").remaining, 79);
   assert.equal(report.remainingToTarget, 498);
+});
+
+test("catalogue audit recognizes every clothing category currently used by the seed catalogue", () => {
+  const categories = ["T-Shirts", "Shirts", "Jeans", "Hoodies", "Sweatshirts"];
+  for (const category of categories) {
+    assert.equal(classifyCategory(category), "Fashion", category);
+  }
 });
