@@ -13,10 +13,7 @@ const SellerApplication = require("../models/SellerApplication");
 const ReturnRequest = require("../models/ReturnRequest");
 const QuoteRequest = require("../models/QuoteRequest");
 
-router.get("/dashboard/summary", async (req, res, next) => {
-  // Dashboard data is private; keep authorization on the API, not only in the portal.
-  const requireAdmin = require("../middleware/requireAdmin");
-  return requireAdmin(req, res, async () => {
+router.get("/dashboard/summary", requireAdmin, async (req, res) => {
     try {
       const now = new Date();
       const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -67,11 +64,10 @@ router.get("/dashboard/summary", async (req, res, next) => {
         },
         recentOrders,
       });
-    } catch (error) {
-      console.error("Admin dashboard summary error:", error.message);
-      return res.status(500).json({ success: false, message: "Dashboard summary could not be loaded." });
-    }
-  });
+  } catch (error) {
+    console.error("Admin dashboard summary error:", error.message);
+    return res.status(500).json({ success: false, message: "Dashboard summary could not be loaded." });
+  }
 });
 
 const WINDOW_MS = 15 * 60 * 1000;
