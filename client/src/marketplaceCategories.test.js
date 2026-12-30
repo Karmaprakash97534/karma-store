@@ -36,3 +36,10 @@ test("category matching is case- and whitespace-tolerant", () => {
 test("all category groups have at least one alias", () => {
   assert.ok(categories.every(({ matches }) => Array.isArray(matches) && matches.length > 0));
 });
+
+test("specialist categories do not leak into corporate supplies", () => {
+  const corporate = categories.find(({ name }) => name === "Company & Corporate Supplies");
+  for (const category of ["stationery", "housekeeping", "it & office"]) {
+    assert.equal(matchesMarketplaceCategory(corporate, category), false);
+  }
+});
