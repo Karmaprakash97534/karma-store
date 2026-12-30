@@ -70,3 +70,31 @@ test("slugify normalizes names predictably", () => {
 test("catalogue import preview requires an array", () => {
   assert.throws(() => buildCatalogueImportPlan({}), /must be an array/);
 });
+
+test("catalogue import preview canonicalizes legacy categories and retains source category", () => {
+  const report = buildCatalogueImportPlan([{
+    name: "Legacy Shirt",
+    category: "T-Shirts",
+    price: 499,
+    image: "https://cdn.example/shirt.jpg",
+    assetPermissionEvidenceUrl: "https://seller.example/permission/1",
+  }]);
+
+  assert.equal(report.items[0].category, "Fashion");
+  assert.equal(report.items[0].sourceCategory, "T-Shirts");
+  assert.equal(report.items[0].status, "ready-for-human-review");
+});
+
+test("catalogue import preview blocks unknown categories instead of guessing", () => {
+  const report = buildCatalogueImportPlan([{
+    name: "Unknown Item",
+    category: "Random Miscellaneous",
+    price: 100,
+    image: "https://cdn.example/item.jpg",
+    assetPermissionEvidenceUrl: "https://seller.example/permission/2",
+  }]);
+
+  assert.equal(report.items[0].category, null);
+  assert.equal(report.items[0].status, "needs-review");
+  assert.ok(report.items[0].blockers.some((blocker) => blocker.includes("approved marketplace taxonomy")));
+});
