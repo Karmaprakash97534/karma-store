@@ -149,3 +149,48 @@ test("validates note limits", () => {
     notes: Object.fromEntries(Array.from({ length: 16 }, (_, index) => [`k${index}`, "v"])),
   }), /notes/);
 });
+
+
+test("marks network timeouts as an unknown provider outcome", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-timeout-1",
+      credentials,
+      fetchImpl: async () => { throw new Error("socket timeout"); },
+    }),
+    (error) => error.outcomeUnknown === true
+  );
+});
+
+test("marks provider 5xx responses as an unknown outcome", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-5xx-1",
+      credentials,
+      fetchImpl: async () => ({
+        ok: false,
+        status: 502,
+        json: async () => ({ error: { code: "SERVER_ERROR" } }),
+      }),
+    }),
+    (error) => error.outcomeUnknown === true
+  );
+});
+
+test("treats explicit provider 4xx rejections as known failures", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-4xx-1",
+      credentials,
+      fetchImpl: async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { code: "BAD_REQUEST_ERROR" } }),
+      }),
+    }),
+    (error) => error.outcomeUnknown === false
+  );
+});
