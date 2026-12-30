@@ -6,6 +6,7 @@ const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
 const { selectTopK } = require("../utils/productDiscovery");
+const { createProductImageUpload } = require("../utils/s3ProductImages");
 
 const router = express.Router();
 
@@ -242,6 +243,18 @@ router.get("/admin/brands/:slug/audit", requireAdmin, async (req, res) => {
   } catch (error) {
     console.error("Brand verification audit lookup error:", error.message);
     return res.status(500).json({ success: false, message: "Brand audit history could not be loaded." });
+  }
+});
+
+// Admin-only: issue a short-lived URL for a private S3 product-image upload.
+router.post("/admin/image-upload-url", requireAdmin, async (req, res) => {
+  try {
+    const result = await createProductImageUpload({ contentType: req.body?.contentType, fileName: req.body?.fileName, sizeBytes: req.body?.sizeBytes });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number.isInteger(error.statusCode) ? error.statusCode : 502;
+    if (status >= 500) console.error("Product image upload URL error:", error.message);
+    return res.status(status).json({ success: false, message: status === 502 ? "Product image upload could not be prepared." : error.message });
   }
 });
 
