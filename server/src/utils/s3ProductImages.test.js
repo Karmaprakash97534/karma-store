@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateImageUpload } = require('./s3ProductImages');
+const { validateImageUpload, createSigningKey } = require('./s3ProductImages');
 
 test('accepts supported image MIME types within the 5 MB limit', () => {
   for (const contentType of ['image/jpeg', 'image/png', 'image/webp', 'image/avif']) {
@@ -21,4 +21,11 @@ test('rejects missing names, zero-byte files and images larger than 5 MB', () =>
   assert.ok(validateImageUpload({ contentType: 'image/png', fileName: '', sizeBytes: 100 }).error);
   assert.ok(validateImageUpload({ contentType: 'image/png', fileName: 'x.png', sizeBytes: 0 }).error);
   assert.ok(validateImageUpload({ contentType: 'image/png', fileName: 'x.png', sizeBytes: 5 * 1024 * 1024 + 1 }).error);
+});
+
+test('derives a deterministic AWS Signature V4 signing key', () => {
+  const first = createSigningKey('test-secret', '20261230', 'ap-south-1');
+  const second = createSigningKey('test-secret', '20261230', 'ap-south-1');
+  assert.deepEqual(first, second);
+  assert.equal(first.length, 32);
 });
