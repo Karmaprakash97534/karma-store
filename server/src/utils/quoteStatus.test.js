@@ -54,3 +54,22 @@ test("sets the quoted price when issuing a quote", () => {
   });
   assert.equal(update.$set.quotedUnitPrice, 1250);
 });
+
+test("appends an immutable audit event for every status change", () => {
+  const changedAt = new Date("2026-12-30T10:05:00.000Z");
+  const update = buildQuoteStatusUpdate("Contacted", {
+    currentStatus: "Pending",
+    sellerNote: "Called buyer",
+    quotedUnitPrice: null,
+    adminId: "admin-2",
+    reviewedAt: changedAt,
+  });
+  assert.deepEqual(update.$push.statusHistory, {
+    fromStatus: "Pending",
+    toStatus: "Contacted",
+    changedByAdminId: "admin-2",
+    note: "Called buyer",
+    quotedUnitPrice: null,
+    changedAt,
+  });
+});
