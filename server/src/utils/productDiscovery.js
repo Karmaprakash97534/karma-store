@@ -1,48 +1,6 @@
 'use strict';
 
-/**
- * Lightweight in-memory DSA primitives for catalogue discovery.
- * Keep this module side-effect free; callers must pass only published products.
- */
-
-class TrieNode {
-  constructor() {
-    this.children = new Map();
-    this.productIds = new Set();
-  }
-}
-
-class ProductPrefixIndex {
-  constructor() {
-    this.root = new TrieNode();
-  }
-
-  add(product) {
-    if (!product || product._id == null || typeof product.name !== 'string') return;
-    const normalized = product.name.trim().toLocaleLowerCase();
-    if (!normalized) return;
-
-    let node = this.root;
-    for (const character of normalized) {
-      if (!node.children.has(character)) node.children.set(character, new TrieNode());
-      node = node.children.get(character);
-      node.productIds.add(String(product._id));
-    }
-  }
-
-  search(prefix, limit = 8) {
-    const normalized = typeof prefix === 'string' ? prefix.trim().toLocaleLowerCase() : '';
-    if (!normalized || !Number.isInteger(limit) || limit < 1) return [];
-
-    let node = this.root;
-    for (const character of normalized) {
-      node = node.children.get(character);
-      if (!node) return [];
-    }
-    return Array.from(node.productIds).slice(0, limit);
-  }
-}
-
+/** A min-heap used to keep only the K newest eligible catalogue products. */
 class MinHeap {
   constructor() {
     this.items = [];
@@ -90,19 +48,19 @@ class MinHeap {
 }
 
 /**
- * Returns the highest-scoring K products in O(N log K).
- * scoreOf must return a finite, explainable numeric score.
+ * Select the K highest-scoring eligible items in O(N log K).
+ * scoreOf must return a finite numeric score.
  */
-function selectTopK(products, k, scoreOf) {
-  if (!Array.isArray(products) || !Number.isInteger(k) || k <= 0 || typeof scoreOf !== 'function') return [];
+function selectTopK(items, k, scoreOf) {
+  if (!Array.isArray(items) || !Number.isInteger(k) || k <= 0 || typeof scoreOf !== 'function') return [];
 
   const heap = new MinHeap();
-  for (const product of products) {
-    if (!product || product.isPublished === false || product.stock === 0) continue;
-    const score = scoreOf(product);
+  for (const item of items) {
+    if (!item || item.active === false || item.stock === 0) continue;
+    const score = scoreOf(item);
     if (!Number.isFinite(score)) continue;
 
-    const candidate = { product, score };
+    const candidate = { item, score };
     if (heap.size < k) heap.push(candidate);
     else if (score > heap.peek().score) {
       heap.pop();
@@ -110,9 +68,9 @@ function selectTopK(products, k, scoreOf) {
     }
   }
 
-  const result = [];
-  while (heap.size) result.push(heap.pop());
-  return result.sort((a, b) => b.score - a.score).map(({ product }) => product);
+  const selected = [];
+  while (heap.size) selected.push(heap.pop());
+  return selected.sort((a, b) => b.score - a.score).map(({ item }) => item);
 }
 
-module.exports = { ProductPrefixIndex, selectTopK };
+module.exports = { selectTopK };
