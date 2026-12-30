@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getProductImage } from "./productImages";
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
-const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\\/+$/, "");
 const CATEGORIES = ["All", "IT & Office", "Stationery", "Housekeeping & Cleaning", "Packaging", "Office Furniture", "Industrial Safety", "Corporate Gifting", "Laptops"];
 
 export default function CompanyBuyer() {
