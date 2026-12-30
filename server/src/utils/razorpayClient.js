@@ -59,21 +59,29 @@ async function createRazorpayOrder({
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    throw new Error("Razorpay order service is temporarily unavailable. Please retry safely.");
+    const error = new Error("Razorpay order request outcome is unknown; reconciliation is required.");
+    error.outcomeUnknown = true;
+    throw error;
   }
 
   let payload;
   try {
     payload = await response.json();
   } catch {
-    throw new Error("Razorpay returned an invalid response.");
+    const error = new Error("Razorpay order response was unreadable; reconciliation is required.");
+    error.outcomeUnknown = true;
+    throw error;
   }
 
   if (!response.ok) {
     const code = typeof payload?.error?.code === "string"
       ? payload.error.code.slice(0, 80)
       : "RAZORPAY_REQUEST_FAILED";
-    throw new Error(`Razorpay rejected the order request (${response.status}, ${code}).`);
+    const error = new Error(`Razorpay order request failed (${response.status}, ${code}).`);
+    // A 4xx response is an explicit rejection. A 5xx response may be returned
+    // after the provider created the order, so it must not trigger stock release.
+    error.outcomeUnknown = response.status >= 500;
+    throw error;
   }
 
   if (
@@ -84,7 +92,9 @@ async function createRazorpayOrder({
     payload.currency !== "INR" ||
     payload.receipt !== receipt.trim()
   ) {
-    throw new Error("Razorpay order response did not match the requested amount and receipt.");
+    const error = new Error("Razorpay order response did not match the requested amount and receipt.");
+    error.outcomeUnknown = true;
+    throw error;
   }
 
   return {
