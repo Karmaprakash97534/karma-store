@@ -7,6 +7,7 @@ test("catalogue import preview accepts only rows with required fields and image 
     name: "Handloom Cotton Shirt",
     category: "Fashion",
     price: 1299,
+    stock: 12,
     brand: "Example Weaves",
     brandEvidenceUrl: "https://brand.example/about",
     image: "https://cdn.example/products/shirt.jpg",
@@ -22,8 +23,8 @@ test("catalogue import preview accepts only rows with required fields and image 
 
 test("catalogue import preview blocks placeholders, missing image permission and duplicate slugs", () => {
   const report = buildCatalogueImportPlan([
-    { name: "Demo One", category: "Home", price: 100, image: "https://placehold.co/600x600" },
-    { name: "Demo One", category: "Home", price: 100, image: "https://cdn.example/demo.jpg" },
+    { name: "Demo One", category: "Home", price: 100, stock: 2, image: "https://placehold.co/600x600" },
+    { name: "Demo One", category: "Home", price: 100, stock: 2, image: "https://cdn.example/demo.jpg" },
   ]);
 
   assert.equal(report.needsReview, 2);
@@ -37,6 +38,7 @@ test("catalogue import preview rejects invalid values and malformed evidence URL
     name: "Invalid Product",
     category: "Fashion",
     price: -10,
+    stock: 0,
     brand: "Unknown Brand",
     brandEvidenceUrl: "javascript:alert(1)",
     image: "file:///tmp/product.jpg",
@@ -51,9 +53,9 @@ test("catalogue import preview rejects invalid values and malformed evidence URL
 
 test("catalogue import preview rejects missing, null and blank prices", () => {
   const report = buildCatalogueImportPlan([
-    { name: "Missing Price", category: "Home", image: "https://cdn.example/a.jpg", assetPermissionEvidenceUrl: "https://seller.example/a" },
-    { name: "Null Price", category: "Home", price: null, image: "https://cdn.example/b.jpg", assetPermissionEvidenceUrl: "https://seller.example/b" },
-    { name: "Blank Price", category: "Home", price: " ", image: "https://cdn.example/c.jpg", assetPermissionEvidenceUrl: "https://seller.example/c" },
+    { name: "Missing Price", category: "Home", stock: 1, image: "https://cdn.example/a.jpg", assetPermissionEvidenceUrl: "https://seller.example/a" },
+    { name: "Null Price", category: "Home", price: null, stock: 1, image: "https://cdn.example/b.jpg", assetPermissionEvidenceUrl: "https://seller.example/b" },
+    { name: "Blank Price", category: "Home", price: " ", stock: 1, image: "https://cdn.example/c.jpg", assetPermissionEvidenceUrl: "https://seller.example/c" },
   ]);
 
   assert.equal(report.needsReview, 3);
@@ -69,4 +71,17 @@ test("slugify normalizes names predictably", () => {
 
 test("catalogue import preview requires an array", () => {
   assert.throws(() => buildCatalogueImportPlan({}), /must be an array/);
+});
+
+test("catalogue import preview requires positive verified stock and an allocated category", () => {
+  const report = buildCatalogueImportPlan([
+    { name: "No Stock", category: "Fashion", price: 100, image: "https://cdn.example/a.jpg", assetPermissionEvidenceUrl: "https://seller.example/a" },
+    { name: "Unknown Category", category: "Miscellaneous", price: 100, stock: 4, image: "https://cdn.example/b.jpg", assetPermissionEvidenceUrl: "https://seller.example/b" },
+    { name: "Valid Stock", category: "T-Shirts", price: 100, stock: 4, image: "https://cdn.example/c.jpg", assetPermissionEvidenceUrl: "https://seller.example/c" },
+  ]);
+  assert.equal(report.items[0].stock, null);
+  assert.ok(report.items[0].blockers.some((item) => item.includes("Verified sellable stock")));
+  assert.ok(report.items[1].blockers.some((item) => item.includes("approved 500-item catalogue allocation")));
+  assert.equal(report.items[2].status, "ready-for-human-review");
+  assert.equal(report.items[2].stock, 4);
 });
