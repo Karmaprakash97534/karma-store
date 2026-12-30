@@ -41,6 +41,13 @@ The deployed URLs may change as hosting is updated. A successful health response
 - Quote requests are rate-limited; invalid GSTIN formats and oversized purchase-order references are rejected. GSTIN format validation is not a government GST registration lookup.
 - Demo corporate catalogue entries are not supplier-verified and may have zero stock. Confirm supplier, price, GST, image rights and inventory before accepting orders.
 
+### Payments and fulfilment
+- Cash on Delivery is the currently supported customer checkout method.
+- Razorpay work currently includes test-mode configuration guards, payment-state utilities, signature verification and webhook handling primitives with integration tests.
+- The documented Razorpay stage is not yet a complete customer online-payment checkout: server-created provider orders and customer Checkout UI remain required before online payments can be enabled.
+- Keep live Razorpay credentials disabled until merchant onboarding, end-to-end test-mode verification, refund/reconciliation operations and production monitoring are complete.
+- Shipping carrier integration and label/tracking automation must be configured and verified separately; do not assume a carrier integration is live.
+
 ## Technology stack
 
 | Layer | Technologies |
