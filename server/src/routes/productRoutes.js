@@ -260,8 +260,44 @@ router.get("/suggestions", async (req, res, next) => {
 });
 router.get("/", async (req, res, next) => {
   try {
-    const products = await Product.find({ active: true, approvalStatus: { $in: ["approved", null] } }).sort({ createdAt: -1 }).lean();
-    res.json({ success: true, count: products.length, products });
+    const filter = { active: true, approvalStatus: { $in: ["approved", null] } };
+    const paginationRequested = req.query.page !== undefined || req.query.limit !== undefined;
+
+    // Preserve the legacy full-catalogue response for existing storefront callers.
+    // Clients can opt into bounded database reads with ?page=1&limit=24.
+    if (!paginationRequested) {
+      const products = await Product.find(filter).sort({ createdAt: -1, _id: -1 }).lean();
+      return res.json({ success: true, count: products.length, products });
+    }
+
+    const parsePositiveInteger = (value, fallback) => {
+      if (value === undefined) return fallback;
+      if (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value)) return null;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) ? parsed : null;
+    };
+    const page = parsePositiveInteger(req.query.page, 1);
+    const limit = parsePositiveInteger(req.query.limit, 24);
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be a positive integer and limit must be between 1 and 100.",
+      });
+    }
+
+    const total = await Product.countDocuments(filter);
+    const pages = Math.ceil(total / limit);
+    const products = await Product.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean();
+    return res.json({
+      success: true,
+      count: total,
+      products,
+      pagination: { page, limit, total, pages, hasNextPage: page < pages, hasPreviousPage: page > 1 },
+    });
   } catch (error) {
     next(error);
   }
