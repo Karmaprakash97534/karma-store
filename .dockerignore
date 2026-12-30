@@ -1,0 +1,11 @@
+.git
+.github
+**/node_modules
+**/dist
+**/.vite
+**/.env
+**/.env.*
+infra/mongo/replica.key
+backups
+coverage
+*.log
