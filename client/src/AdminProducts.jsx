@@ -3,7 +3,7 @@ import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = `${API_BASE}/api/v1/products`;
-const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", image: "", images: "", material: "", fit: "", features: "", styleCode: "", sourceUrl: "", sizes: "S, M, L, XL", active: true };
+const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", wholesaleEnabled: false, wholesalePrice: "", minimumOrderQuantity: "1", gstRate: "0", hsnCode: "", image: "", images: "", material: "", fit: "", features: "", styleCode: "", sourceUrl: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 const curatedBrandProducts = [
   {
@@ -178,7 +178,7 @@ export default function AdminProducts() {
     setForm({
       name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
       description: product.description || "", price: String(product.price ?? ""),
-      stock: String(product.stock ?? 0), image: product.image || "",
+      stock: String(product.stock ?? 0), wholesaleEnabled: product.wholesaleEnabled === true, wholesalePrice: product.wholesalePrice == null ? "" : String(product.wholesalePrice), minimumOrderQuantity: String(product.minimumOrderQuantity ?? 1), gstRate: String(product.gstRate ?? 0), hsnCode: product.hsnCode || "", image: product.image || "",
       images: (product.images || []).join("\n"), material: product.material || "",
       fit: product.fit || "", features: (product.features || []).join("\n"),
       styleCode: product.styleCode || "", sourceUrl: product.sourceUrl || "",
@@ -195,6 +195,11 @@ export default function AdminProducts() {
       ...form,
       price: Number(form.price),
       stock: Number(form.stock),
+      wholesaleEnabled: form.wholesaleEnabled,
+      wholesalePrice: form.wholesalePrice === "" ? null : Number(form.wholesalePrice),
+      minimumOrderQuantity: Number(form.minimumOrderQuantity),
+      gstRate: Number(form.gstRate),
+      hsnCode: form.hsnCode.trim(),
       sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean),
       images: form.images.split(/\r?\n+/).map((url) => url.trim()).filter(Boolean),
       features: form.features.split(/\r?\n+/).map((feature) => feature.trim()).filter(Boolean),
@@ -259,6 +264,19 @@ export default function AdminProducts() {
                 <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
+                <div className="catalog-wide" style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 14 }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                    <input type="checkbox" checked={form.wholesaleEnabled} onChange={(e) => setForm({ ...form, wholesaleEnabled: e.target.checked })} />
+                    Enable B2B wholesale pricing
+                  </label>
+                  <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 12 }}>Offer a separate bulk price to business buyers. Keep this disabled until supplier pricing is confirmed.</p>
+                </div>
+                {form.wholesaleEnabled && <>
+                  <label>Wholesale price (₹)<input type="number" min="0" max={form.price || undefined} step="0.01" value={form.wholesalePrice} onChange={(e) => setForm({ ...form, wholesalePrice: e.target.value })} required /></label>
+                  <label>Minimum wholesale quantity (MOQ)<input type="number" min="1" step="1" value={form.minimumOrderQuantity} onChange={(e) => setForm({ ...form, minimumOrderQuantity: e.target.value })} required /></label>
+                </>}
+                <label>GST rate (%)<select value={form.gstRate} onChange={(e) => setForm({ ...form, gstRate: e.target.value })}><option value="0">Not specified / 0%</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option></select></label>
+                <label>HSN code<input inputMode="numeric" pattern="[0-9]{4,8}" maxLength="8" value={form.hsnCode} onChange={(e) => setForm({ ...form, hsnCode: e.target.value.replace(/\\D/g, "") })} placeholder="4–8 digit code" /></label>
                 <label className="catalog-wide">Main product image URL<input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" /></label>
                 <label className="catalog-wide">Gallery image URLs (one per line)<textarea rows="3" value={form.images} onChange={(e) => setForm({ ...form, images: e.target.value })} placeholder="https://…" /></label>
                 <label>Material / composition<input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} maxLength={160} placeholder="e.g. 100% cotton" /></label>
@@ -287,7 +305,7 @@ export default function AdminProducts() {
                 <div className="catalog-product-image">{product.image ? <img src={product.image} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : <span>NO IMAGE</span>}</div>
                 <div className="catalog-review-info">
                   <strong>{product.name}</strong>
-                  <span>{[product.brand, product.category].filter(Boolean).join(" · ") || "Uncategorised"} · {money(product.price)} · Stock: {product.stock}</span>
+                  <span>{[product.brand, product.category].filter(Boolean).join(" · ") || "Uncategorised"} · {money(product.price)} · Stock: {product.stock}{product.wholesaleEnabled && product.wholesalePrice != null ? ` · Bulk: ${money(product.wholesalePrice)} (MOQ ${product.minimumOrderQuantity || 1})` : ""}</span>
                   <small>Seller ID: {product.sellerId}</small>
                   <small>{product.description || "No description provided."}</small>
                   <small>Submitted: {product.createdAt ? new Date(product.createdAt).toLocaleString("en-IN") : "Date unavailable"}</small>
