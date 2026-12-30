@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./Admin.css";
+import "./AdminReviews.css";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -40,6 +41,8 @@ function Admin() {
   const [commissionDrafts, setCommissionDrafts] = useState({});
   const [savingCommissionId, setSavingCommissionId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
+  const [productReviews, setProductReviews] = useState([]);
+  const [reviewFilter, setReviewFilter] = useState("pending");
   const [activationDetails, setActivationDetails] = useState(null);
   const [loading, setLoading] = useState(false);
   const [updatingId, setUpdatingId] = useState("");
@@ -71,6 +74,32 @@ function Admin() {
     }
 
     return result;
+  }
+
+  async function loadProductReviews(status = reviewFilter, token = adminToken) {
+    try {
+      const result = await apiRequest(`${API_ROOT}/products/admin/reviews?status=${encodeURIComponent(status)}`, {}, token);
+      setProductReviews(Array.isArray(result.reviews) ? result.reviews : []);
+    } catch (err) {
+      setError(err.message || "Product reviews could not be loaded.");
+    }
+  }
+
+  async function moderateProductReview(id, status) {
+    setReviewingId(id);
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest(`${API_ROOT}/products/admin/reviews/${encodeURIComponent(id)}`, {
+        method: "PATCH", body: JSON.stringify({ status }),
+      });
+      setMessage(`Review ${status}.`);
+      await loadProductReviews(reviewFilter);
+    } catch (err) {
+      setError(err.message || "Review moderation failed.");
+    } finally {
+      setReviewingId("");
+    }
   }
 
   async function loadOrders(token = adminToken) {
@@ -458,6 +487,34 @@ function Admin() {
 
       {adminToken && (
         <>
+          <section className="admin-seller-applications admin-payout-section">
+            <div className="admin-seller-heading">
+              <div><p className="admin-eyebrow">CUSTOMER TRUST</p><h2>Product review moderation</h2><p>Only approved reviews are visible on customer product pages.</p></div>
+              <div className="admin-toolbar-actions">
+                <select aria-label="Review moderation filter" value={reviewFilter} onChange={(event) => { setReviewFilter(event.target.value); loadProductReviews(event.target.value); }}>
+                  <option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+                </select>
+                <button type="button" onClick={() => loadProductReviews()} disabled={loading}>Refresh reviews</button>
+              </div>
+            </div>
+            {productReviews.length === 0 ? <div className="admin-seller-empty">No {reviewFilter} reviews.</div> : (
+              <div className="admin-seller-list">
+                {productReviews.map((review) => (
+                  <article className="admin-seller-card" key={review._id}>
+                    <div className="admin-seller-card-top"><div><h3>{review.productId?.name || "Product"}</h3><span>{review.status}</span></div><strong>{review.rating}/5 ★</strong></div>
+                    <p><strong>Customer:</strong> {review.customerName} · <strong>Order:</strong> {review.orderId}</p>
+                    {review.title && <h4>{review.title}</h4>}<p>{review.comment}</p>
+                    <div className="admin-payout-actions">
+                      {review.status === "pending" && <>
+                        <button type="button" disabled={reviewingId === review._id} onClick={() => moderateProductReview(review._id, "approved")}>Approve review</button>
+                        <button type="button" className="admin-seller-reject" disabled={reviewingId === review._id} onClick={() => moderateProductReview(review._id, "rejected")}>Reject review</button>
+                      </>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
           <section className="admin-toolbar">
             <div>
               <h2>Customer Orders</h2>
