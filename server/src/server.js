@@ -12,6 +12,7 @@ const adminRoutes = require("./routes/adminRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const razorpayWebhookRoutes = require("./routes/razorpayWebhook");
 const { getHealthStatus } = require("./utils/healthStatus");
+const businessWriteFreeze = require("./middleware/businessWriteFreeze");
 
 const app = express();
 
@@ -57,6 +58,10 @@ app.get("/api/v1/health", (req, res) => {
   const health = getHealthStatus(mongoose.connection.readyState);
   res.status(health.httpStatus).json(health.body);
 });
+
+// Global migration freeze: webhook is mounted above with raw-body signature
+// verification, and health/read-only routes remain available.
+app.use("/api/v1", businessWriteFreeze);
 
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/orders", orderRoutes);
