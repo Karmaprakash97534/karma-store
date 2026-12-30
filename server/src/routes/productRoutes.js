@@ -5,6 +5,8 @@ const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
+const { topKProducts } = require("../utils/topKProducts");
+const { productRecommendationScore } = require("../utils/productRecommendationScore");
 
 const router = express.Router();
 
@@ -258,6 +260,23 @@ router.get("/suggestions", async (req, res, next) => {
     next(error);
   }
 });
+// Public recommendations use a bounded Min-Heap over eligible catalogue products.
+router.get("/recommendations", async (req, res, next) => {
+  try {
+    const category = String(req.query.category || "").trim();
+    if (category.length > 60) return res.status(400).json({ success: false, message: "Category filter is too long." });
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 20) : 8;
+    const filter = { active: true, approvalStatus: { $in: ["approved", null] }, stock: { $gt: 0 } };
+    if (category) filter.category = category;
+    const candidates = await Product.find(filter).limit(5000).lean();
+    const products = topKProducts(candidates, limit, productRecommendationScore);
+    return res.json({ success: true, count: products.length, products });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true, approvalStatus: { $in: ["approved", null] } }).sort({ createdAt: -1 }).lean();
