@@ -52,6 +52,8 @@ Introduce AWS capabilities and practical Data Structures & Algorithms into KARVI
 - Use in-process LRU locally; use Redis/ElastiCache only when multiple API instances need shared cache state.
 - Acceptance: eviction order, TTL, invalidation and stale-price prevention tests.
 
+The feature branch now contains a bounded `LruCache` utility in `server/src/utils/lruCache.js`, with configurable maximum entries and TTL, recency refresh on reads/overwrites, and explicit delete/clear operations. Unit coverage is in `server/src/utils/lruCache.test.js`. This utility is not wired into live catalogue responses yet; integration remains gated on cache-key design and write-path invalidation tests.
+
 ### 5. Queue — asynchronous order processing
 - Persist an order event/outbox record before acknowledging the order request.
 - Deliver jobs through SQS; consumers must be idempotent because delivery can repeat.
