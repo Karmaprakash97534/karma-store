@@ -18,7 +18,7 @@ spring:
             - id: legacy-marketplace-api
               uri: ${KARVIO_LEGACY_API_URI:http://localhost:5000}
               predicates:
-                - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/health
+                - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/payments/**,/api/v1/health
 
 management:
   endpoints:
