@@ -39,6 +39,6 @@ Open `http://localhost:5173`. Check API health at `http://localhost:5000/api/v1/
 
 - Never commit `.env` files or paste real database credentials into public issues or chat. If a credential was exposed, rotate it.
 - Product photos currently use Unsplash-hosted fashion photography, so internet access is required to display them. These are editorial/demo photos, not proof of the exact physical item for sale. Use your own licensed product photos for the actual catalogue.
-- Current checkout is Cash on Delivery only. Do not advertise online payments until a server-side payment provider and verified payment webhooks are implemented.
+- Cash on Delivery remains the supported customer checkout method. Razorpay server-side order, payment-attempt, state-transition, and signed webhook foundations are present, but the customer-facing checkout and complete reconciliation/refund lifecycle are still being verified. Do not advertise online payments or enable live mode until sandbox end-to-end, retry/race, refund-recovery, and operational checks pass.
 - The admin page uses a shared password mechanism. Before a public launch, replace it with proper accounts, hashed credentials, short-lived sessions/tokens, rate limiting, and audit logging.
 - A successful frontend build does not prove that MongoDB, CORS, product images, checkout, or deployed environment variables work. Test the live API and a complete test order before launch.
