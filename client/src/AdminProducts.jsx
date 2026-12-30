@@ -241,7 +241,7 @@ export default function AdminProducts() {
     <main className="catalog-admin">
       <header className="catalog-admin-header">
         <div><a href="/" className="catalog-brand">KARVIO<span>.</span></a><p>STORE MANAGEMENT</p><h1>Product catalogue</h1><small>Add products, update pricing and manage stock.</small></div>
-        <nav><a href="/admin">Order dashboard</a><a href="/">View store</a></nav>
+        <nav><a href="/admin">Order dashboard</a><a href="/admin/quotes">Bulk quotations</a><a href="/">View store</a></nav>
       </header>
 
       {!adminToken ? (
