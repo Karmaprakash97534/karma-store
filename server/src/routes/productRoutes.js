@@ -6,6 +6,7 @@ const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const ProductReview = require("../models/ProductReview");
+const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 const { ProductSearchTrie } = require("../utils/productSearch");
 
 const router = express.Router();
@@ -83,6 +84,22 @@ router.get("/:id/reviews", async (req, res, next) => {
 });
 
 router.post("/:id/reviews", async (req, res) => {
+  const reviewRateLimitKey = createRateLimitKey("product-review-submit", req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const rateLimit = await consumeRateLimit({
+      collection: mongoose.connection.collection("seller_rate_limits"),
+      key: reviewRateLimitKey,
+      limit: 20,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rateLimit.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(rateLimit.retryAfterMs / 1000))));
+      return res.status(429).json({ success: false, message: "Too many review submissions. Please try again later." });
+    }
+  } catch (rateLimitError) {
+    console.error("Product review rate-limit storage error:", rateLimitError.message);
+    return res.status(503).json({ success: false, message: "Review protection is temporarily unavailable. Please try again shortly." });
+  }
   const productId = req.params.id;
   const orderId = String(req.body?.orderId || "").trim();
   const phone = String(req.body?.phone || "").trim();
