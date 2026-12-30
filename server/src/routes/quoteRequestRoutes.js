@@ -5,6 +5,7 @@ const QuoteRequest = require("../models/QuoteRequest");
 const requireAdmin = require("../middleware/requireAdmin");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 const { normalizeGstin, normalizePurchaseOrderReference } = require("../utils/businessBuyerValidation");
+const { canTransitionQuoteStatus } = require("../utils/quoteStatus");
 
 const router = express.Router();
 
@@ -70,11 +71,22 @@ router.patch("/admin/:id", requireAdmin, async (req, res) => {
   if (!["Contacted", "Quoted", "Accepted", "Declined"].includes(status)) return res.status(400).json({ success: false, message: "Choose a valid quote status." });
   if (note.length > 1000 || (status === "Quoted" && (!Number.isFinite(quotedUnitPrice) || quotedUnitPrice < 0))) return res.status(400).json({ success: false, message: "A valid unit price is required when marking a request Quoted." });
   try {
-    const request = await QuoteRequest.findByIdAndUpdate(req.params.id, { $set: {
-      status, sellerNote: note, quotedUnitPrice: status === "Quoted" ? quotedUnitPrice : null,
-      reviewedByAdminId: String(req.admin.id), reviewedAt: new Date(),
-    } }, { new: true, runValidators: true });
-    if (!request) return res.status(404).json({ success: false, message: "Quote request not found." });
+    const existing = await QuoteRequest.findById(req.params.id).select("status").lean();
+    if (!existing) return res.status(404).json({ success: false, message: "Quote request not found." });
+    if (!canTransitionQuoteStatus(existing.status, status)) {
+      return res.status(409).json({ success: false, message: `Quote cannot move from ${existing.status} to ${status}.` });
+    }
+    // Include the current status in the update filter so concurrent admin actions
+    // cannot overwrite a newer transition.
+    const request = await QuoteRequest.findOneAndUpdate(
+      { _id: req.params.id, status: existing.status },
+      { $set: {
+        status, sellerNote: note, quotedUnitPrice: status === "Quoted" ? quotedUnitPrice : null,
+        reviewedByAdminId: String(req.admin.id), reviewedAt: new Date(),
+      } },
+      { new: true, runValidators: true }
+    );
+    if (!request) return res.status(409).json({ success: false, message: "Quote status changed. Refresh and retry." });
     return res.json({ success: true, message: "Quote request updated.", request });
   } catch (error) {
     console.error("Quote update error:", error.message);
