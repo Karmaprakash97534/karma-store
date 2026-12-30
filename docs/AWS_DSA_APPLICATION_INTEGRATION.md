@@ -76,4 +76,12 @@ Introduce AWS capabilities and practical Data Structures & Algorithms into KARVI
 - Production migration is reported only after live health checks and end-to-end verification.
 
 ## Status
+
+## Implementation progress (feature branch)
+
+- Existing product-name Trie autocomplete is already implemented in `server/src/utils/productSearch.js` and exposed through `GET /api/v1/products/suggestions`.
+- A bounded Min-Heap selector is implemented in `server/src/utils/productDiscovery.js` and used by `GET /api/v1/products/discovery/new-arrivals?limit=8` to return active, approved, in-stock products ordered by newest creation date.
+- Unit tests are in `server/src/utils/productDiscovery.test.js`; they are included by the server test script (`src/utils/*.test.js`). Automated workflow runs have not yet appeared for this branch, so passing CI is not claimed.
+- HashMap cart consolidation, LRU cache integration, AWS provisioning and SQS order processing remain future work.
+
 Planning document added on a feature branch. AWS provisioning, production migration and runtime DSA integration remain pending implementation and verification.
