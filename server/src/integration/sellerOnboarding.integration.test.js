@@ -22,7 +22,7 @@ test("seller onboarding works from public application through admin approval, ac
   process.env.SELLER_JWT_SECRET = "karvio-ci-seller-secret-at-least-32-bytes-long";
 
   const email = `seller-onboarding-${process.pid}-${Date.now()}@example.test`;
-  let applicationId;
+  const applicationIds = [];
   let productId;
   let server;
 
@@ -52,7 +52,7 @@ test("seller onboarding works from public application through admin approval, ac
           ...(options.headers || {}),
         },
       });
-      return { status: response.status, body: await response.json() };
+      return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() };
     }
 
     // 1. A public applicant can submit valid details, but receives no seller credentials.
@@ -71,7 +71,38 @@ test("seller onboarding works from public application through admin approval, ac
     assert.equal(submitted.body.status, "pending");
     assert.ok(submitted.body.applicationId);
     assert.equal(submitted.body.activationToken, undefined);
-    applicationId = submitted.body.applicationId;
+    applicationIds.push(submitted.body.applicationId);
+
+    // 1b. Repeated public applications from one IP are throttled.
+    for (let index = 0; index < 4; index += 1) {
+      const allowed = await request("/api/v1/sellers/applications", {
+        method: "POST",
+        body: JSON.stringify({
+          businessName: "Rate Limit Shop " + index,
+          ownerName: "KARVIO CI",
+          email: "seller-rate-limit-" + process.pid + "-" + Date.now() + "-" + index + "@example.test",
+          phone: "98765432" + String(10 + index),
+          gstin: "",
+          businessAddress: "Hyderabad, Telangana",
+        }),
+      });
+      assert.equal(allowed.status, 201);
+      applicationIds.push(allowed.body.applicationId);
+    }
+    const blocked = await request("/api/v1/sellers/applications", {
+      method: "POST",
+      body: JSON.stringify({
+        businessName: "Blocked Rate Limit Shop",
+        ownerName: "KARVIO CI",
+        email: "seller-rate-limit-blocked-" + process.pid + "-" + Date.now() + "@example.test",
+        phone: "9876543299",
+        gstin: "",
+        businessAddress: "Hyderabad, Telangana",
+      }),
+    });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.success, false);
+    assert.ok(Number(blocked.retryAfter) > 0);
 
     // 2. Application records are private until an admin authenticates.
     const privateWithoutAdmin = await request("/api/v1/sellers/applications");
@@ -189,9 +220,9 @@ test("seller onboarding works from public application through admin approval, ac
     }
     if (mongoose.connection.readyState === 1) {
       if (productId) await Product.deleteOne({ _id: productId });
-      if (applicationId) {
-        await Seller.deleteOne({ applicationId });
-        await SellerApplication.deleteOne({ _id: applicationId });
+      if (applicationIds.length) {
+        await Seller.deleteMany({ applicationId: { $in: applicationIds } });
+        await SellerApplication.deleteMany({ _id: { $in: applicationIds } });
       }
       await mongoose.disconnect();
     }
