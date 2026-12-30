@@ -9,6 +9,7 @@ const sellerLedgerSchema = new mongoose.Schema({
   commissionAmountPaise: { type: Number, required: true, min: 0 },
   netAmountPaise: { type: Number, required: true, min: 0 },
   commissionRateSnapshots: [{ type: Number, min: 0, max: 10000 }],
+  commissionPolicyVersionSnapshots: [{ type: Number, min: 0 }],
   currency: { type: String, enum: ["INR"], default: "INR" },
   confirmedByAdminId: { type: String, required: true },
 }, { timestamps: true, strict: true });
