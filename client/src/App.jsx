@@ -107,6 +107,7 @@ function StoreApp() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
   const [cartNotice, setCartNotice] = useState({ key: "", message: "" });
+  const orderSubmissionLock = useRef(false);
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -338,11 +339,14 @@ function StoreApp() {
   async function placeOrder(event) {
     event.preventDefault();
 
+    // State updates render asynchronously; this ref blocks same-tick double submits.
+    if (orderSubmissionLock.current) return;
     if (cart.length === 0) {
       setOrderMessage("Aapka cart khaali hai.");
       return;
     }
 
+    orderSubmissionLock.current = true;
     setPlacingOrder(true);
     setOrderMessage("");
 
@@ -413,6 +417,7 @@ function StoreApp() {
         err.message || "Server se connection nahi ho raha."
       );
     } finally {
+      orderSubmissionLock.current = false;
       setPlacingOrder(false);
     }
   }
