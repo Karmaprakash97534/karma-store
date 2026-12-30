@@ -778,7 +778,7 @@ const products = [
     sizes: ["One Size"],
     stock: 0,
     active: true,
-  }
+  },
   {
     name: "Corrugated Shipping Cartons - Pack of 25",
     slug: "company-packaging-corrugated-cartons-25",
