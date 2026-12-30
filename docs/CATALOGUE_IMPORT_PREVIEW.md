@@ -4,7 +4,7 @@ Use this workflow to validate a proposed product catalogue file before a human r
 
 ## 1. Prepare a JSON file
 
-Create `catalogue-import.json` as an array of product objects. Example structure (the URLs below are illustrative and are not proof of permission):
+Create `catalogue-import.json` as an array of product objects, or `catalogue-import.csv` with the same fields as columns. Example JSON structure (the URLs below are illustrative and are not proof of permission):
 
 ```json
 [
@@ -12,6 +12,7 @@ Create `catalogue-import.json` as an array of product objects. Example structure
     "name": "Handloom Cotton Shirt",
     "category": "Fashion",
     "price": 1299,
+    "stock": 8,
     "brand": "Seller-supplied brand name",
     "brandEvidenceUrl": "https://seller.example/brand-evidence",
     "image": "https://cdn.example/products/shirt.jpg",
@@ -24,6 +25,8 @@ Required fields:
 - `name`: product display name.
 - `category`: catalogue category.
 - `price`: finite, non-negative number.
+- `stock`: verified sellable quantity; whole number from 1 to 1,000,000. Zero, missing, fractional, or unverified stock is blocked.
+- `category`: must map to one of the approved catalogue allocation buckets (Fashion, Electronics, Beauty, Home & Kitchen, Sports, Toys & Baby, Grocery, Books, Accessories).
 - `image`: HTTP or HTTPS product image URL; placeholder URLs are rejected.
 - `assetPermissionEvidenceUrl`: HTTP or HTTPS reference to the seller's documented permission or asset provenance.
 
@@ -47,7 +50,7 @@ The command prints a JSON report:
 - `needs-review`: one or more blockers remain.
 - Exit code `0`: every row passed the preview checks.
 - Exit code `2`: at least one row needs review.
-- Exit code `1`: input file, JSON, or invocation error.
+- Exit code `1`: input file, CSV/JSON syntax, or invocation error.
 
 ## 3. Human review before any import
 
