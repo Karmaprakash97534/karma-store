@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
 import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
@@ -51,6 +51,29 @@ function ProductDetail() {
   const [notice, setNotice] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
   const [zoomOpen, setZoomOpen] = useState(false);
+  const zoomTriggerRef = useRef(null);
+  const zoomCloseRef = useRef(null);
+
+  useEffect(() => {
+    if (!zoomOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    zoomCloseRef.current?.focus();
+
+    function handleZoomKeyDown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setZoomOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleZoomKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleZoomKeyDown);
+      document.body.style.overflow = previousOverflow;
+      zoomTriggerRef.current?.focus();
+    };
+  }, [zoomOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +148,7 @@ function ProductDetail() {
             <section className="product-detail-layout">
               <div className="product-detail-gallery">
                 <div className="product-detail-main-image">
-                  <button className="product-detail-zoom-trigger" type="button" onClick={() => setZoomOpen(true)} aria-label="Zoom product image">
+                  <button ref={zoomTriggerRef} className="product-detail-zoom-trigger" type="button" onClick={() => setZoomOpen(true)} aria-label="Zoom product image">
                     <img src={image} alt={product.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
                   </button>
                   <span className="product-detail-zoom-hint">Click image to zoom</span>
@@ -188,8 +211,8 @@ function ProductDetail() {
         )}
       </main>
       {zoomOpen && product && (
-        <div className="product-image-zoom" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setZoomOpen(false); }}>
-          <button type="button" className="product-image-zoom-close" onClick={() => setZoomOpen(false)} aria-label="Close image zoom">×</button>
+        <div className="product-image-zoom" role="dialog" aria-modal="true" aria-label={product.name + " image viewer"} onMouseDown={(event) => { if (event.target === event.currentTarget) setZoomOpen(false); }}>
+          <button ref={zoomCloseRef} type="button" className="product-image-zoom-close" onClick={() => setZoomOpen(false)} aria-label="Close image zoom">×</button>
           <img src={image} alt={product.name + " enlarged"} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
           {productImages.length > 1 && <div className="product-image-zoom-controls"><button type="button" onClick={() => { const index = productImages.indexOf(image); setSelectedImage(productImages[(index - 1 + productImages.length) % productImages.length]); }}>Previous</button><span>{productImages.indexOf(image) + 1} / {productImages.length}</span><button type="button" onClick={() => { const index = productImages.indexOf(image); setSelectedImage(productImages[(index + 1) % productImages.length]); }}>Next</button></div>}
         </div>

@@ -56,6 +56,13 @@ footer p, footer small { margin: 0; color: #c6c7bf; font-size: 12px; }
 .cart-item-info { flex: 1; min-width: 0; }
 .cart-item-info h3 { margin: 0 0 7px; font-size: 14px; }
 .cart-item-info p { margin: 5px 0; color: var(--muted); font-size: 12px; }
+.cart-stock-notice {
+  margin: 0.35rem 0;
+  color: #a33b16;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
 .quantity-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
 .quantity-controls button { min-width: 29px; min-height: 29px; padding: 4px 8px; border: 1px solid #d9d7cf; background: transparent; color: var(--ink); cursor: pointer; }
 .quantity-controls button:disabled { opacity: .4; cursor: not-allowed; }
@@ -1032,3 +1039,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media(max-width:420px){
   .marketplace-sidebar.is-open{grid-template-columns:1fr}
 }
+
+.retry-products-button { min-height: 42px; margin-top: 12px; padding: 0 18px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.retry-products-button:hover { background: var(--accent); color: var(--ink); }
+.retry-products-button:focus-visible { outline: 3px solid #829b50; outline-offset: 3px; }

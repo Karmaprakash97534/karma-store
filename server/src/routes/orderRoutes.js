@@ -1,6 +1,7 @@
 
 const express = require("express");
 const mongoose = require("mongoose");
+const crypto = require("node:crypto");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
 const ReturnRequest = require("../models/ReturnRequest");
@@ -124,6 +125,54 @@ router.post("/", async (req, res) => {
     stockTotals.set(id, (stockTotals.get(id) || 0) + item.quantity);
   }
 
+  const idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
+  if (idempotencyKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+    return res.status(400).json({ success: false, message: "Checkout request key valid nahi hai." });
+  }
+  const normalizedRequest = {
+    customerName: customerName.trim(),
+    phone: String(phone).trim(),
+    shippingAddress: shippingAddress.trim(),
+    city: city.trim(),
+    state: state.trim(),
+    pincode: String(pincode).trim(),
+    items: items.map((item) => ({
+      productId: String(item.productId),
+      quantity: item.quantity,
+      size: item.size.trim(),
+    })),
+  };
+  const requestFingerprint = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(normalizedRequest))
+    .digest("hex");
+
+  // Fast replay path: a client may retry after the original response was lost.
+  if (idempotencyKey) {
+    const existingOrder = await Order.findOne({ idempotencyKey })
+      .select("+idempotencyKey +requestFingerprint");
+    if (existingOrder) {
+      if (existingOrder.requestFingerprint !== requestFingerprint) {
+        return res.status(409).json({
+          success: false,
+          message: "Is checkout request key ka use alag order details ke saath hua hai. Checkout refresh karein.",
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        message: "Order pehle hi successfully place ho chuka hai.",
+        order: {
+          id: existingOrder._id,
+          status: existingOrder.status,
+          subtotal: existingOrder.subtotal,
+          shippingFee: existingOrder.shippingFee,
+          total: existingOrder.total,
+        },
+        idempotentReplay: true,
+      });
+    }
+  }
+
   if (!(await checkCheckoutRateLimit(req, res))) return;
 
   const session = await mongoose.startSession();
@@ -237,6 +286,7 @@ router.post("/", async (req, res) => {
         total,
         paymentMethod: "COD",
         status: "Pending",
+        ...(idempotencyKey ? { idempotencyKey, requestFingerprint } : {}),
       }], { session });
       order = created[0];
     }, {
@@ -257,6 +307,29 @@ router.post("/", async (req, res) => {
       },
     });
   } catch (error) {
+    // Concurrent requests with the same key race on the unique index. The
+    // losing transaction aborts its stock writes, then returns the winner.
+    if (idempotencyKey && error.code === 11000) {
+      const existingOrder = await Order.findOne({ idempotencyKey })
+        .select("+idempotencyKey +requestFingerprint");
+      if (existingOrder && existingOrder.requestFingerprint === requestFingerprint) {
+        return res.status(200).json({
+          success: true,
+          message: "Order pehle hi successfully place ho chuka hai.",
+          order: {
+            id: existingOrder._id,
+            status: existingOrder.status,
+            subtotal: existingOrder.subtotal,
+            shippingFee: existingOrder.shippingFee,
+            total: existingOrder.total,
+          },
+          idempotentReplay: true,
+        });
+      }
+      if (existingOrder) {
+        return res.status(409).json({ success: false, message: "Is checkout request key ka use alag order details ke saath hua hai." });
+      }
+    }
     if (error.status) {
       return res.status(error.status).json({ success: false, message: error.message });
     }

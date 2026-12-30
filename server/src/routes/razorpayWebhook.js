@@ -1,6 +1,7 @@
 "use strict";
 
 const express = require("express");
+const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const PaymentAttempt = require("../models/PaymentAttempt");
 const Order = require("../models/Order");
@@ -31,7 +32,8 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ success: false, message: "Invalid webhook payload." });
   }
 
-  const eventId = req.get("x-razorpay-event-id") || payload?.id;
+  const eventId = payload?.id || req.get("x-razorpay-event-id");
+  const payloadHash = crypto.createHash("sha256").update(req.body).digest("hex");
   if (typeof eventId !== "string" || !eventId.trim() || eventId.length > 128 ||
       typeof payload?.event !== "string") {
     return res.status(400).json({ success: false, message: "Webhook event metadata is invalid." });
@@ -61,7 +63,8 @@ router.post("/", async (req, res) => {
         throw error;
       }
 
-      if (attempt.webhookEventIds.includes(eventId.trim())) return;
+      if (attempt.webhookEventIds.includes(eventId.trim()) ||
+          attempt.webhookPayloadHashes.includes(payloadHash)) return;
 
       if (entity.amount !== attempt.amountPaise || entity.currency !== attempt.currency) {
         const error = new Error("Webhook amount or currency does not match the payment attempt.");
@@ -94,6 +97,7 @@ router.post("/", async (req, res) => {
       const update = {
         status: transition.status,
         webhookEventIds: transition.webhookEventIds,
+        webhookPayloadHashes: [...attempt.webhookPayloadHashes, payloadHash],
       };
       if (entity.id.startsWith("pay_")) update.razorpayPaymentId = entity.id;
       if (transition.status === "AUTHORIZED") update.verifiedAt = new Date();

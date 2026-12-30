@@ -1,6 +1,9 @@
 
 const mongoose = require("mongoose");
 
+// One checkout attempt maps to at most one order, even after a client retry.
+
+
 const orderItemSchema = new mongoose.Schema(
   {
     productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
@@ -20,6 +23,8 @@ const orderItemSchema = new mongoose.Schema(
 
 const orderSchema = new mongoose.Schema(
   {
+    idempotencyKey: { type: String, default: undefined, unique: true, sparse: true, select: false },
+    requestFingerprint: { type: String, default: undefined, select: false },
     customer: {
       name: { type: String, required: true, trim: true },
       phone: { type: String, required: true, trim: true },

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { summarizeCatalogue } = require("./catalogueAudit");
+const { classifyCategory, summarizeCatalogue } = require("./catalogueAudit");
 
 test("catalogue audit counts missing brands, missing images and placeholders", () => {
   const report = summarizeCatalogue([
@@ -39,4 +39,30 @@ test("catalogue audit handles an empty catalogue", () => {
   assert.equal(report.activeProductCount, 0);
   assert.equal(report.distinctBrandCount, 0);
   assert.deepEqual(report.brands, []);
+});
+
+test("catalogue audit maps subcategories to the 500-product allocation and reports remaining gaps", () => {
+  const report = summarizeCatalogue([
+    { name: "Tee", category: "T-Shirts", active: true, brand: "KARVIO", image: "https://cdn.example.com/tee.jpg" },
+    { name: "Headphones", category: "Electronics", active: true, brand: "KARVIO", image: "https://cdn.example.com/headphones.jpg" },
+    { name: "Unknown", category: "Collectibles", active: true, brand: "KARVIO", image: "https://cdn.example.com/unknown.jpg" },
+    { name: "Inactive", category: "Books", active: false, brand: "KARVIO", image: "https://cdn.example.com/book.jpg" },
+  ]);
+
+  assert.equal(report.catalogueTarget, 500);
+  assert.equal(report.activeProductCount, 3);
+  assert.equal(report.categoryCounts.Fashion, 1);
+  assert.equal(report.categoryCounts.Electronics, 1);
+  assert.equal(report.categoryCounts.Books, 0);
+  assert.equal(report.unclassifiedCategoryCount, 1);
+  assert.equal(report.categoryTargets.find((item) => item.category === "Fashion").remaining, 119);
+  assert.equal(report.categoryTargets.find((item) => item.category === "Electronics").remaining, 79);
+  assert.equal(report.remainingToTarget, 498);
+});
+
+test("catalogue audit recognizes every clothing category currently used by the seed catalogue", () => {
+  const categories = ["T-Shirts", "Shirts", "Jeans", "Hoodies", "Sweatshirts"];
+  for (const category of categories) {
+    assert.equal(classifyCategory(category), "Fashion", category);
+  }
 });

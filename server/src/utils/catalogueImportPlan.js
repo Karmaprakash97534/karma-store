@@ -1,4 +1,5 @@
 const { isPlaceholderProductImageUrl } = require("./productImageUrl");
+const { classifyCategory } = require("./catalogueAudit");
 
 function isHttpUrl(value) {
   if (!value) return false;
@@ -33,16 +34,22 @@ function buildCatalogueImportPlan(rows) {
     const brand = String(row?.brand || "").trim();
     const slug = String(row?.slug || slugify(name)).trim().toLowerCase();
     const rawPrice = row?.price;
+    const rawStock = row?.stock;
     const price = rawPrice === null || rawPrice === undefined || String(rawPrice).trim() === ""
       ? Number.NaN
       : Number(rawPrice);
+    const stock = rawStock === null || rawStock === undefined || String(rawStock).trim() === ""
+      ? Number.NaN
+      : Number(rawStock);
     const image = String(row?.image || "").trim();
     const assetPermissionEvidenceUrl = String(row?.assetPermissionEvidenceUrl || "").trim();
     const brandEvidenceUrl = String(row?.brandEvidenceUrl || "").trim();
 
     if (!name) blockers.push("Product name is required.");
     if (!category) blockers.push("Product category is required.");
+    else if (!classifyCategory(category)) blockers.push("Product category is not in the approved 500-item catalogue allocation.");
     if (!Number.isFinite(price) || price < 0) blockers.push("A valid non-negative price is required.");
+    if (!Number.isInteger(stock) || stock <= 0 || stock > 1000000) blockers.push("Verified sellable stock must be a whole number from 1 to 1,000,000.");
     if (!slug) blockers.push("A valid product slug is required.");
     if (slug && seenSlugs.has(slug)) blockers.push("Duplicate product slug in import batch.");
     if (slug) seenSlugs.add(slug);
@@ -64,6 +71,7 @@ function buildCatalogueImportPlan(rows) {
       name,
       category,
       price: Number.isFinite(price) ? price : null,
+      stock: Number.isInteger(stock) ? stock : null,
       brand: brand || null,
       brandReview: brand ? (isHttpUrl(brandEvidenceUrl) ? "evidence-provided-review-required" : "unverified-review-required") : "not-supplied",
       image,

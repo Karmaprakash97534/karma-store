@@ -63,6 +63,8 @@ const paymentAttemptSchema = new mongoose.Schema(
     razorpayOrderId: { type: String, default: null, trim: true },
     razorpayPaymentId: { type: String, default: null, trim: true },
     webhookEventIds: { type: [String], default: [] },
+    // Body hashes make retries idempotent even if an unsigned transport header changes.
+    webhookPayloadHashes: { type: [String], default: [] },
     reconciliation: { type: reconciliationSchema, default: null },
     expiresAt: { type: Date, required: true, index: true },
     verifiedAt: { type: Date, default: null },

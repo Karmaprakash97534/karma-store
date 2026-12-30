@@ -6,7 +6,6 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const checkoutRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
-const { createRateLimitKey } = require("../utils/sellerRateLimit");
 
 test("checkout atomically decrements stock and prevents overselling", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -25,6 +24,16 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     sizes: ["M"],
     active: true,
   });
+  const idempotentProduct = await Product.create({
+    name: "Idempotent checkout test product",
+    slug: "idempotent-checkout-" + suffix,
+    category: "Testing",
+    price: 150,
+    stock: 2,
+    sizes: ["M"],
+    active: true,
+  });
+
   const app = express();
   app.use(express.json());
   app.use("/api/v1/orders", checkoutRoutes);
@@ -45,10 +54,10 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     items: [{ productId: String(product._id), quantity: 1, size: "M" }],
   };
 
-  async function placeOrder(requestPayload = payload) {
+  async function placeOrder(requestPayload = payload, extraHeaders = {}) {
     const response = await fetch(baseUrl + "/api/v1/orders/", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...extraHeaders },
       body: JSON.stringify(requestPayload),
     });
     return { status: response.status, body: await response.json() };
@@ -81,6 +90,35 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal(await Order.countDocuments({ "items.productId": product._id }), 1);
     const afterConcurrentCheckout = await Product.findById(product._id).lean();
     assert.equal(afterConcurrentCheckout.stock, 0);
+
+    // Replaying a checkout with the same key must return the original order.
+    const idempotentPayload = {
+      ...payload,
+      items: [{ productId: String(idempotentProduct._id), quantity: 1, size: "M" }],
+    };
+    const idempotencyHeaders = { "Idempotency-Key": "checkout-" + suffix + "-retry" };
+    const concurrentIdempotent = await Promise.all([
+      placeOrder(idempotentPayload, idempotencyHeaders),
+      placeOrder(idempotentPayload, idempotencyHeaders),
+    ]);
+    assert.equal(concurrentIdempotent.filter((result) => result.status === 201).length, 1);
+    assert.equal(concurrentIdempotent.filter((result) => result.status === 200).length, 1);
+    const createdIdempotent = concurrentIdempotent.find((result) => result.status === 201);
+    const replayedIdempotent = concurrentIdempotent.find((result) => result.status === 200);
+    assert.equal(replayedIdempotent.body.idempotentReplay, true);
+    assert.equal(String(replayedIdempotent.body.order.id), String(createdIdempotent.body.order.id));
+    const laterReplay = await placeOrder(idempotentPayload, idempotencyHeaders);
+    assert.equal(laterReplay.status, 200);
+    assert.equal(String(laterReplay.body.order.id), String(createdIdempotent.body.order.id));
+    assert.equal((await Product.findById(idempotentProduct._id).lean()).stock, 1);
+    assert.equal(await Order.countDocuments({ "items.productId": idempotentProduct._id }), 1);
+
+    const conflictingReplay = await placeOrder(
+      { ...idempotentPayload, customerName: "Different customer" },
+      idempotencyHeaders
+    );
+    assert.equal(conflictingReplay.status, 409);
+    assert.equal((await Product.findById(idempotentProduct._id).lean()).stock, 1);
 
     // Simulate an order persistence failure after the stock decrement. The
     // transaction must abort, leaving inventory unchanged.
@@ -137,17 +175,17 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
     
     // Checkout attempts are limited per client IP after request validation.
-    // Three checkout attempts above reached the limiter; 17 more reach the
-    // configured limit of 20, and the next attempt must receive HTTP 429.
+    // Reset the limiter, allow 20 checkout attempts, then reject the 21st.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
-    const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
-    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
-    for (let attempt = 0; attempt < 17; attempt += 1) {
+    // Clear every checkout bucket in this isolated CI database. The HTTP
+    // client may be represented as IPv4-mapped IPv6 or plain IPv4 by Express.
+    await rateLimitCollection.deleteMany({ key: /^checkout:/ });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
       const limited = await placeOrder({
         ...payload,
         items: [{ productId: String(product._id), quantity: 1, size: "M" }],
       });
-      assert.notEqual(limited.status, 429, `attempt ${attempt + 4} should remain within the limit`);
+      assert.notEqual(limited.status, 429, `attempt ${attempt + 1} should remain within the limit`);
     }
     const blockedCheckout = await placeOrder();
     assert.equal(blockedCheckout.status, 429);
@@ -157,12 +195,12 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
       body: JSON.stringify(payload),
     })).headers.get("retry-after"));
     assert.ok(Number.isInteger(retryAfter) && retryAfter > 0, "rate-limited checkout must provide Retry-After");
-    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    await rateLimitCollection.deleteMany({ key: /^checkout:/ });
 
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    await Product.deleteOne({ _id: product._id });
-    await Order.deleteMany({ "items.productId": product._id });
+    await Product.deleteMany({ _id: { $in: [product._id, idempotentProduct._id] } });
+    await Order.deleteMany({ "items.productId": { $in: [product._id, idempotentProduct._id] } });
     await mongoose.disconnect();
     if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
     else process.env.ADMIN_JWT_SECRET = previousAdminSecret;
