@@ -265,7 +265,7 @@ async function checkSellerRateLimit(req, res, bucket, limit, message) {
     return key;
   } catch (error) {
     console.error("Seller rate-limit storage error:", error.message);
-    res.status(503).json({ success: false, message: "Seller authentication protection is temporarily unavailable. Try again shortly." });
+    res.status(503).json({ success: false, message: "Request protection is temporarily unavailable. Try again shortly." });
     return null;
   }
 }
@@ -288,8 +288,14 @@ function validateApplication(body) {
   return { value };
 }
 
-// Public seller application. Applications remain pending until admin review.
+// Public seller application. Apply a per-IP limit before validation and database writes.
 router.post("/applications", async (req, res) => {
+  const rateLimitKey = await checkSellerRateLimit(
+    req, res, "seller-application", 5,
+    "Too many seller applications from this network. Try again in 15 minutes."
+  );
+  if (!rateLimitKey) return;
+
   const validation = validateApplication(req.body || {});
   if (validation.error) return res.status(400).json({ success: false, message: validation.error });
   try {
