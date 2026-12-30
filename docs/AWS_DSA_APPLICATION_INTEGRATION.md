@@ -89,7 +89,7 @@ Request JSON:
 }
 ```
 
-The endpoint returns a 5-minute S3 presigned POST URL, required form fields, an object key and the corresponding CloudFront image URL. The browser must submit a multipart/form-data POST to the returned `uploadUrl`, append every returned `fields` entry, then append the image file under the `file` field. Save/use `imageUrl` only after S3 confirms a successful upload.
+The endpoint uses Node.js crypto to create an AWS Signature Version 4 presigned POST policy (no AWS SDK runtime dependency), and returns a 5-minute S3 POST URL, required form fields, an object key and the corresponding CloudFront image URL. Credentials are resolved from runtime AWS environment credentials or the ECS task-role credential endpoint. The browser must submit a multipart/form-data POST to the returned `uploadUrl`, append every returned `fields` entry, then append the image file under the `file` field. Save/use `imageUrl` only after S3 confirms a successful upload.
 
 Security properties in code:
 - Admin JWT required.
@@ -98,7 +98,7 @@ Security properties in code:
 - Random object keys; private bucket origin; 5-minute policy expiry.
 - No AWS access keys accepted from request bodies or exposed to browser code.
 
-Required server environment variables: `AWS_REGION`, `AWS_S3_PRODUCT_BUCKET`, and `AWS_CLOUDFRONT_URL`. In AWS production, use an ECS task role with only the necessary `s3:PutObject` permission for the product-image prefix. Configure the bucket with Block Public Access enabled and CloudFront Origin Access Control. Configure S3 CORS for the exact storefront/admin origins and POST method. Do not configure public bucket ACLs.
+Required server environment variables: `AWS_REGION`, `AWS_S3_PRODUCT_BUCKET`, and `AWS_CLOUDFRONT_URL`. In AWS production, use an ECS task role with only the necessary `s3:PutObject` permission for the product-image prefix; the service uses the ECS task-role credential endpoint when explicit runtime credentials are not supplied. Configure the bucket with Block Public Access enabled and CloudFront Origin Access Control. Configure S3 CORS for the exact storefront/admin origins and POST method. Do not configure public bucket ACLs.
 
 This endpoint is not operational until the bucket, CloudFront distribution, IAM task role, CORS and environment variables are provisioned and verified in an AWS staging account.
 
