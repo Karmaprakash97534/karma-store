@@ -14,8 +14,8 @@ const { getHealthStatus } = require("./utils/healthStatus");
 
 const app = express();
 
-// Render forwards requests through one trusted reverse-proxy hop.
-// Use the original client IP for seller authentication rate limiting.
+// The default matches the current managed host. Self-hosted Compose sets private
+// proxy ranges so rate limits use the original client IP.
 app.set("trust proxy", process.env.TRUST_PROXY || 1);
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
