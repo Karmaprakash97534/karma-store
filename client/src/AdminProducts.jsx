@@ -182,10 +182,8 @@ export default function AdminProducts() {
       name: product.name || "", brand: product.brand || "", category: normalizeAdminCategory(product.category || "Fashion"),
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), wholesaleEnabled: product.wholesaleEnabled === true, wholesalePrice: product.wholesalePrice == null ? "" : String(product.wholesalePrice), minimumOrderQuantity: String(product.minimumOrderQuantity ?? 1), gstRate: String(product.gstRate ?? 0), hsnCode: product.hsnCode || "", image: product.image || "",
-      images: (product.images || []).join("
-"), material: product.material || "",
-      fit: product.fit || "", features: (product.features || []).join("
-"),
+      images: (product.images || []).join("\n"), material: product.material || "",
+      fit: product.fit || "", features: (product.features || []).join("\n"),
       styleCode: product.styleCode || "", sourceUrl: product.sourceUrl || "",
       sizes: (product.sizes || []).join(", "), active: product.active !== false,
     });
