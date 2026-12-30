@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import "./ProductDetail.css";
+import "./ProductReviews.css";
 import { getProductImage } from "./productImages";
 import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
 import { addCartItem, normalizeCartItems } from "./cart";
@@ -52,6 +53,11 @@ function ProductDetail() {
   const [notice, setNotice] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [reviewData, setReviewData] = useState({ averageRating: 0, reviewCount: 0, reviews: [] });
+  const [reviewForm, setReviewForm] = useState({ orderId: "", phone: "", rating: 5, title: "", comment: "" });
+  const [reviewMessage, setReviewMessage] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +83,47 @@ function ProductDetail() {
     loadProduct();
     return () => { cancelled = true; };
   }, [slug]);
+
+  useEffect(() => {
+    if (!product?._id) return;
+    let cancelled = false;
+    fetch(`${PRODUCTS_URL}/${encodeURIComponent(product._id)}/reviews`)
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success === false) throw new Error(result.message || "Reviews could not be loaded.");
+        if (!cancelled) setReviewData({
+          averageRating: Number(result.averageRating || 0),
+          reviewCount: Number(result.reviewCount || 0),
+          reviews: Array.isArray(result.reviews) ? result.reviews : [],
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setReviewError("Customer reviews are temporarily unavailable.");
+      });
+    return () => { cancelled = true; };
+  }, [product?._id]);
+
+  async function submitReview(event) {
+    event.preventDefault();
+    setReviewError("");
+    setReviewMessage("");
+    setReviewSubmitting(true);
+    try {
+      const response = await fetch(`${PRODUCTS_URL}/${encodeURIComponent(product._id)}/reviews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reviewForm),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) throw new Error(result.message || "Review submission failed.");
+      setReviewMessage(result.message || "Review submitted for moderation.");
+      setReviewForm({ orderId: "", phone: "", rating: 5, title: "", comment: "" });
+    } catch (submitError) {
+      setReviewError(submitError.message || "Review could not be submitted.");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  }
 
   function addToCart(redirectToCart = false) {
     if (!product) return;
@@ -173,6 +220,36 @@ function ProductDetail() {
                   <div><span>♡</span><p><strong>Need help?</strong><small>Review product details before placing your order.</small></p></div>
                 </div>
               </section>
+            </section>
+            <section className="product-reviews-panel" aria-labelledby="product-reviews-heading">
+              <div className="product-reviews-heading">
+                <div><p className="product-detail-kicker">CUSTOMER FEEDBACK</p><h2 id="product-reviews-heading">Customer reviews</h2></div>
+                <div className="product-reviews-summary"><strong>{reviewData.averageRating.toFixed(1)} / 5</strong><span>{reviewData.reviewCount} approved review{reviewData.reviewCount === 1 ? "" : "s"}</span></div>
+              </div>
+              {reviewData.reviews.length === 0 ? <p className="product-reviews-empty">No approved reviews yet. Be the first verified buyer to share feedback.</p> : (
+                <div className="product-reviews-list">{reviewData.reviews.map((review) => (
+                  <article className="product-review-card" key={review._id}>
+                    <div className="product-review-card-heading"><strong>{review.customerName || "Verified customer"}</strong><span aria-label={`${review.rating} out of 5 stars`}>{ "★".repeat(review.rating) }{ "☆".repeat(5 - review.rating) }</span></div>
+                    {review.title && <h3>{review.title}</h3>}
+                    <p>{review.comment}</p>
+                    <small>{review.createdAt ? new Date(review.createdAt).toLocaleDateString("en-IN") : ""} · Verified purchase</small>
+                  </article>
+                ))}</div>
+              )}
+              <form className="product-review-form" onSubmit={submitReview}>
+                <h3>Write a verified-buyer review</h3>
+                <p>Enter your delivered order ID and the mobile number used at checkout. Reviews are published only after moderation.</p>
+                <div className="product-review-form-grid">
+                  <label>Order ID<input required value={reviewForm.orderId} onChange={(event) => setReviewForm((current) => ({ ...current, orderId: event.target.value }))} /></label>
+                  <label>Checkout mobile number<input required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={reviewForm.phone} onChange={(event) => setReviewForm((current) => ({ ...current, phone: event.target.value.replace(/\D/g, "").slice(0, 10) }))} /></label>
+                  <label>Rating<select value={reviewForm.rating} onChange={(event) => setReviewForm((current) => ({ ...current, rating: Number(event.target.value) }))}>{[5,4,3,2,1].map((value) => <option key={value} value={value}>{value} out of 5</option>)}</select></label>
+                  <label>Review title (optional)<input maxLength={100} value={reviewForm.title} onChange={(event) => setReviewForm((current) => ({ ...current, title: event.target.value }))} /></label>
+                </div>
+                <label className="product-review-comment">Your review<textarea required minLength={1} maxLength={1500} rows={4} value={reviewForm.comment} onChange={(event) => setReviewForm((current) => ({ ...current, comment: event.target.value }))} /></label>
+                <button type="submit" disabled={reviewSubmitting}>{reviewSubmitting ? "Submitting…" : "Submit review"}</button>
+                {reviewMessage && <p className="product-review-success" role="status">{reviewMessage}</p>}
+                {reviewError && <p className="product-review-error" role="alert">{reviewError}</p>}
+              </form>
             </section>
             <section className="product-detail-description-panel">
               <p className="product-detail-kicker">PRODUCT INFORMATION</p><h2>About this product</h2>
