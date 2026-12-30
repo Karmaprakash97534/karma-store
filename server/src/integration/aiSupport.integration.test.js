@@ -153,3 +153,67 @@ test("AI support fails closed when Upstash returns an error in production", asyn
     assert.equal(agentCalled, false);
   });
 });
+
+
+test("AI support remains disabled by default and does not call the runtime", async () => {
+  let called = false;
+  await withServer({
+    env: { NODE_ENV: "test", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "s".repeat(40) },
+    fetchImpl: async () => { called = true; throw new Error("runtime must not be called"); },
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Please help me find a product." }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(called, false);
+  });
+});
+
+test("AI support rejects a short service token without forwarding credentials", async () => {
+  let called = false;
+  await withServer({
+    env: { AI_SUPPORT_ENABLED: "true", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "short", NODE_ENV: "test" },
+    fetchImpl: async () => { called = true; throw new Error("runtime must not be called"); },
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Please help me find a product." }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(called, false);
+    const body = await response.json();
+    assert.equal(JSON.stringify(body).includes("short"), false);
+  });
+});
+
+test("AI support rejects an invalid agent response without exposing its payload", async () => {
+  await withServer({
+    env: { AI_SUPPORT_ENABLED: "true", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "s".repeat(40), NODE_ENV: "test" },
+    fetchImpl: async () => new Response(JSON.stringify({ debug: "private-runtime-detail" }), { status: 200 }),
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Please help me find a product." }),
+    });
+    assert.equal(response.status, 502);
+    const body = await response.json();
+    assert.equal(body.success, false);
+    assert.equal(JSON.stringify(body).includes("private-runtime-detail"), false);
+  });
+});
+
+test("AI support converts agent runtime errors into a safe unavailable response", async () => {
+  await withServer({
+    env: { AI_SUPPORT_ENABLED: "true", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "s".repeat(40), NODE_ENV: "test" },
+    fetchImpl: async () => new Response("upstream failure details", { status: 503 }),
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Please help me find a product." }),
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(JSON.stringify(body).includes("upstream failure details"), false);
+  });
+});
