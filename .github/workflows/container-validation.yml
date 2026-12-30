@@ -57,7 +57,7 @@ jobs:
           mkdir -p infra/mongo
           openssl rand -base64 756 > infra/mongo/replica.key
           sudo chown 999:999 infra/mongo/replica.key
-          chmod 400 infra/mongo/replica.key
+          sudo chmod 400 infra/mongo/replica.key
       - name: Start complete KARVIO stack
         run: docker compose -f compose.production.yaml up -d
       - name: Smoke-test gateway, storefront and staff portal
