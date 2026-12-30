@@ -9,6 +9,8 @@ const quoteRequestSchema = new mongoose.Schema({
   buyerEmail: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
   buyerPhone: { type: String, required: true, trim: true },
   businessName: { type: String, default: "", trim: true, maxlength: 120 },
+  buyerGstin: { type: String, default: "", trim: true, uppercase: true, maxlength: 15 },
+  purchaseOrderReference: { type: String, default: "", trim: true, maxlength: 80 },
   message: { type: String, default: "", trim: true, maxlength: 1000 },
   status: { type: String, enum: ["Pending", "Contacted", "Quoted", "Accepted", "Declined"], default: "Pending", index: true },
   quotedUnitPrice: { type: Number, default: null, min: 0 },
