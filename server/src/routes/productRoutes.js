@@ -71,7 +71,7 @@ router.get("/:id/reviews", async (req, res, next) => {
     if (!product) return res.status(404).json({ success: false, message: "Product not found." });
     const [reviews, summary] = await Promise.all([
       ProductReview.find({ productId: product._id, status: "approved" })
-        .select("customerName rating title comment createdAt").sort({ createdAt: -1 }).limit(50).lean(),
+        .select("rating title comment createdAt").sort({ createdAt: -1 }).limit(50).lean(),
       ProductReview.aggregate([
         { $match: { productId: product._id, status: "approved" } },
         { $group: { _id: "$productId", averageRating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
