@@ -3,7 +3,7 @@ import "./AdminProducts.css";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = `${API_BASE}/api/v1/products`;
-const emptyForm = { name: "", brand: "", category: "Clothing", description: "", price: "", stock: "0", wholesaleEnabled: false, wholesalePrice: "", minimumOrderQuantity: "1", gstRate: "0", hsnCode: "", image: "", images: "", material: "", fit: "", features: "", styleCode: "", sourceUrl: "", sizes: "S, M, L, XL", active: true };
+const categoryOptions = ["Fashion","Electronics","Home & Kitchen","Beauty","Sports","Toys & Baby","Books","Grocery","Stationery","Housekeeping","IT & Office","Mobile Phones","Laptops","Packaging","Office Furniture","Industrial Safety","Corporate Gifting"];\nconst emptyForm = { name: "", brand: "", category: "Fashion", description: "", price: "", stock: "0", wholesaleEnabled: false, wholesalePrice: "", minimumOrderQuantity: "1", gstRate: "0", hsnCode: "", image: "", images: "", material: "", fit: "", features: "", styleCode: "", sourceUrl: "", sizes: "S, M, L, XL", active: true };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 const curatedBrandProducts = [
   {
@@ -176,7 +176,7 @@ export default function AdminProducts() {
   function editProduct(product) {
     setEditingId(product._id);
     setForm({
-      name: product.name || "", brand: product.brand || "", category: product.category || "Clothing",
+      name: product.name || "", brand: product.brand || "", category: product.category || "Fashion",
       description: product.description || "", price: String(product.price ?? ""),
       stock: String(product.stock ?? 0), wholesaleEnabled: product.wholesaleEnabled === true, wholesalePrice: product.wholesalePrice == null ? "" : String(product.wholesalePrice), minimumOrderQuantity: String(product.minimumOrderQuantity ?? 1), gstRate: String(product.gstRate ?? 0), hsnCode: product.hsnCode || "", image: product.image || "",
       images: (product.images || []).join("\n"), material: product.material || "",
@@ -261,7 +261,23 @@ export default function AdminProducts() {
               <div className="catalog-form-grid">
                 <label>Product name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} required /></label>
                 <label>Brand<input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} maxLength={80} placeholder="e.g. Samsung, Nike, or your own brand" /></label>
-                <label>Category<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} maxLength={60} required /></label>
+                <label>Category<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} required>\n                <option value="Fashion">Fashion</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Home & Kitchen">Home & Kitchen</option>
+                <option value="Beauty">Beauty</option>
+                <option value="Sports">Sports</option>
+                <option value="Toys & Baby">Toys & Baby</option>
+                <option value="Books">Books</option>
+                <option value="Grocery">Grocery</option>
+                <option value="Stationery">Stationery</option>
+                <option value="Housekeeping">Housekeeping</option>
+                <option value="IT & Office">IT & Office</option>
+                <option value="Mobile Phones">Mobile Phones</option>
+                <option value="Laptops">Laptops</option>
+                <option value="Packaging">Packaging</option>
+                <option value="Office Furniture">Office Furniture</option>
+                <option value="Industrial Safety">Industrial Safety</option>
+                <option value="Corporate Gifting">Corporate Gifting</option>\n                </select></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
                 <div className="catalog-wide" style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 14 }}>
