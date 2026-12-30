@@ -42,24 +42,27 @@ async function createProductImageUpload({ contentType, fileName, sizeBytes }) {
   // The AWS SDK default credential chain uses an ECS task role in production.
   // Never accept long-lived access keys from request data or browser code.
   const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
-  const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+  const { createPresignedPost } = require('@aws-sdk/s3-presigned-post');
   const client = new S3Client({ region });
   const key = 'products/' + crypto.randomUUID() + '.' + validation.value.extension;
-  const command = new PutObjectCommand({
+  const presigned = await createPresignedPost(client, {
     Bucket: bucket,
     Key: key,
-    ContentType: contentType,
-    CacheControl: 'public, max-age=31536000, immutable',
-    Metadata: { originalname: fileName.trim().slice(0, 180) }
+    Expires: 300,
+    Fields: { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable' },
+    Conditions: [
+      ['content-length-range', 1, 5 * 1024 * 1024],
+      ['eq', '$Content-Type', contentType],
+      ['eq', '$Cache-Control', 'public, max-age=31536000, immutable']
+    ]
   });
-  const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
 
   return {
-    uploadUrl,
+    uploadUrl: presigned.url,
+    fields: presigned.fields,
     objectKey: key,
     imageUrl: cloudFrontUrl + '/' + key,
-    method: 'PUT',
-    requiredHeaders: { 'Content-Type': contentType },
+    method: 'POST',
     expiresInSeconds: 300
   };
 }
