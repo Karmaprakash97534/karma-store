@@ -78,7 +78,7 @@ Introduce AWS capabilities and practical Data Structures & Algorithms into KARVI
 
 ### S3 product-image upload implementation
 
-The feature branch now includes an admin-only endpoint: `POST /api/v1/products/admin/image-upload-url`.
+The feature branch includes authenticated upload-URL endpoints for both administrators (`POST /api/v1/products/admin/image-upload-url`) and sellers (`POST /api/v1/sellers/me/image-upload-url`). The Angular seller workspace includes a file picker that requests a seller-scoped upload policy, uploads the file directly to S3, and fills the product image URL only after S3 confirms success.
 
 Request JSON:
 ```json
@@ -92,7 +92,7 @@ Request JSON:
 The endpoint uses Node.js crypto to create an AWS Signature Version 4 presigned POST policy (no AWS SDK runtime dependency), and returns a 5-minute S3 POST URL, required form fields, an object key and the corresponding CloudFront image URL. Credentials are resolved from runtime AWS environment credentials or the ECS task-role credential endpoint. The browser must submit a multipart/form-data POST to the returned `uploadUrl`, append every returned `fields` entry, then append the image file under the `file` field. Save/use `imageUrl` only after S3 confirms a successful upload.
 
 Security properties in code:
-- Admin JWT required.
+- Admin JWT or seller JWT required, depending on the endpoint. Seller uploads are scoped to the authenticated seller session; the API never accepts AWS credentials from the browser.
 - JPEG, PNG, WebP and AVIF only; SVG and arbitrary MIME types rejected.
 - 5 MB maximum enforced by the S3 POST policy, not just a client-side check.
 - Random object keys; private bucket origin; 5-minute policy expiry.
@@ -111,4 +111,4 @@ This endpoint is not operational until the bucket, CloudFront distribution, IAM 
 - Unit tests are in `server/src/utils/productDiscovery.test.js`; they are included by the server test script (`src/utils/*.test.js`). Automated workflow runs have not yet appeared for this branch, so passing CI is not claimed.
 - HashMap cart consolidation, LRU cache integration, AWS provisioning and SQS order processing remain future work.
 
-Planning document added on a feature branch. AWS provisioning, production migration and runtime DSA integration remain pending implementation and verification.
+Implementation is on the feature branch only. CI workflow run #1090 is running for the seller upload endpoint and Angular integration. AWS provisioning, live S3 CORS/upload verification, production migration and remaining runtime DSA integration remain pending.
