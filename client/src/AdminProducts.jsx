@@ -267,23 +267,7 @@ export default function AdminProducts() {
                 <label>Product name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} required /></label>
                 <label>Brand<input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} maxLength={80} placeholder="e.g. Samsung, Nike, or your own brand" /></label>
                 <label>Category<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} required>
-                <option value="Fashion">Fashion</option>
-                <option value="Electronics">Electronics</option>
-                <option value="Home & Kitchen">Home & Kitchen</option>
-                <option value="Beauty">Beauty</option>
-                <option value="Sports">Sports</option>
-                <option value="Toys & Baby">Toys & Baby</option>
-                <option value="Books">Books</option>
-                <option value="Grocery">Grocery</option>
-                <option value="Stationery">Stationery</option>
-                <option value="Housekeeping">Housekeeping</option>
-                <option value="IT & Office">IT & Office</option>
-                <option value="Mobile Phones">Mobile Phones</option>
-                <option value="Laptops">Laptops</option>
-                <option value="Packaging">Packaging</option>
-                <option value="Office Furniture">Office Furniture</option>
-                <option value="Industrial Safety">Industrial Safety</option>
-                <option value="Corporate Gifting">Corporate Gifting</option>
+                {categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
                 </select></label>
                 <label>Price (₹)<input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
                 <label>Available stock<input type="number" min="0" step="1" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} required /></label>
