@@ -204,10 +204,8 @@ export default function AdminProducts() {
       gstRate: Number(form.gstRate),
       hsnCode: form.hsnCode.trim(),
       sizes: form.sizes.split(",").map((size) => size.trim()).filter(Boolean),
-      images: form.images.split(/\r?
-+/).map((url) => url.trim()).filter(Boolean),
-      features: form.features.split(/\r?
-+/).map((feature) => feature.trim()).filter(Boolean),
+      images: form.images.split(/\r?\n+/).map((url) => url.trim()).filter(Boolean),
+      features: form.features.split(/\r?\n+/).map((feature) => feature.trim()).filter(Boolean),
     };
     try {
       const result = await request(editingId ? `${API}/${editingId}` : API, {
