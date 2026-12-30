@@ -141,7 +141,12 @@ const emptyProduct = (): ProductForm => ({
                 <label>Category<select [(ngModel)]="productForm.category"><option>Fashion</option><option>Electronics</option><option>Home & Kitchen</option><option>Beauty</option><option>Sports</option><option>Toys & Baby</option><option>Books</option><option>Grocery</option></select></label>
                 <label>Price (₹)<input type="number" min="0" [(ngModel)]="productForm.price"></label>
                 <label>Stock quantity<input type="number" min="0" step="1" [(ngModel)]="productForm.stock"></label>
-                <label class="wide">Image URL<input [(ngModel)]="productForm.image" placeholder="https://..."></label>
+                <label class="wide">Upload product image (JPEG, PNG, WebP or AVIF · max 5 MB)
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" (change)="uploadProductImage($event)" [disabled]="imageUploading || sellerLoading">
+                  <small *ngIf="imageUploading">Uploading securely to product storage…</small>
+                  <small *ngIf="productForm.image">Image ready: {{ productForm.image }}</small>
+                </label>
+                <label class="wide">Image URL (optional manual URL)<input [(ngModel)]="productForm.image" placeholder="https://..."></label>
                 <label class="wide">Description<textarea [(ngModel)]="productForm.description" rows="3" placeholder="Product details"></textarea></label>
                 <label class="wide">Sizes (comma separated)<input [(ngModel)]="productForm.sizes" placeholder="S, M, L, XL"></label>
               </div>
@@ -178,6 +183,7 @@ export class AppComponent {
   sellerToken = '';
   seller: { businessName: string; ownerName: string; email: string } | null = null;
   sellerLoading = false;
+  imageUploading = false;
   sellerError = '';
   sellerNotice = '';
   products: SellerProduct[] = [];
@@ -290,6 +296,66 @@ export class AppComponent {
     });
   }
   sellerHeaders(): HttpHeaders { return new HttpHeaders({ Authorization: 'Bearer ' + this.sellerToken }); }
+  uploadProductImage(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+    if (!allowedTypes.includes(file.type)) {
+      this.sellerError = 'Choose a JPEG, PNG, WebP or AVIF image.';
+      input.value = '';
+      return;
+    }
+    if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+      this.sellerError = 'Product images must be between 1 byte and 5 MB.';
+      input.value = '';
+      return;
+    }
+    if (!this.sellerToken) {
+      this.sellerError = 'Sign in as a seller before uploading product images.';
+      input.value = '';
+      return;
+    }
+
+    this.imageUploading = true;
+    this.sellerError = '';
+    this.sellerNotice = '';
+    this.http.post<{
+      uploadUrl: string;
+      fields: Record<string, string>;
+      imageUrl: string;
+    }>(this.apiBase + '/sellers/me/image-upload-url', {
+      contentType: file.type,
+      fileName: file.name,
+      sizeBytes: file.size,
+    }, { headers: this.sellerHeaders() }).subscribe({
+      next: (upload) => {
+        const form = new FormData();
+        Object.entries(upload.fields).forEach(([key, value]) => form.append(key, value));
+        form.append('file', file);
+        this.http.post(upload.uploadUrl, form, { responseType: 'text' }).subscribe({
+          next: () => {
+            this.productForm.image = upload.imageUrl;
+            this.imageUploading = false;
+            this.sellerNotice = 'Image uploaded securely. Save the product to submit the listing.';
+            input.value = '';
+          },
+          error: () => {
+            this.imageUploading = false;
+            this.sellerError = 'Image upload failed. Check storage CORS settings and try again.';
+            input.value = '';
+          }
+        });
+      },
+      error: (e: { status?: number; error?: { message?: string } }) => {
+        if (e.status === 401) this.sellerToken = '';
+        this.imageUploading = false;
+        this.sellerError = e.error?.message || 'Could not prepare a secure image upload.';
+        input.value = '';
+      }
+    });
+  }
+
   loadProducts(): void {
     if (!this.sellerToken) return;
     this.sellerLoading = true; this.sellerError = '';
