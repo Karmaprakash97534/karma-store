@@ -79,7 +79,7 @@ services:
     depends_on:
       mongo-init:
         condition: service_completed_successfully
-    restart: unless-stopped
+    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
     mem_limit: 768m
 
   identity-service:
@@ -94,7 +94,7 @@ services:
     depends_on:
       mongo-init:
         condition: service_completed_successfully
-    restart: unless-stopped
+    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
     mem_limit: 768m
 
   order-service:
@@ -114,7 +114,7 @@ services:
         condition: service_completed_successfully
       product-service:
         condition: service_started
-    restart: unless-stopped
+    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
     mem_limit: 768m
 
   api-gateway:
@@ -131,7 +131,7 @@ services:
     depends_on:
       legacy-api:
         condition: service_healthy
-    restart: unless-stopped
+    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
     mem_limit: 768m
 
   admin-portal:
