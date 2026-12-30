@@ -70,6 +70,8 @@ jobs:
           node --check server/src/routes/orderRoutes.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
+          node --check server/src/routes/quoteRequestRoutes.js
+          node --check server/src/models/QuoteRequest.js
           node --check server/src/middleware/requireAdmin.js
           node --check server/src/utils/adminAuth.js
           node --check server/src/models/SellerApplication.js
