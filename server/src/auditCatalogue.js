@@ -33,7 +33,9 @@ async function auditCatalogue() {
       report.missingBrandCount > 0 ||
       report.missingImageCount > 0 ||
       report.placeholderImageCount > 0 ||
-      report.unverifiedBrandCount > 0
+      report.unverifiedBrandCount > 0 ||
+      report.unclassifiedCategoryCount > 0 ||
+      report.remainingToTarget > 0
     )) {
       process.exitCode = 2;
     }
