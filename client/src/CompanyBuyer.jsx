@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getProductImage } from "./productImages";
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
-const CATEGORIES = ["All", "IT & Office", "Stationery", "Housekeeping & Cleaning", "Packaging", "Office Furniture", "Industrial Safety", "Corporate Gifting", "Laptops"];
+const CATEGORIES = ["All", "IT & Office", "Electronics", "Mobile Phones", "Laptops", "Stationery", "Housekeeping & Cleaning", "Packaging", "Office Furniture", "Industrial Safety", "Corporate Gifting"];
 
 export default function CompanyBuyer() {
   const [products, setProducts] = useState([]);
@@ -56,7 +56,7 @@ export default function CompanyBuyer() {
     </section>
     <section id="business-catalogue" style={{ padding: "10px clamp(20px,6vw,80px) 70px" }}>
       <h2 style={{ fontSize: 28, marginBottom: 8 }}>Business catalogue</h2>
-      <p style={{ color: "#667085", marginTop: 0 }}>Only listings marked for wholesale are shown here.</p>
+      <p style={{ color: "#667085", marginTop: 0 }}>Only listings marked for wholesale are shown here. Prices are indicative; confirm supplier stock, final price, GST and delivery terms before placing a purchase order.</p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "18px 0" }}>
         <input aria-label="Search business products" placeholder="Search products or brands" value={search} onChange={(event) => setSearch(event.target.value)} style={{ flex: "1 1 220px", padding: 12, border: "1px solid #cfd6df", borderRadius: 7 }} />
         <select aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)} style={{ flex: "1 1 190px", padding: 12, border: "1px solid #cfd6df", borderRadius: 7, background: "#fff" }}>{CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select>
@@ -70,7 +70,7 @@ export default function CompanyBuyer() {
           <div style={{ padding: 15 }}>
             <small style={{ color: "#667085" }}>{item.category || "Business supplies"}</small>
             <h3 style={{ fontSize: 16, margin: "7px 0" }}>{item.name}</h3>
-            <p style={{ fontWeight: 800, margin: "8px 0" }}>₹{Number(item.wholesalePrice).toLocaleString("en-IN")} <small style={{ color: "#667085", fontWeight: 400 }}>per unit (indicative)</small></p>
+            {item.wholesalePrice !== null && item.wholesalePrice !== undefined && item.wholesalePrice !== "" ? <p style={{ fontWeight: 800, margin: "8px 0" }}>₹{Number(item.wholesalePrice).toLocaleString("en-IN")} <small style={{ color: "#667085", fontWeight: 400 }}>per unit (indicative)</small></p> : <p style={{ fontWeight: 700, margin: "8px 0", color: "#b54708" }}>Price on request</p>}
             <p style={{ color: "#667085", fontSize: 12 }}>Minimum order: {Math.max(1, Number(item.minimumOrderQuantity) || 1)} units</p>
             <p style={{ color: Number(item.stock) > 0 ? "#067647" : "#b54708", fontSize: 12, fontWeight: 700 }}>{Number(item.stock) > 0 ? `Seller stock reported: ${Number(item.stock)} units` : "Supplier stock confirmation required"}</p>
             <a href={"/product/" + encodeURIComponent(item.slug || item._id)} style={{ display: "block", textAlign: "center", padding: 11, background: "#172033", color: "#fff", textDecoration: "none", borderRadius: 6, fontWeight: 700 }}>View details & request quote</a>
