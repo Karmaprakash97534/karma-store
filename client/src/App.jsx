@@ -8,7 +8,7 @@ import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
 import { getAvailableBrands, normalizeBrand } from "./brandFilters";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
@@ -74,6 +74,8 @@ function StoreApp() {
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
+  const quickViewTriggerRef = useRef(null);
+  const quickViewCloseRef = useRef(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -113,6 +115,46 @@ function StoreApp() {
     state: "",
     pincode: "",
   });
+
+  useEffect(() => {
+    if (!quickViewProduct) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    quickViewCloseRef.current?.focus();
+
+    function handleQuickViewKeyDown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setQuickViewProduct(null);
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+      const panel = quickViewCloseRef.current?.closest(".quick-view-panel");
+      const focusable = panel
+        ? [...panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        : [];
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleQuickViewKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleQuickViewKeyDown);
+      document.body.style.overflow = previousOverflow;
+      quickViewTriggerRef.current?.focus();
+    };
+  }, [quickViewProduct]);
 
   // Load products from backend
   useEffect(() => {
@@ -582,7 +624,7 @@ function StoreApp() {
                   >
                     <div className="product-image">
                       <span className="product-stock-label">{Number(product.stock) <= 0 ? "Out of stock" : Number(product.stock) <= 5 ? `Only ${product.stock} left` : "Available now"}</span>
-                      <button className="product-quick-view" type="button" onClick={() => setQuickViewProduct(product)}>Quick view</button>
+                      <button className="product-quick-view" type="button" onClick={(event) => { quickViewTriggerRef.current = event.currentTarget; setQuickViewProduct(product); }}>Quick view</button>
                       <button className={wishlist.includes(String(product._id || product.slug)) ? "product-wishlist saved" : "product-wishlist"}
                         type="button" onClick={() => toggleWishlist(product)}
                         aria-label={wishlist.includes(String(product._id || product.slug)) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
@@ -682,7 +724,7 @@ function StoreApp() {
       {quickViewProduct && (
         <div className="quick-view-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setQuickViewProduct(null); }}>
           <section className="quick-view-panel" role="dialog" aria-modal="true" aria-labelledby="quick-view-title">
-            <button className="quick-view-close" type="button" onClick={() => setQuickViewProduct(null)} aria-label="Close quick view">×</button>
+            <button ref={quickViewCloseRef} className="quick-view-close" type="button" onClick={() => setQuickViewProduct(null)} aria-label="Close quick view">×</button>
             <img src={getProductImage(quickViewProduct)} alt={quickViewProduct.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = getProductFallbackImage(quickViewProduct.category); }} />
             <div className="quick-view-info">
               <p className="product-category">{quickViewProduct.category || "KARVIO MARKETPLACE"}</p>
