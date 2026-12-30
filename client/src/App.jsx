@@ -8,6 +8,7 @@ import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
 import { getProductImage } from "./productImages";
+import { getMarketplaceCategories, matchesMarketplaceCategory } from "./marketplaceCategories.js";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
 import { getAvailableBrands, normalizeBrand } from "./brandFilters";
 import { useEffect, useState } from "react";
@@ -32,21 +33,7 @@ function getProductFallbackImage(category = "") {
   return "/images/fashion-product.svg";
 }
 
-const marketplaceCategories = [
-  { name: "Company & Corporate Supplies", icon: "🏢", detail: "Bulk supplies for offices, IT teams & businesses", matches: ["stationery", "housekeeping", "it & office", "laptops", "company products", "corporate supplies", "packaging", "office furniture", "industrial safety", "corporate gifting"] },
-  { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "women's fashion", "men's fashion", "t-shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "accessories", "watches", "bags"] },
-  { name: "Electronics", icon: "🎧", detail: "Electronics, audio & gadgets", matches: ["electronics", "audio", "gadgets"] },
-  { name: "Mobile Phones", icon: "📱", detail: "Smartphones, chargers & mobile accessories", matches: ["mobile phones", "mobiles", "smartphones", "mobile accessories"] },
-  { name: "Laptops", icon: "💻", detail: "Laptops, computers & accessories", matches: ["laptops", "computers", "computer accessories"] },
-  { name: "IT & Office Products", icon: "🖨️", detail: "IT equipment, printers & office technology", matches: ["it & office", "it products", "office products", "office equipment", "networking"] },
-  { name: "Stationery", icon: "✏️", detail: "Paper, pens, notebooks & school supplies", matches: ["stationery", "books", "school supplies"] },
-  { name: "Housekeeping & Cleaning", icon: "🧹", detail: "Cleaning chemicals, tools & facility supplies", matches: ["housekeeping", "cleaning", "cleaning supplies", "facility supplies"] },
-  { name: "Home & Kitchen", icon: "🏠", detail: "Home, decor & appliances", matches: ["home & kitchen", "home", "kitchen", "furniture", "appliances", "decor"] },
-  { name: "Beauty", icon: "✨", detail: "Skincare & personal care", matches: ["beauty", "skincare", "makeup", "personal care"] },
-  { name: "Sports", icon: "🏃", detail: "Fitness & outdoor gear", matches: ["sports", "fitness", "outdoor"] },
-  { name: "Toys & Baby", icon: "🧸", detail: "Toys, baby & learning", matches: ["toys & baby", "toys", "baby", "kids"] },
-  { name: "Grocery", icon: "🛒", detail: "Daily essentials", matches: ["grocery", "groceries", "daily essentials"] },
-];
+const marketplaceCategories = getMarketplaceCategories();
 
 function getProductRating(product) {
   const rawRating = product.averageRating ?? product.rating?.average ?? product.rating;
@@ -243,7 +230,7 @@ function StoreApp() {
       const matchesRating = minRating === 0 || (ratingData && ratingData.value >= minRating);
       const matchesStock = !inStockOnly || Number(product.stock) > 0;
       const selectedMarketCategory = marketplaceCategories.find((category) => category.name === selectedCategory);
-      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? selectedMarketCategory.matches.includes(String(product.category || "").toLowerCase()) || selectedMarketCategory.name.toLowerCase() === String(product.category || "").toLowerCase() : product.category === selectedCategory);
+      const matchesCategory = selectedCategory === "All" || (selectedMarketCategory ? matchesMarketplaceCategory(selectedMarketCategory, product.category) : String(product.category || "") === selectedCategory);
       const matchesWishlist = !showWishlistOnly || wishlist.includes(String(product._id || product.slug));
       return matchesSearch && matchesCategory && matchesBrand && matchesWishlist && matchesPrice && matchesRating && matchesStock;
     })

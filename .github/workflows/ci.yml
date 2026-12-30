@@ -26,6 +26,8 @@ jobs:
         run: npm run audit:production-api --workspace client
       - name: Test production API hostname guard
         run: node --test client/scripts/check-production-api-host.test.mjs
+      - name: Test marketplace category filtering
+        run: npm test --workspace client
       - name: Test product image resolver
         run: node --test client/src/productImages.test.js
       - name: Test brand filter normalization
