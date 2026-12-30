@@ -12,7 +12,7 @@ spring:
 karvio:
   security:
     # Local-only fallback. Set a unique secret in every deployed environment.
-    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+    jwt-secret: ${KARVIO_JWT_SECRET:}
     token-ttl-seconds: ${KARVIO_TOKEN_TTL_SECONDS:3600}
 
 management:
