@@ -108,6 +108,7 @@ function StoreApp() {
   const [orderMessage, setOrderMessage] = useState("");
   const [cartNotice, setCartNotice] = useState({ key: "", message: "" });
   const orderSubmissionLock = useRef(false);
+  const checkoutAttemptRef = useRef({ fingerprint: "", key: "" });
 
   const [customer, setCustomer] = useState({
     name: "",
@@ -351,24 +352,30 @@ function StoreApp() {
     setOrderMessage("");
 
     try {
+      const orderPayload = {
+        customerName: customer.name.trim(),
+        phone: customer.phone.trim(),
+        shippingAddress: customer.address.trim(),
+        city: customer.city.trim(),
+        state: customer.state.trim(),
+        pincode: customer.pincode.trim(),
+        items: cart.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          size: item.size,
+        })),
+      };
+      const requestFingerprint = JSON.stringify(orderPayload);
+      if (!checkoutAttemptRef.current.key || checkoutAttemptRef.current.fingerprint !== requestFingerprint) {
+        checkoutAttemptRef.current = { fingerprint: requestFingerprint, key: crypto.randomUUID() };
+      }
       const response = await fetch(ORDERS_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": checkoutAttemptRef.current.key,
         },
-        body: JSON.stringify({
-          customerName: customer.name.trim(),
-          phone: customer.phone.trim(),
-          shippingAddress: customer.address.trim(),
-          city: customer.city.trim(),
-          state: customer.state.trim(),
-          pincode: customer.pincode.trim(),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          })),
-        }),
+        body: JSON.stringify(orderPayload),
       });
 
       const result = await response.json().catch(() => ({
@@ -387,6 +394,8 @@ function StoreApp() {
 
       const finalAmount = Number(order.total ?? grandTotal);
 
+      // A confirmed order completes this idempotent attempt.
+      checkoutAttemptRef.current = { fingerprint: "", key: "" };
       // Clear the cart after a confirmed order
       setCart([]);
       setCheckoutOpen(false);
