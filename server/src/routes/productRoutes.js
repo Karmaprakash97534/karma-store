@@ -38,6 +38,11 @@ function validateProduct(body) {
   const brand = String(body.brand || "").trim();
   const price = Number(body.price);
   const stock = Number(body.stock);
+  const wholesaleEnabled = body.wholesaleEnabled === true;
+  const wholesalePrice = body.wholesalePrice === undefined || body.wholesalePrice === "" ? null : Number(body.wholesalePrice);
+  const minimumOrderQuantity = body.minimumOrderQuantity === undefined || body.minimumOrderQuantity === "" ? 1 : Number(body.minimumOrderQuantity);
+  const gstRate = body.gstRate === undefined || body.gstRate === "" ? 0 : Number(body.gstRate);
+  const hsnCode = String(body.hsnCode || "").trim();
   const image = String(body.image || "").trim();
   const images = Array.isArray(body.images)
     ? body.images.map((url) => String(url).trim()).filter(Boolean)
@@ -57,6 +62,10 @@ function validateProduct(body) {
   if (!category || category.length > 60) return { error: "A valid category is required (maximum 60 characters)." };
   if (brand.length > 80) return { error: "Brand name must be 80 characters or fewer." };
   if (!Number.isFinite(price) || price < 0 || price > 10000000) return { error: "Enter a valid product price." };
+  if (wholesaleEnabled && (!Number.isFinite(wholesalePrice) || wholesalePrice < 0 || wholesalePrice > price)) return { error: "Wholesale price must be a valid amount not greater than the retail price." };
+  if (!Number.isInteger(minimumOrderQuantity) || minimumOrderQuantity < 1 || minimumOrderQuantity > 1000000) return { error: "Minimum wholesale quantity must be a whole number from 1 to 1,000,000." };
+  if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) return { error: "GST rate must be between 0 and 28 percent." };
+  if (hsnCode && !/^[0-9]{4,8}$/.test(hsnCode)) return { error: "HSN code must contain 4 to 8 digits." };
   if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) return { error: "Stock must be a whole number from 0 to 1,000,000." };
   if (image) {
     try {
@@ -89,7 +98,7 @@ function validateProduct(body) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-  return { value: { name, slug, category, brand, description, price, stock, image, images, material, fit, features, styleCode, sourceUrl, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
+  return { value: { name, slug, category, brand, description, price, wholesaleEnabled, wholesalePrice: wholesaleEnabled ? wholesalePrice : null, minimumOrderQuantity, gstRate, hsnCode, stock, image, images, material, fit, features, styleCode, sourceUrl, sizes: sizes.length ? sizes : ["One Size"], active: body.active !== false } };
 }
 
 // Public brand directory is derived only from active, approved catalogue listings.
