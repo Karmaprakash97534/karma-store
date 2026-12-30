@@ -1,10 +1,10 @@
 /**
  * Parse RFC-4180-style CSV text for a non-mutating catalogue import preview.
- * Supports quoted commas, escaped quotes, and line breaks inside quoted cells.
+ * Supports quoted commas, escaped quotes, BOM and line breaks inside quoted cells.
  */
 function parseCatalogueCsv(source) {
   if (typeof source !== "string") throw new TypeError("CSV input must be text.");
-  const input = source.replace(/^\\uFEFF/, "");
+  const input = source.replace(/^\uFEFF/, "");
   const rows = [];
   let row = [], field = "", quoted = false, justClosedQuote = false;
 
@@ -17,17 +17,17 @@ function parseCatalogueCsv(source) {
       } else field += char;
       continue;
     }
-    if (justClosedQuote && char !== "," && char !== "\\r" && char !== "\\n" && char !== " " && char !== "\\t") {
+    if (justClosedQuote && char !== "," && char !== "\r" && char !== "\n" && char !== " " && char !== "\t") {
       throw new Error("Unexpected character after a closing CSV quote.");
     }
     if (char === '"' && field.length === 0) { quoted = true; justClosedQuote = false; }
     else if (char === ",") { row.push(field.trim()); field = ""; justClosedQuote = false; }
-    else if (char === "\\n" || char === "\\r") {
-      if (char === "\\r" && input[i + 1] === "\\n") i += 1;
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && input[i + 1] === "\n") i += 1;
       row.push(field.trim()); field = ""; justClosedQuote = false;
       if (row.some((cell) => cell !== "")) rows.push(row);
       row = [];
-    } else if (!justClosedQuote || (char !== " " && char !== "\\t")) field += char;
+    } else if (!justClosedQuote || (char !== " " && char !== "\t")) field += char;
   }
   if (quoted) throw new Error("CSV contains an unterminated quoted field.");
   row.push(field.trim());
