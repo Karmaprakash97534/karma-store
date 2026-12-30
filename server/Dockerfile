@@ -14,4 +14,4 @@ COPY server/package.json ./server/package.json
 COPY server/src ./server/src
 USER node
 EXPOSE 5000
-CMD ["npm", "run", "start", "--workspace", "server"]
+CMD ["node", "server/src/server.js"]
