@@ -75,6 +75,33 @@ Introduce AWS capabilities and practical Data Structures & Algorithms into KARVI
 - Cost budgets, alarms, backups and rollback are documented.
 - Production migration is reported only after live health checks and end-to-end verification.
 
+
+### S3 product-image upload implementation
+
+The feature branch now includes an admin-only endpoint: `POST /api/v1/products/admin/image-upload-url`.
+
+Request JSON:
+```json
+{
+  "contentType": "image/webp",
+  "fileName": "desk-organizer.webp",
+  "sizeBytes": 245760
+}
+```
+
+The endpoint returns a 5-minute S3 presigned POST URL, required form fields, an object key and the corresponding CloudFront image URL. The browser must submit a multipart/form-data POST to the returned `uploadUrl`, append every returned `fields` entry, then append the image file under the `file` field. Save/use `imageUrl` only after S3 confirms a successful upload.
+
+Security properties in code:
+- Admin JWT required.
+- JPEG, PNG, WebP and AVIF only; SVG and arbitrary MIME types rejected.
+- 5 MB maximum enforced by the S3 POST policy, not just a client-side check.
+- Random object keys; private bucket origin; 5-minute policy expiry.
+- No AWS access keys accepted from request bodies or exposed to browser code.
+
+Required server environment variables: `AWS_REGION`, `AWS_S3_PRODUCT_BUCKET`, and `AWS_CLOUDFRONT_URL`. In AWS production, use an ECS task role with only the necessary `s3:PutObject` permission for the product-image prefix. Configure the bucket with Block Public Access enabled and CloudFront Origin Access Control. Configure S3 CORS for the exact storefront/admin origins and POST method. Do not configure public bucket ACLs.
+
+This endpoint is not operational until the bucket, CloudFront distribution, IAM task role, CORS and environment variables are provisioned and verified in an AWS staging account.
+
 ## Status
 
 ## Implementation progress (feature branch)
