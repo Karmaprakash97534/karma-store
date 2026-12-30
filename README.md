@@ -36,6 +36,8 @@ The deployed URLs may change as hosting is updated. A successful health response
 - Dedicated business catalogue at `/business` for products enabled for wholesale.
 - Product-level wholesale price and minimum order quantity (MOQ), with GST rate and HSN metadata.
 - Business quote requests capture buyer contact details, optional GSTIN, purchase-order reference, requested quantity and message.
+- Multi-product company quotations are accepted at `POST /api/v1/quotes/bulk` (1–25 distinct wholesale-enabled products per request); each product line is stored as a quote record linked by a shared `quoteBatchId` and appears in the existing admin quotation queue.
+- The bulk endpoint validates each product's current wholesale eligibility and MOQ on the server, applies a separate IP rate limit, and does not trust client-supplied prices. A customer-facing multi-product selection/cart interface is still pending.
 - Admin quotation queue at `/admin/quotes`, protected by admin Bearer-token authentication.
 - Quote status progression is enforced (`Pending` → `Contacted` → `Quoted` → `Accepted` or `Declined`), with an audit timeline for status changes.
 - Quote requests are rate-limited; invalid GSTIN formats and oversized purchase-order references are rejected. GSTIN format validation is not a government GST registration lookup.
