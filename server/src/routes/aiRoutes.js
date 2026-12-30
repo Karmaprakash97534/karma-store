@@ -1,11 +1,16 @@
 const express = require("express");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
+const {
+  createUpstashRateLimitKey,
+  consumeUpstashRateLimit,
+} = require("../utils/upstashRateLimit");
 
 function createAiRouter(options = {}) {
   const router = express.Router();
   const env = options.env || process.env;
   const fetchImpl = options.fetchImpl || global.fetch;
   const rateLimitCollection = options.rateLimitCollection || null;
+  const upstashLimiter = options.upstashLimiter || consumeUpstashRateLimit;
 
   router.post("/support/answer", async (req, res) => {
     if (String(env.AI_SUPPORT_ENABLED || "").toLowerCase() !== "true") {
@@ -17,30 +22,42 @@ function createAiRouter(options = {}) {
       return res.status(400).json({ success: false, message: "Enter a message between 4 and 2,000 characters." });
     }
 
-    if (String(env.NODE_ENV || process.env.NODE_ENV || "") === "production" && !rateLimitCollection) {
-      return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
-    }
-
-    if (rateLimitCollection) {
-      try {
-        const key = createRateLimitKey("ai-support", req.ip || req.socket.remoteAddress || "unknown");
-        const result = await consumeRateLimit({
+    const isProduction = String(env.NODE_ENV || process.env.NODE_ENV || "") === "production";
+    try {
+      let result;
+      if (isProduction) {
+        const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "");
+        const redisToken = String(env.UPSTASH_REDIS_REST_TOKEN || "");
+        if (!redisUrl || !redisToken) {
+          return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
+        }
+        result = await upstashLimiter({
+          url: redisUrl,
+          token: redisToken,
+          key: createUpstashRateLimitKey("ai-support", req.ip || req.socket.remoteAddress || "unknown"),
+          limit: 20,
+          windowMs: 15 * 60 * 1000,
+          fetchImpl,
+        });
+      } else if (rateLimitCollection) {
+        result = await consumeRateLimit({
           collection: rateLimitCollection,
-          key,
+          key: createRateLimitKey("ai-support", req.ip || req.socket.remoteAddress || "unknown"),
           limit: 20,
           windowMs: 15 * 60 * 1000,
         });
-        if (!result.allowed) {
-          res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
-          return res.status(429).json({ success: false, message: "Too many AI support requests. Please try again later." });
-        }
-      } catch (error) {
-        console.error("AI support rate limit error:", error.message);
-        return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
       }
+
+      if (result && !result.allowed) {
+        res.set("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+        return res.status(429).json({ success: false, message: "Too many AI support requests. Please try again later." });
+      }
+    } catch (error) {
+      console.error("AI support rate limit error:", error.message);
+      return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
     }
 
-    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").replace(/\/+$/, "");
+    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").replace(/\\/+$/, "");
     const serviceToken = String(env.AGENT_SERVICE_TOKEN || "");
     if (!runtimeUrl || serviceToken.length < 32 || typeof fetchImpl !== "function") {
       return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
