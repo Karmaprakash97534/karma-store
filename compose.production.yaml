@@ -46,6 +46,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
+      TRUST_PROXY: "loopback, linklocal, uniquelocal"
       MONGODB_URI: mongodb://${MONGO_LEGACY_USER}:${MONGO_LEGACY_PASSWORD}@mongo:27017/karvio_legacy?authSource=karvio_legacy&replicaSet=rs0
       CLIENT_URL: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
@@ -79,7 +80,13 @@ services:
     depends_on:
       mongo-init:
         condition: service_completed_successfully
-    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
     mem_limit: 768m
 
   identity-service:
@@ -94,7 +101,13 @@ services:
     depends_on:
       mongo-init:
         condition: service_completed_successfully
-    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
     mem_limit: 768m
 
   order-service:
@@ -113,8 +126,14 @@ services:
       mongo-init:
         condition: service_completed_successfully
       product-service:
-        condition: service_started
-    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
     mem_limit: 768m
 
   api-gateway:
@@ -131,7 +150,13 @@ services:
     depends_on:
       legacy-api:
         condition: service_healthy
-    healthcheck:\n      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]\n      interval: 20s\n      timeout: 5s\n      retries: 10\n      start_period: 60s\n    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
     mem_limit: 768m
 
   admin-portal:
@@ -149,7 +174,7 @@ services:
         VITE_API_URL: /
     depends_on:
       api-gateway:
-        condition: service_started
+        condition: service_healthy
       admin-portal:
         condition: service_started
     restart: unless-stopped
