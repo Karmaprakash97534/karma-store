@@ -63,6 +63,7 @@ function StoreApp() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [productLoadAttempt, setProductLoadAttempt] = useState(0);
   const [selectedSizes, setSelectedSizes] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -167,7 +168,7 @@ function StoreApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [productLoadAttempt]);
 
   useEffect(() => {
     try { localStorage.setItem("karvioWishlist", JSON.stringify(wishlist)); }
@@ -562,7 +563,7 @@ function StoreApp() {
                 </div>
               )}
               {loading && <p className="load-message">Products load ho rahe hain...</p>}
-              {!loading && error && <p className="load-message" role="alert">{error}</p>}
+              {!loading && error && <div className="load-message" role="alert"><p>{error}</p><button type="button" className="retry-products-button" onClick={() => setProductLoadAttempt((attempt) => attempt + 1)}>Try loading products again</button></div>}
               {!loading && !error && products.length === 0 && <p className="load-message">Abhi koi product available nahi hai.</p>}
               {!loading && !error && products.length > 0 && filteredProducts.length === 0 && <p className="load-message">No products match your filters. Try changing the filters or clear all.</p>}
           {!loading && !error && filteredProducts.length > 0 && (
