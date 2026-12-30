@@ -154,7 +154,7 @@ These commands are documented project checks; run them in your environment to co
 
 ## Deployment
 
-- [Vercel + Render deployment guide](./DEPLOYMENT.md)
+- [Vercel + Render deployment guide](./DEPLOYMENT.md)\n- [Self-hosted Docker/VPS deployment plan](./SELF_HOSTED_DEPLOYMENT.md) — staged migration plan; not yet deployed or cut over
 - [Seller authentication notes](./docs/SELLER_AUTH.md)
 - [Proposed AWS architecture](./docs/AWS_ARCHITECTURE.md)
 
