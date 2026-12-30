@@ -34,6 +34,34 @@ async function getSuggestionIndex() {
 
 const requireAdmin = require("../middleware/requireAdmin");
 
+router.get("/admin/reviews", requireAdmin, async (req, res, next) => {
+  try {
+    const status = ["pending", "approved", "rejected"].includes(String(req.query.status)) ? String(req.query.status) : "pending";
+    const reviews = await ProductReview.find({ status }).sort({ createdAt: 1 }).limit(100).populate("productId", "name").lean();
+    return res.json({ success: true, count: reviews.length, reviews });
+  } catch (error) { next(error); }
+});
+
+router.patch("/admin/reviews/:id", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid review ID." });
+  const status = String(req.body?.status || "");
+  if (!["approved", "rejected"].includes(status)) return res.status(400).json({ success: false, message: "Review status must be approved or rejected." });
+  try {
+    const review = await ProductReview.findOneAndUpdate(
+      { _id: req.params.id, status: "pending" },
+      { $set: { status, moderatedAt: new Date(), moderatedByAdminId: String(req.admin.id) } },
+      { new: true, runValidators: true }
+    );
+    if (!review) return res.status(404).json({ success: false, message: "Pending review not found." });
+    return res.json({ success: true, message: "Review moderation saved.", review: {
+      id: review._id, status: review.status, moderatedAt: review.moderatedAt,
+    } });
+  } catch (error) {
+    console.error("Product review moderation error:", error.message);
+    return res.status(500).json({ success: false, message: "Review moderation could not be saved." });
+  }
+});
+
 // Verified-buyer reviews: only a delivered order containing this product qualifies.
 // New reviews stay pending until an administrator approves them.
 router.get("/:id/reviews", async (req, res, next) => {
@@ -63,7 +91,7 @@ router.post("/:id/reviews", async (req, res) => {
   const comment = String(req.body?.comment || "").trim();
   if (!mongoose.isValidObjectId(productId) || !mongoose.isValidObjectId(orderId))
     return res.status(400).json({ success: false, message: "Valid product and order IDs are required." });
-  if (!/^[6-9]\\d{9}$/.test(phone))
+  if (!/^[6-9]\d{9}$/.test(phone))
     return res.status(400).json({ success: false, message: "Valid checkout mobile number is required." });
   if (!Number.isInteger(rating) || rating < 1 || rating > 5 || !comment || comment.length > 1500 || title.length > 100)
     return res.status(400).json({ success: false, message: "Rating must be 1–5 and review text must be 1–1500 characters." });
@@ -84,33 +112,7 @@ router.post("/:id/reviews", async (req, res) => {
   }
 });
 
-router.get("/admin/reviews", requireAdmin, async (req, res, next) => {
-  try {
-    const status = ["pending", "approved", "rejected"].includes(String(req.query.status)) ? String(req.query.status) : "pending";
-    const reviews = await ProductReview.find({ status }).sort({ createdAt: 1 }).limit(100).populate("productId", "name").lean();
-    return res.json({ success: true, count: reviews.length, reviews });
-  } catch (error) { next(error); }
-});
 
-router.patch("/admin/reviews/:id", requireAdmin, async (req, res) => {
-  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid review ID." });
-  const status = String(req.body?.status || "");
-  if (!["approved", "rejected"].includes(status)) return res.status(400).json({ success: false, message: "Review status must be approved or rejected." });
-  try {
-    const review = await ProductReview.findOneAndUpdate(
-      { _id: req.params.id, status: "pending" },
-      { $set: { status, moderatedAt: new Date(), moderatedByAdminId: String(req.admin.id) } },
-      { new: true, runValidators: true }
-    );
-    if (!review) return res.status(404).json({ success: false, message: "Pending review not found." });
-    return res.json({ success: true, message: "Review moderation saved.", review: {
-      id: review._id, status: review.status, moderatedAt: review.moderatedAt,
-    } });
-  } catch (error) {
-    console.error("Product review moderation error:", error.message);
-    return res.status(500).json({ success: false, message: "Review moderation could not be saved." });
-  }
-});
 
 
 function validateProduct(body) {
