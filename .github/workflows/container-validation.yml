@@ -61,10 +61,11 @@ jobs:
       - name: Start complete KARVIO stack
         run: docker compose -f compose.production.yaml up -d
       - name: Smoke-test gateway, storefront and staff portal
+        timeout-minutes: 10
         run: |
           ready=false
           for attempt in $(seq 1 60); do
-            if docker compose exec -T api-gateway curl -fsS http://127.0.0.1:8082/actuator/health >/dev/null 2>&1; then
+            if timeout 15s docker compose exec -T api-gateway curl -fsS http://127.0.0.1:8082/actuator/health >/dev/null 2>&1; then
               ready=true
               break
             fi
@@ -76,9 +77,9 @@ jobs:
             echo "API Gateway did not become healthy."
             exit 1
           fi
-          docker compose exec -T api-gateway curl -fsS http://127.0.0.1:8082/api/v1/health
-          docker compose exec -T web wget -qO- http://127.0.0.1:8080/ | grep -qi '<html'
-          docker compose exec -T web wget -qO- http://127.0.0.1:8080/staff/ | grep -qi '<html'
+          timeout 30s docker compose exec -T api-gateway curl -fsS http://127.0.0.1:8082/api/v1/health
+          timeout 30s docker compose exec -T web wget -qO- http://127.0.0.1:8080/ | grep -qi '<html'
+          timeout 30s docker compose exec -T web wget -qO- http://127.0.0.1:8080/staff/ | grep -qi '<html'
       - name: Stop KARVIO stack and remove ephemeral volumes
         if: always()
         run: docker compose -f compose.production.yaml down --volumes --remove-orphans
