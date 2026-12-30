@@ -386,7 +386,7 @@ function Admin() {
       const token = result.accessToken;
       setAdminToken(token);
       setPassword("");
-      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token), loadReturnRequests(token), loadBrandRegistry(token)]);
+      await Promise.all([loadOrders(token), loadApplications(token), loadSellerAccounts(token), loadPayouts(token), loadReturnRequests(token), loadBrandRegistry(token), loadProductReviews("pending", token)]);
     } catch (err) {
       setError(err.message || "Admin login failed.");
     } finally {
