@@ -2,6 +2,7 @@
 import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
+import AdminQuotes from "./AdminQuotes";
 import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
@@ -1025,6 +1026,10 @@ function App() {
 
   if (path === "/seller") {
     return <SellerPortal />;
+  }
+
+  if (path === "/admin/quotes") {
+    return <AdminQuotes />;
   }
 
   if (path === "/admin/products") {
