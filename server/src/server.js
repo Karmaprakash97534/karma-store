@@ -12,6 +12,7 @@ const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const razorpayWebhookRoutes = require("./routes/razorpayWebhook");
+const razorpayPaymentRoutes = require("./routes/razorpayPaymentRoutes");
 const { getHealthStatus } = require("./utils/healthStatus");
 
 const app = express();
@@ -62,6 +63,7 @@ app.get("/api/v1/health", (req, res) => {
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/quotes", quoteRequestRoutes);
 app.use("/api/v1/ai", createAiRouter({ rateLimitCollection: mongoose.connection.collection("seller_rate_limits") }));
+app.use("/api/v1/payments/razorpay", razorpayPaymentRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);
