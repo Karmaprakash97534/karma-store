@@ -3,6 +3,7 @@ import Admin from "./Admin";
 import TrackOrder from "./TrackOrder";
 import AdminProducts from "./AdminProducts";
 import AdminQuotes from "./AdminQuotes";
+import CompanyBuyer from "./CompanyBuyer";
 import SellerApply from "./SellerApply";
 import SellerPortal from "./SellerPortal";
 import ProductDetail from "./ProductDetail";
@@ -404,6 +405,7 @@ function StoreApp() {
         <nav id="primary-navigation" className={mobileMenuOpen ? "primary-nav is-open" : "primary-nav"}>
           <a href="#categories" onClick={() => setMobileMenuOpen(false)}>Categories</a>
           <a href="#products" onClick={() => setMobileMenuOpen(false)}>Deals</a>
+          <a href="/business" onClick={() => setMobileMenuOpen(false)}>Business buying</a>
           <a href="/sell" onClick={() => setMobileMenuOpen(false)}>Become a seller</a>
           <a href="/seller" onClick={() => setMobileMenuOpen(false)}>Seller login</a>
         </nav>
@@ -1011,6 +1013,10 @@ function App() {
 
   if (path.startsWith("/product/")) {
     return <ProductDetail />;
+  }
+
+  if (path === "/business") {
+    return <CompanyBuyer />;
   }
 
   if (path === "/admin") {
