@@ -63,3 +63,25 @@ Do not treat a passing preview as verified brand status or an import authorizati
 ## Safety boundary
 
 This tool is for local/CI preview only. It performs no database writes and no network verification of the evidence URLs. It does not upload images, change production catalogue records, or touch COD/payment configuration.
+
+
+## 4. KARVIO catalogue allocation target
+
+The current planning target is 500 active products. The read-only catalogue audit groups common storefront subcategories into these allocation buckets:
+
+| Category | Target |
+|---|---:|
+| Fashion | 120 |
+| Electronics | 80 |
+| Beauty | 60 |
+| Home & Kitchen | 60 |
+| Sports | 50 |
+| Toys & Baby | 40 |
+| Grocery | 40 |
+| Books | 25 |
+| Accessories | 25 |
+| **Total** | **500** |
+
+Run `npm run audit:catalogue` from the `server` directory to see the active count, each category's current count, the remaining gap, unclassified categories, image issues, and brand-verification status.
+
+The audit is read-only. Category aliases are a reporting aid; review each product's actual taxonomy before import. A category target is a planning goal, not permission to create synthetic inventory. Never set stock above zero unless a seller or supplier has confirmed the quantity available for sale. A brand label is not proof of authorization or an official brand relationship.
