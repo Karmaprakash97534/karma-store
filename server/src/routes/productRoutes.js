@@ -1,9 +1,12 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Order = require("../models/Order");
 const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
+const ProductReview = require("../models/ProductReview");
+const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 const { ProductSearchTrie } = require("../utils/productSearch");
 
 const router = express.Router();
@@ -29,7 +32,105 @@ async function getSuggestionIndex() {
   return index;
 }
 
+
 const requireAdmin = require("../middleware/requireAdmin");
+
+router.get("/admin/reviews", requireAdmin, async (req, res, next) => {
+  try {
+    const status = ["pending", "approved", "rejected"].includes(String(req.query.status)) ? String(req.query.status) : "pending";
+    const reviews = await ProductReview.find({ status }).sort({ createdAt: 1 }).limit(100).populate("productId", "name").lean();
+    return res.json({ success: true, count: reviews.length, reviews });
+  } catch (error) { next(error); }
+});
+
+router.patch("/admin/reviews/:id", requireAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid review ID." });
+  const status = String(req.body?.status || "");
+  if (!["approved", "rejected"].includes(status)) return res.status(400).json({ success: false, message: "Review status must be approved or rejected." });
+  try {
+    const review = await ProductReview.findOneAndUpdate(
+      { _id: req.params.id, status: "pending" },
+      { $set: { status, moderatedAt: new Date(), moderatedByAdminId: String(req.admin.id) } },
+      { new: true, runValidators: true }
+    );
+    if (!review) return res.status(404).json({ success: false, message: "Pending review not found." });
+    return res.json({ success: true, message: "Review moderation saved.", review: {
+      id: review._id, status: review.status, moderatedAt: review.moderatedAt,
+    } });
+  } catch (error) {
+    console.error("Product review moderation error:", error.message);
+    return res.status(500).json({ success: false, message: "Review moderation could not be saved." });
+  }
+});
+
+// Verified-buyer reviews: only a delivered order containing this product qualifies.
+// New reviews stay pending until an administrator approves them.
+router.get("/:id/reviews", async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid product ID." });
+  try {
+    const product = await Product.findOne({ _id: req.params.id, active: true, approvalStatus: { $in: ["approved", null] } }).select("_id").lean();
+    if (!product) return res.status(404).json({ success: false, message: "Product not found." });
+    const [reviews, summary] = await Promise.all([
+      ProductReview.find({ productId: product._id, status: "approved" })
+        .select("rating title comment createdAt").sort({ createdAt: -1 }).limit(50).lean(),
+      ProductReview.aggregate([
+        { $match: { productId: product._id, status: "approved" } },
+        { $group: { _id: "$productId", averageRating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
+      ]),
+    ]);
+    const stats = summary[0] || { averageRating: 0, reviewCount: 0 };
+    return res.json({ success: true, averageRating: Number(stats.averageRating.toFixed(2)), reviewCount: stats.reviewCount, reviews });
+  } catch (error) { next(error); }
+});
+
+router.post("/:id/reviews", async (req, res) => {
+  const reviewRateLimitKey = createRateLimitKey("product-review-submit", req.ip || req.socket.remoteAddress || "unknown");
+  try {
+    const rateLimit = await consumeRateLimit({
+      collection: mongoose.connection.collection("seller_rate_limits"),
+      key: reviewRateLimitKey,
+      limit: 20,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rateLimit.allowed) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil(rateLimit.retryAfterMs / 1000))));
+      return res.status(429).json({ success: false, message: "Too many review submissions. Please try again later." });
+    }
+  } catch (rateLimitError) {
+    console.error("Product review rate-limit storage error:", rateLimitError.message);
+    return res.status(503).json({ success: false, message: "Review protection is temporarily unavailable. Please try again shortly." });
+  }
+  const productId = req.params.id;
+  const orderId = String(req.body?.orderId || "").trim();
+  const phone = String(req.body?.phone || "").trim();
+  const rating = Number(req.body?.rating);
+  const title = String(req.body?.title || "").trim();
+  const comment = String(req.body?.comment || "").trim();
+  if (!mongoose.isValidObjectId(productId) || !mongoose.isValidObjectId(orderId))
+    return res.status(400).json({ success: false, message: "Valid product and order IDs are required." });
+  if (!/^[6-9]\d{9}$/.test(phone))
+    return res.status(400).json({ success: false, message: "Valid checkout mobile number is required." });
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5 || !comment || comment.length > 1500 || title.length > 100)
+    return res.status(400).json({ success: false, message: "Rating must be 1–5 and review text must be 1–1500 characters." });
+  try {
+    const order = await Order.findOne({
+      _id: orderId, "customer.phone": phone, status: "Delivered",
+      "items.productId": productId,
+    }).select("_id customer.name").lean();
+    if (!order) return res.status(403).json({ success: false, message: "Only customers with a delivered order containing this product can review it." });
+    const review = await ProductReview.create({
+      productId, orderId, customerName: order.customer.name, rating, title, comment, status: "pending",
+    });
+    return res.status(201).json({ success: true, message: "Review submitted for moderation.", reviewId: review._id, status: review.status });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: "A review for this product and order has already been submitted." });
+    console.error("Product review submission error:", error.message);
+    return res.status(500).json({ success: false, message: "Review could not be submitted." });
+  }
+});
+
+
+
 
 function validateProduct(body) {
   const name = String(body.name || "").trim();
