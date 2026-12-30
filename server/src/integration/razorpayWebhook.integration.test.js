@@ -202,12 +202,16 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
       amount: failedAttempt.amountPaise, currency: "INR",
       error_code: "PAYMENT_DECLINED",
     };
-    const failedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
-    assert.equal(failedEvent.status, 200);
+    const duplicateFailedEvents = await Promise.all([
+      sendEvent("payment.failed", "evt-failed-payment", failedEntity),
+      sendEvent("payment.failed", "evt-failed-payment", failedEntity),
+    ]);
+    assert.ok(duplicateFailedEvents.every((result) => result.status === 200), JSON.stringify(duplicateFailedEvents));
+    assert.equal((await PaymentAttempt.findById(failedAttempt._id)).status, "FAILED");
     assert.equal((await Product.findById(failedProduct._id)).stock, 5);
     assert.equal((await Order.findById(failedOrder._id)).status, "Cancelled");
-    const duplicateFailedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
-    assert.equal(duplicateFailedEvent.status, 200);
+    const laterDuplicateFailedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
+    assert.equal(laterDuplicateFailedEvent.status, 200);
     assert.equal((await Product.findById(failedProduct._id)).stock, 5);
 
     // A capture after a cancelled order must enter reconciliation, not fulfilment.
