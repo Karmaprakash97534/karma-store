@@ -239,9 +239,27 @@ router.post("/orders", async (req, res) => {
         notes: { orderId: String(order._id), paymentAttemptId: String(attempt._id) },
       });
     } catch (error) {
-      await rollbackUninitialisedAttempt(attempt._id, order._id);
+      // Only release reserved stock when the provider explicitly rejected the
+      // request. A timeout, network failure, 5xx, or malformed success response
+      // may mean Razorpay created the order but its response was lost. Keep the
+      // attempt and reservation intact so the same idempotency key cannot create
+      // a second charge/order while reconciliation is pending.
+      if (error.outcomeUnknown !== true) {
+        await rollbackUninitialisedAttempt(attempt._id, order._id);
+      } else {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+          { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
+        );
+      }
       console.error("Razorpay provider order creation failed:", error.message);
-      return res.status(503).json({ success: false, message: "Payment service is unavailable. No payment was taken; please retry checkout." });
+      return res.status(503).json({
+        success: false,
+        reconciliationRequired: error.outcomeUnknown === true,
+        message: error.outcomeUnknown === true
+          ? "Payment provider response is uncertain. Your stock is reserved; do not retry with a new checkout. Please contact support for reconciliation."
+          : "Payment service rejected the request. No payment was taken; please retry checkout.",
+      });
     }
 
     const saved = await PaymentAttempt.findOneAndUpdate(
