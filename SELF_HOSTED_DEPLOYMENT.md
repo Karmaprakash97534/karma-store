@@ -120,7 +120,7 @@ Rollback is not simply a DNS flip after new orders have been accepted: that coul
 
 ## 8. Current blockers / next engineering tasks
 
-- Extend and test the limited COD checkout switch into a complete, route-audited business-write freeze; preserve signed Razorpay webhook processing and explicitly test payment reconciliation.
+- Exercise the global `BUSINESS_WRITE_FREEZE` in staging across customer, seller and admin mutation routes; prove GET/HEAD reads and signed Razorpay webhook processing remain available, and explicitly test payment reconciliation.
 - Verify Docker builds and Compose startup in CI, including Mongo replica-set initialization and all Java service health endpoints.
 - Reconcile the current Vercel/Render environment variables and source MongoDB version without exposing secrets.
 - Perform a real staging backup/restore and full customer/seller/admin E2E run.
