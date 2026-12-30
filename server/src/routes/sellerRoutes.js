@@ -8,6 +8,7 @@ const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const SellerLedger = require("../models/SellerLedger");
 const SellerPayoutRequest = require("../models/SellerPayoutRequest");
+const { calculateCommissionPaise } = require("../utils/sellerCommissionPolicy");
 const requireSeller = require("../middleware/requireSeller");
 const {
   hashPassword,
@@ -64,17 +65,24 @@ router.post("/admin/orders/:orderId/confirm-cod", requireAdmin, async (req, res)
         return res.status(409).json({ success: false, message: "A seller commission snapshot is missing. Resolve this order manually before confirming collection." });
       }
       const sellerId = String(item.sellerId);
-      const grossAmountPaise = Math.round(item.price * item.quantity * 100);
-      const commissionAmountPaise = Math.round(grossAmountPaise * item.commissionRateBps / 10000);
+      const unitPricePaise = Math.round(Number(item.price) * 100);
+      if (!Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0 ||
+          !Number.isSafeInteger(unitPricePaise * item.quantity)) {
+        return res.status(409).json({ success: false, message: "Order amount is outside supported ledger limits." });
+      }
+      const grossAmountPaise = unitPricePaise * item.quantity;
+      const commissionAmountPaise = calculateCommissionPaise(grossAmountPaise, item.commissionRateBps);
       const current = grouped.get(sellerId) || {
         sellerId: item.sellerId,
         grossAmountPaise: 0,
         commissionAmountPaise: 0,
         commissionRateSnapshots: [],
+        commissionPolicyVersionSnapshots: [],
       };
       current.grossAmountPaise += grossAmountPaise;
       current.commissionAmountPaise += commissionAmountPaise;
       current.commissionRateSnapshots.push(item.commissionRateBps);
+      current.commissionPolicyVersionSnapshots.push(Number.isInteger(item.commissionPolicyVersion) ? item.commissionPolicyVersion : 0);
       grouped.set(sellerId, current);
     }
 
