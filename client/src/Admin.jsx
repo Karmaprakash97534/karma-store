@@ -69,6 +69,7 @@ function Admin() {
         setAdminToken("");
         setOrders([]);
         setApplications([]);
+        setProductReviews([]);
       }
       throw new Error(result.message || `Request failed (HTTP ${response.status}).`);
     }
@@ -429,6 +430,8 @@ function Admin() {
     setSellerAccounts([]);
     setPayoutRequests([]);
     setReturnRequests([]);
+    setProductReviews([]);
+    setReviewFilter("pending");
     setCommissionDrafts({});
     setActivationDetails(null);
     setError("");
