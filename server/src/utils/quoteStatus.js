@@ -11,7 +11,13 @@ function canTransitionQuoteStatus(currentStatus, nextStatus) {
     transitions[currentStatus].includes(nextStatus);
 }
 
-function buildQuoteStatusUpdate(status, { sellerNote, quotedUnitPrice, adminId, reviewedAt }) {
+function buildQuoteStatusUpdate(status, {
+  currentStatus,
+  sellerNote,
+  quotedUnitPrice,
+  adminId,
+  reviewedAt,
+}) {
   const set = {
     status,
     sellerNote,
@@ -21,7 +27,15 @@ function buildQuoteStatusUpdate(status, { sellerNote, quotedUnitPrice, adminId, 
   // Only setting a price when the quote is first issued preserves it when
   // the buyer later accepts or declines the quoted offer.
   if (status === "Quoted") set.quotedUnitPrice = quotedUnitPrice;
-  return { $set: set };
+  const historyEntry = {
+    fromStatus: currentStatus,
+    toStatus: status,
+    changedByAdminId: String(adminId),
+    note: sellerNote,
+    quotedUnitPrice: status === "Quoted" ? quotedUnitPrice : null,
+    changedAt: reviewedAt,
+  };
+  return { $set: set, $push: { statusHistory: historyEntry } };
 }
 
 module.exports = { canTransitionQuoteStatus, buildQuoteStatusUpdate, transitions };
