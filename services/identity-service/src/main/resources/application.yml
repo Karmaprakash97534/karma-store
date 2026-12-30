@@ -1,6 +1,5 @@
 server:
   port: ${SERVER_PORT:8083}
-
 spring:
   application:
     name: karvio-identity-service
@@ -8,13 +7,19 @@ spring:
     mongodb:
       auto-index-creation: true
       uri: ${IDENTITY_MONGODB_URI:mongodb://localhost:27017/karvio_identity}
-
 karvio:
   security:
     # Local-only fallback. Set a unique secret in every deployed environment.
-    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+    jwt-secret: ${KARVIO_JWT_SECRET}
     token-ttl-seconds: ${KARVIO_TOKEN_TTL_SECONDS:3600}
-
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
 management:
   endpoints:
     web:

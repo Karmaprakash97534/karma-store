@@ -1,10 +1,9 @@
 server:
   port: ${PORT:8084}
-
 karvio:
   security:
     # Must match the Identity Service secret exactly.
-    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+    jwt-secret: ${KARVIO_JWT_SECRET}
   services:
     product-base-url: ${PRODUCT_SERVICE_URL:http://localhost:8081}
     # Set the same high-entropy value in both services. No insecure default.
@@ -13,7 +12,6 @@ karvio:
     order-payment-service-token: ${ORDER_PAYMENT_SERVICE_TOKEN:}
     product-connect-timeout: ${PRODUCT_SERVICE_CONNECT_TIMEOUT:2s}
     product-read-timeout: ${PRODUCT_SERVICE_READ_TIMEOUT:3s}
-
 spring:
   application:
     name: karvio-order-service
@@ -21,7 +19,14 @@ spring:
     mongodb:
       auto-index-creation: true
       uri: ${ORDER_MONGODB_URI:mongodb://localhost:27017/karvio_orders}
-
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
 management:
   endpoints:
     web:

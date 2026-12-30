@@ -1,0 +1,32 @@
+server:
+  port: ${SERVER_PORT:8085}
+karvio:
+  security:
+    jwt-secret: ${KARVIO_JWT_SECRET}
+  inventory:
+    reservation-ttl-minutes: ${INVENTORY_RESERVATION_TTL_MINUTES:15}
+    expiry-scan-ms: ${INVENTORY_EXPIRY_SCAN_MS:30000}
+spring:
+  application:
+    name: karvio-inventory-service
+  data:
+    mongodb:
+      auto-index-creation: true
+      uri: ${INVENTORY_MONGODB_URI:mongodb://localhost:27017/karvio_inventory}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
