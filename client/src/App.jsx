@@ -24,7 +24,7 @@ const CART_KEY = "karvioCart";
 
 function getProductFallbackImage(category = "") {
   const value = String(category).toLowerCase();
-  if (value.includes("elect") || value.includes("mobile") || value.includes("laptop") || value.includes("computer") || value.includes("it & office")) return "/images/electronics-product.svg";
+  if (value.includes("corporate") || value.includes("company") || value.includes("elect") || value.includes("mobile") || value.includes("laptop") || value.includes("computer") || value.includes("it & office")) return "/images/electronics-product.svg";
   if (value.includes("home") || value.includes("kitchen") || value.includes("housekeeping") || value.includes("cleaning") || value.includes("stationery")) return "/images/home-product.svg";
   if (value.includes("beauty")) return "/images/beauty-product.svg";
   if (value.includes("sport") || value.includes("fitness")) return "/images/sports-product.svg";
@@ -32,6 +32,7 @@ function getProductFallbackImage(category = "") {
 }
 
 const marketplaceCategories = [
+  { name: "Company & Corporate Supplies", icon: "🏢", detail: "Bulk supplies for offices, IT teams & businesses", matches: ["stationery", "housekeeping", "it & office", "laptops", "company products", "corporate supplies", "packaging", "office furniture", "industrial safety", "corporate gifting"] },
   { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "women's fashion", "men's fashion", "t-shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "accessories", "watches", "bags"] },
   { name: "Electronics", icon: "🎧", detail: "Electronics, audio & gadgets", matches: ["electronics", "audio", "gadgets"] },
   { name: "Mobile Phones", icon: "📱", detail: "Smartphones, chargers & mobile accessories", matches: ["mobile phones", "mobiles", "smartphones", "mobile accessories"] },
