@@ -120,7 +120,7 @@ Rollback is not simply a DNS flip after new orders have been accepted: that coul
 
 ## 8. Current blockers / next engineering tasks
 
-- Add and test an application-level checkout maintenance/write-freeze switch.
+- Validate the checkout maintenance switch against every payment/order-intent path before treating it as a complete marketplace write-freeze.
 - Verify Docker builds and Compose startup in CI, including Mongo replica-set initialization and all Java service health endpoints.
 - Reconcile the current Vercel/Render environment variables and source MongoDB version without exposing secrets.
 - Perform a real staging backup/restore and full customer/seller/admin E2E run.
