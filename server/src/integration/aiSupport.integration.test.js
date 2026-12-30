@@ -217,3 +217,54 @@ test("AI support converts agent runtime errors into a safe unavailable response"
     assert.equal(JSON.stringify(body).includes("upstream failure details"), false);
   });
 });
+
+
+test("AI support rejects messages longer than 2,000 characters before calling runtime", async () => {
+  let called = false;
+  await withServer({
+    env: { AI_SUPPORT_ENABLED: "true", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "s".repeat(40), NODE_ENV: "test" },
+    fetchImpl: async () => { called = true; throw new Error("runtime must not be called"); },
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "a".repeat(2001) }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(called, false);
+  });
+});
+
+test("AI support returns a safe unavailable response when runtime JSON is malformed", async () => {
+  await withServer({
+    env: { AI_SUPPORT_ENABLED: "true", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "s".repeat(40), NODE_ENV: "test" },
+    fetchImpl: async () => new Response("{not-json", { status: 200, headers: { "content-type": "application/json" } }),
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Please help me find a product." }),
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.success, false);
+  });
+});
+
+test("AI support returns a safe unavailable response when runtime times out", async () => {
+  await withServer({
+    env: { AI_SUPPORT_ENABLED: "true", AGENT_RUNTIME_URL: "https://agent.example", AGENT_SERVICE_TOKEN: "s".repeat(40), NODE_ENV: "test" },
+    fetchImpl: async (_url, options) => {
+      assert.ok(options.signal instanceof AbortSignal);
+      const error = new Error("simulated runtime timeout");
+      error.name = "AbortError";
+      throw error;
+    },
+  }, async (base) => {
+    const response = await fetch(`${base}/api/v1/ai/support/answer`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Please help me find a product." }),
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.success, false);
+  });
+});
