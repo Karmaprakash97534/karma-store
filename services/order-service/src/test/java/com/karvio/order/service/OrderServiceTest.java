@@ -304,4 +304,24 @@ class OrderServiceTest {
         verifyNoInteractions(repository);
     }
 
+
+    @Test
+    void paymentCallbackAcceptsConfiguredServiceTokenAndSynchronizesCapturedPayment() {
+        var controller = new InternalOrderPaymentController(service, "configured-service-secret");
+        var order = new OrderDocument("customer-1", null, List.of(), new BigDecimal("100.00"), java.time.Instant.now());
+        when(repository.findById("order-callback-valid")).thenReturn(Optional.of(order));
+        when(repository.transitionPaymentStatus(eq("order-callback-valid"),
+                eq(java.util.Set.of(OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.FAILED)),
+                eq(OrderPaymentStatus.CAPTURED), eq("pay_callback_1"))).thenReturn(true);
+
+        OrderDocument result = controller.synchronizePayment(
+                "order-callback-valid",
+                "configured-service-secret",
+                new OrderPaymentUpdateRequest("pay_callback_1", 10000, "INR", "CAPTURED"));
+
+        assertSame(order, result);
+        verify(repository).transitionPaymentStatus(eq("order-callback-valid"), any(),
+                eq(OrderPaymentStatus.CAPTURED), eq("pay_callback_1"));
+    }
+
 }
