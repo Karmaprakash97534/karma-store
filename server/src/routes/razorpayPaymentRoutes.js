@@ -291,4 +291,5 @@ router.post("/orders", async (req, res) => {
   }
 });
 
+router.validateCheckout = validateCheckout;
 module.exports = router;
