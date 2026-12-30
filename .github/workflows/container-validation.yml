@@ -1,0 +1,54 @@
+name: KARVIO container validation
+
+on:
+  pull_request:
+    paths:
+      - "compose.production.yaml"
+      - "server/**"
+      - "client/**"
+      - "admin-angular/**"
+      - "services/**"
+      - "infra/**"
+      - ".dockerignore"
+      - ".github/workflows/container-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "compose.production.yaml"
+      - "server/**"
+      - "client/**"
+      - "admin-angular/**"
+      - "services/**"
+      - "infra/**"
+      - ".dockerignore"
+
+jobs:
+  compose-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PUBLIC_HOSTNAME: karvio-ci.invalid
+      PUBLIC_BASE_URL: https://karvio-ci.invalid
+      MONGO_ROOT_USER: ciRoot
+      MONGO_ROOT_PASSWORD: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MONGO_LEGACY_USER: ciLegacy
+      MONGO_LEGACY_PASSWORD: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MONGO_IDENTITY_USER: ciIdentity
+      MONGO_IDENTITY_PASSWORD: 1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MONGO_ORDER_USER: ciOrder
+      MONGO_ORDER_PASSWORD: 2123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MONGO_PRODUCT_USER: ciProduct
+      MONGO_PRODUCT_PASSWORD: 3123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      KARVIO_JWT_SECRET: 4123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      PRODUCT_SERVICE_TOKEN: 5123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      ORDER_PAYMENT_SERVICE_TOKEN: 6123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      ADMIN_PASSWORD: CI-only-not-a-production-secret
+      ADMIN_JWT_SECRET: 7123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      SELLER_JWT_SECRET: 8123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        run: docker compose -f compose.production.yaml config --quiet
+      - name: Build all KARVIO containers
+        run: docker compose -f compose.production.yaml build --parallel
