@@ -2,6 +2,12 @@ const { getRazorpayTestCredentials } = require("./razorpaySecurity");
 
 const RAZORPAY_ORDERS_URL = "https://api.razorpay.com/v1/orders";
 
+function providerOutcomeError(message, outcomeUnknown = false) {
+  const error = new Error(message);
+  error.providerOutcomeUnknown = outcomeUnknown;
+  return error;
+}
+
 function validateOrderInput({ amountPaise, receipt, notes }) {
   if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
     throw new TypeError("Razorpay amount must be a positive integer in paise.");
@@ -59,21 +65,33 @@ async function createRazorpayOrder({
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    throw new Error("Razorpay order service is temporarily unavailable. Please retry safely.");
+    // A timeout or dropped connection does not prove that Razorpay rejected
+    // the request: the provider may have created the order before disconnect.
+    throw providerOutcomeError(
+      "Razorpay order result is unknown; reconcile the provider order before retrying.",
+      true
+    );
   }
 
   let payload;
   try {
     payload = await response.json();
   } catch {
-    throw new Error("Razorpay returned an invalid response.");
+    throw providerOutcomeError(
+      "Razorpay returned an unreadable response; reconcile the provider order before retrying.",
+      true
+    );
   }
 
   if (!response.ok) {
     const code = typeof payload?.error?.code === "string"
       ? payload.error.code.slice(0, 80)
       : "RAZORPAY_REQUEST_FAILED";
-    throw new Error(`Razorpay rejected the order request (${response.status}, ${code}).`);
+    const outcomeUnknown = response.status >= 500;
+    throw providerOutcomeError(
+      `Razorpay rejected the order request (${response.status}, ${code}).`,
+      outcomeUnknown
+    );
   }
 
   if (
@@ -84,7 +102,10 @@ async function createRazorpayOrder({
     payload.currency !== "INR" ||
     payload.receipt !== receipt.trim()
   ) {
-    throw new Error("Razorpay order response did not match the requested amount and receipt.");
+    throw providerOutcomeError(
+      "Razorpay order response did not match the request; reconcile the provider order before retrying.",
+      true
+    );
   }
 
   return {
