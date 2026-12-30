@@ -68,6 +68,8 @@ jobs:
           node --check server/src/models/BrandVerificationAudit.js
           node --check server/src/integration/brandVerification.integration.test.js
           node --check server/src/routes/orderRoutes.js
+          node --check server/src/routes/razorpayPaymentRoutes.js
+          node --check server/src/utils/razorpayPaymentRoutes.test.js
           node --check server/src/routes/sellerRoutes.js
           node --check server/src/routes/adminRoutes.js
           node --check server/src/routes/aiRoutes.js
