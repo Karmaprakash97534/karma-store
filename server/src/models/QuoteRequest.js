@@ -10,6 +10,7 @@ const quoteStatusHistorySchema = new mongoose.Schema({
 }, { _id: false });
 
 const quoteRequestSchema = new mongoose.Schema({
+  quoteBatchId: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
   productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true, index: true },
   sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
   productName: { type: String, required: true, trim: true, maxlength: 120 },
