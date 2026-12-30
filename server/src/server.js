@@ -10,6 +10,7 @@ const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const razorpayWebhookRoutes = require("./routes/razorpayWebhook");
+const aiRoutes = require("./routes/aiRoutes");
 const { getHealthStatus } = require("./utils/healthStatus");
 
 const app = express();
@@ -61,6 +62,7 @@ app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/ai", aiRoutes.createAiRouter());
 
 app.use((req, res) => res.status(404).json({ success: false, message: "API route not found" }));
 app.use((err, req, res, next) => {
