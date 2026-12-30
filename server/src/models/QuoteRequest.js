@@ -1,0 +1,21 @@
+const mongoose = require("mongoose");
+
+const quoteRequestSchema = new mongoose.Schema({
+  productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true, index: true },
+  sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
+  productName: { type: String, required: true, trim: true, maxlength: 120 },
+  requestedQuantity: { type: Number, required: true, min: 1, max: 1000000 },
+  buyerName: { type: String, required: true, trim: true, maxlength: 100 },
+  buyerEmail: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+  buyerPhone: { type: String, required: true, trim: true },
+  businessName: { type: String, default: "", trim: true, maxlength: 120 },
+  message: { type: String, default: "", trim: true, maxlength: 1000 },
+  status: { type: String, enum: ["Pending", "Contacted", "Quoted", "Accepted", "Declined"], default: "Pending", index: true },
+  quotedUnitPrice: { type: Number, default: null, min: 0 },
+  sellerNote: { type: String, default: "", maxlength: 1000 },
+  reviewedByAdminId: { type: String, default: "" },
+  reviewedAt: { type: Date, default: null },
+}, { timestamps: true });
+
+quoteRequestSchema.index({ createdAt: -1 });
+module.exports = mongoose.model("QuoteRequest", quoteRequestSchema);
