@@ -10,7 +10,7 @@ The repository currently contains:
 - Existing Express/Mongoose API that owns the current customer, seller, admin, catalogue and checkout flows.
 - Four Java 21 / Spring Boot services: API Gateway, Identity, Order and Product.
 
-The Java Identity and Order services are migration foundations, not replacements for the current live authentication and checkout. The gateway currently routes catalogue requests to Product Service and remaining marketplace routes to the Node API. In this VPS Compose configuration, the gateway deliberately sends **all existing customer API paths to the legacy Node API** until the Java catalogue has been populated and contract-tested. Identity and Order remain internal-only; do not expose them or switch customer traffic to them yet.
+The Java Identity, Order and Product services are migration foundations, not replacements for the current live marketplace flows. The gateway configuration defines a Java Product Service route, but this VPS Compose configuration deliberately overrides its product-service upstream to the legacy Node API, so **all existing customer API paths remain on the legacy Node API** during initial staging. The Java services remain internal-only; do not expose them or switch customer traffic to them until their data has been migrated and their API contracts, security and end-to-end behavior have been verified.
 
 MongoDB runs as a single-node replica set because the existing Node checkout uses MongoDB transactions. Each application gets its own database and least-privilege user. The Java service databases start empty; do not assume legacy customer/product/order records have been migrated into them.
 
