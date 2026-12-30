@@ -169,17 +169,16 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
     
     // Checkout attempts are limited per client IP after request validation.
-    // Five checkout attempts above reached the limiter; 15 more reach the
-    // configured limit of 20, and the next attempt must receive HTTP 429.
+    // Reset the limiter, allow 20 checkout attempts, then reject the 21st.
     const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
     const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
     await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
-    for (let attempt = 0; attempt < 15; attempt += 1) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
       const limited = await placeOrder({
         ...payload,
         items: [{ productId: String(product._id), quantity: 1, size: "M" }],
       });
-      assert.notEqual(limited.status, 429, `attempt ${attempt + 6} should remain within the limit`);
+      assert.notEqual(limited.status, 429, `attempt ${attempt + 1} should remain within the limit`);
     }
     const blockedCheckout = await placeOrder();
     assert.equal(blockedCheckout.status, 429);
