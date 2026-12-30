@@ -1,5 +1,5 @@
 export const marketplaceCategories = [
-  { name: "Company & Corporate Supplies", icon: "🏢", detail: "Bulk supplies for offices, IT teams & businesses", matches: ["stationery", "housekeeping", "it & office", "company products", "corporate supplies", "packaging", "office furniture", "industrial safety", "corporate gifting"] },
+  { name: "Company & Corporate Supplies", icon: "🏢", detail: "Bulk supplies for offices, IT teams & businesses", matches: ["company products", "corporate supplies", "packaging", "office furniture", "industrial safety", "corporate gifting"] },
   { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "women's fashion", "men's fashion", "t-shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "accessories", "watches", "bags"] },
   { name: "Electronics", icon: "🎧", detail: "Electronics, audio & gadgets", matches: ["electronics", "audio", "gadgets"] },
   { name: "Mobile Phones", icon: "📱", detail: "Smartphones, chargers & mobile accessories", matches: ["mobile phones", "mobiles", "smartphones", "mobile accessories"] },
