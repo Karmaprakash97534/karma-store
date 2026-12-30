@@ -43,7 +43,7 @@ Generate the MongoDB replica-set keyfile. The Mongo image's mongodb user uses UI
 mkdir -p infra/mongo
 openssl rand -base64 756 > infra/mongo/replica.key
 sudo chown 999:999 infra/mongo/replica.key
-chmod 400 infra/mongo/replica.key
+sudo chmod 400 infra/mongo/replica.key
 ```
 
 Edit `.env` on the VPS. Use unique random hexadecimal values for every database password and service secret; hexadecimal values avoid URI-encoding problems in MongoDB connection strings. Generate values with `openssl rand -hex 32`. Never commit `.env`, the replica keyfile, database dumps, or credentials. Do not send secrets in chat or issue comments.
