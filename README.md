@@ -32,6 +32,15 @@ The deployed URLs may change as hosting is updated. A successful health response
 - View customer orders and update order statuses.
 - Admin APIs use short-lived signed Bearer JWT authentication. Configure strong admin credentials and JWT secrets before deployment.
 
+### B2B business buying — React + Express + MongoDB
+- Dedicated business catalogue at `/business` for products enabled for wholesale.
+- Product-level wholesale price and minimum order quantity (MOQ), with GST rate and HSN metadata.
+- Business quote requests capture buyer contact details, optional GSTIN, purchase-order reference, requested quantity and message.
+- Admin quotation queue at `/admin/quotes`, protected by admin Bearer-token authentication.
+- Quote status progression is enforced (`Pending` → `Contacted` → `Quoted` → `Accepted` or `Declined`), with an audit timeline for status changes.
+- Quote requests are rate-limited; invalid GSTIN formats and oversized purchase-order references are rejected. GSTIN format validation is not a government GST registration lookup.
+- Demo corporate catalogue entries are not supplier-verified and may have zero stock. Confirm supplier, price, GST, image rights and inventory before accepting orders.
+
 ## Technology stack
 
 | Layer | Technologies |
@@ -164,7 +173,7 @@ The current deployment guide covers the React storefront on Vercel and the Expre
 
 - Checkout currently supports **Cash on Delivery only**. Razorpay or another online payment gateway is not implemented.
 - Replace shared admin-password access with proper identity, role-based permissions, secure sessions/tokens, MFA where appropriate, rate limiting, and audit logs.
-- Add production-grade customer accounts, password recovery, and account security.
+- Add production-grade customer and B2B buyer accounts, secure password recovery, and private buyer quotation history. Buyer activation requires a configured email/SMS delivery provider.
 - Complete returns/refunds, shipping-provider integration, transactional notifications, seller payouts, and marketplace dispute workflows.
 - Add end-to-end automated tests for critical customer, seller, and admin journeys.
 - Move product media to controlled, licensed assets/object storage for production.
