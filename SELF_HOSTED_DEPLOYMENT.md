@@ -76,8 +76,8 @@ The current production MongoDB URI is held in the existing hosting environment a
 2. Take a consistent source backup with MongoDB Database Tools from a secure machine. Encrypt it before moving it.
 3. Restore the backup into the isolated VPS staging database and verify collection counts, indexes, representative documents, and application-level reads.
 4. Keep the existing database as the source of truth until the migration window. Do not run both production APIs with independent writable copies.
-5. Before final sync, schedule a maintenance window and implement/verify a checkout write-freeze mechanism. The current application does not yet have a documented maintenance toggle, so this is a cutover blocker.
-6. Freeze new order/payment writes, take the final source dump, restore into the VPS database, verify counts and critical records, then run smoke tests.
+5. Before final sync, schedule a maintenance window and audit every business-data write route. `CHECKOUT_MAINTENANCE_MODE=true` currently blocks only the public COD order-creation endpoint (`POST /api/v1/orders`). It does **not** freeze customer return requests, admin order/status/return updates, seller/admin/product mutations, or any future payment-intent route. The current Express server mounts the Razorpay webhook separately; keep verified provider webhooks available during a freeze so payment events are not lost.
+6. Do not treat the current checkout switch as a complete marketplace write-freeze. Before cutover, add and test route-specific maintenance protection for all intended business writes while preserving health/read routes and signed payment webhooks. If payment initiation is added or enabled, freeze it independently. Then take the final source dump, restore into the VPS database, verify counts and critical records, and run smoke tests.
 7. Keep Java Identity/Order/Product databases separate. Their migration is a separate project with schema mapping, duplicate handling, backfill and reconciliation; do not copy legacy documents blindly into them.
 
 Use `mongodump` and `mongorestore` from MongoDB Database Tools. Restore only into a new empty staging database during rehearsal. Never use a destructive restore flag against the live source.
@@ -120,7 +120,7 @@ Rollback is not simply a DNS flip after new orders have been accepted: that coul
 
 ## 8. Current blockers / next engineering tasks
 
-- Validate the checkout maintenance switch against every payment/order-intent path before treating it as a complete marketplace write-freeze.
+- Extend and test the limited COD checkout switch into a complete, route-audited business-write freeze; preserve signed Razorpay webhook processing and explicitly test payment reconciliation.
 - Verify Docker builds and Compose startup in CI, including Mongo replica-set initialization and all Java service health endpoints.
 - Reconcile the current Vercel/Render environment variables and source MongoDB version without exposing secrets.
 - Perform a real staging backup/restore and full customer/seller/admin E2E run.
