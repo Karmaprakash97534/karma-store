@@ -23,8 +23,8 @@ const CART_KEY = "karvioCart";
 
 function getProductFallbackImage(category = "") {
   const value = String(category).toLowerCase();
-  if (value.includes("elect")) return "/images/electronics-product.svg";
-  if (value.includes("home") || value.includes("kitchen")) return "/images/home-product.svg";
+  if (value.includes("elect") || value.includes("mobile") || value.includes("laptop") || value.includes("computer") || value.includes("it & office")) return "/images/electronics-product.svg";
+  if (value.includes("home") || value.includes("kitchen") || value.includes("housekeeping") || value.includes("cleaning") || value.includes("stationery")) return "/images/home-product.svg";
   if (value.includes("beauty")) return "/images/beauty-product.svg";
   if (value.includes("sport") || value.includes("fitness")) return "/images/sports-product.svg";
   return "/images/fashion-product.svg";
@@ -32,12 +32,16 @@ function getProductFallbackImage(category = "") {
 
 const marketplaceCategories = [
   { name: "Fashion", icon: "👕", detail: "Clothing, shoes & accessories", matches: ["fashion", "women's fashion", "men's fashion", "t-shirts", "shirts", "jeans", "hoodies", "sweatshirts", "trousers", "shoes", "accessories", "watches", "bags"] },
-  { name: "Electronics", icon: "🎧", detail: "Mobiles, audio & gadgets", matches: ["electronics", "mobiles", "audio", "computers", "accessories"] },
+  { name: "Electronics", icon: "🎧", detail: "Electronics, audio & gadgets", matches: ["electronics", "audio", "gadgets"] },
+  { name: "Mobile Phones", icon: "📱", detail: "Smartphones, chargers & mobile accessories", matches: ["mobile phones", "mobiles", "smartphones", "mobile accessories"] },
+  { name: "Laptops", icon: "💻", detail: "Laptops, computers & accessories", matches: ["laptops", "computers", "computer accessories"] },
+  { name: "IT & Office Products", icon: "🖨️", detail: "IT equipment, printers & office technology", matches: ["it & office", "it products", "office products", "office equipment", "networking"] },
+  { name: "Stationery", icon: "✏️", detail: "Paper, pens, notebooks & school supplies", matches: ["stationery", "books", "school supplies"] },
+  { name: "Housekeeping & Cleaning", icon: "🧹", detail: "Cleaning chemicals, tools & facility supplies", matches: ["housekeeping", "cleaning", "cleaning supplies", "facility supplies"] },
   { name: "Home & Kitchen", icon: "🏠", detail: "Home, decor & appliances", matches: ["home & kitchen", "home", "kitchen", "furniture", "appliances", "decor"] },
   { name: "Beauty", icon: "✨", detail: "Skincare & personal care", matches: ["beauty", "skincare", "makeup", "personal care"] },
   { name: "Sports", icon: "🏃", detail: "Fitness & outdoor gear", matches: ["sports", "fitness", "outdoor"] },
   { name: "Toys & Baby", icon: "🧸", detail: "Toys, baby & learning", matches: ["toys & baby", "toys", "baby", "kids"] },
-  { name: "Books", icon: "📚", detail: "Books & stationery", matches: ["books", "stationery"] },
   { name: "Grocery", icon: "🛒", detail: "Daily essentials", matches: ["grocery", "groceries", "daily essentials"] },
 ];
 
@@ -418,7 +422,7 @@ function StoreApp() {
 
       <div className="category-ribbon" aria-label="Shop categories">
         <a href="#categories">All categories</a>
-        {marketplaceCategories.slice(0, 6).map((category) => (
+        {marketplaceCategories.map((category) => (
           <button key={category.name} type="button" onClick={() => {
             setSelectedCategory(category.name);
             document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
