@@ -57,7 +57,7 @@ function createAiRouter(options = {}) {
       return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
     }
 
-    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").replace(/\\/+$/, "");
+    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").replace(/\/+$/, "");
     const serviceToken = String(env.AGENT_SERVICE_TOKEN || "");
     if (!runtimeUrl || serviceToken.length < 32 || typeof fetchImpl !== "function") {
       return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
