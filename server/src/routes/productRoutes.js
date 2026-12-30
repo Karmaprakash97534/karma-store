@@ -5,6 +5,7 @@ const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
+const { selectTopK } = require("../utils/productDiscovery");
 
 const router = express.Router();
 
@@ -258,6 +259,23 @@ router.get("/suggestions", async (req, res, next) => {
     next(error);
   }
 });
+// DSA: bounded min-heap selects the newest in-stock products without sorting the full result set.
+router.get("/discovery/new-arrivals", async (req, res, next) => {
+  try {
+    const requestedLimit = Number.parseInt(req.query.limit, 10) || 8;
+    const limit = Math.min(Math.max(requestedLimit, 1), 20);
+    const products = await Product.find({
+      active: true,
+      stock: { $gt: 0 },
+      approvalStatus: { $in: ["approved", null] },
+    }).select("name slug category brand price image stock createdAt").lean();
+    const newArrivals = selectTopK(products, limit, (product) => new Date(product.createdAt).getTime());
+    return res.json({ success: true, count: newArrivals.length, products: newArrivals });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true, approvalStatus: { $in: ["approved", null] } }).sort({ createdAt: -1 }).lean();
