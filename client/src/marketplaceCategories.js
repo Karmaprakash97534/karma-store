@@ -16,7 +16,7 @@ export const marketplaceCategories = [
 ];
 
 export function normalizeMarketplaceCategory(value = "") {
-  return String(value).trim().toLowerCase().replace(/\\s+/g, " ");
+  return String(value).trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 export function getMarketplaceCategories() {
