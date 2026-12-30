@@ -139,6 +139,12 @@ function ProductDetail() {
                 <h1>{product.name}</h1>
                 <ProductRating product={product} />
                 <div className="product-detail-price">₹{Number(product.price || 0).toLocaleString("en-IN")}</div>
+                {product.wholesaleEnabled && Number.isFinite(Number(product.wholesalePrice)) && product.wholesalePrice !== null && (
+                  <div className="product-wholesale-offer" style={{ margin: "10px 0", padding: "12px 14px", border: "1px solid #c9ddf8", borderRadius: 10, background: "#f2f7ff" }}>
+                    <strong>Business / bulk price: ₹{Number(product.wholesalePrice).toLocaleString("en-IN")} per unit</strong>
+                    <p style={{ margin: "5px 0 0", fontSize: 13, color: "#526174" }}>Minimum order: {Number(product.minimumOrderQuantity || 1).toLocaleString("en-IN")} units. Contact the seller to confirm bulk availability and final quotation.</p>
+                  </div>
+                )}
                 <p className={hasStock ? "product-detail-stock in-stock" : "product-detail-stock out-stock"}>
                   {hasStock ? `✓ In stock · ${product.stock} available` : "Currently out of stock"}
                 </p>
@@ -181,7 +187,7 @@ function ProductDetail() {
                   {product.sourceUrl && <a href={product.sourceUrl} target="_blank" rel="noreferrer">View brand product listing ↗</a>}
                 </section>
               )}
-              <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{hasStock ? "In stock" : "Out of stock"}</dd></div></dl>
+              <dl><div><dt>Category</dt><dd>{product.category || "—"}</dd></div><div><dt>Brand</dt><dd>{product.brand || "Not specified"}</dd></div><div><dt>Availability</dt><dd>{hasStock ? "In stock" : "Out of stock"}</dd></div><div><dt>GST rate</dt><dd>{Number(product.gstRate || 0)}%</dd></div>{product.hsnCode && <div><dt>HSN code</dt><dd>{product.hsnCode}</dd></div>}</dl>
             </section>
             {related.length > 0 && <section className="related-products"><div className="related-heading"><div><p className="product-detail-kicker">MORE TO DISCOVER</p><h2>Similar products</h2></div><a href="/#products">View all products →</a></div><div className="related-product-grid">{related.map((item) => <a className="related-product-card" key={item._id} href={`/product/${encodeURIComponent(item.slug || item._id)}`}><img src={getProductImage(item)} alt={item.name} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(item.category); }} /><span>{item.category}</span><strong>{item.name}</strong><b>₹{Number(item.price || 0).toLocaleString("en-IN")}</b></a>)}</div></section>}
           </>
