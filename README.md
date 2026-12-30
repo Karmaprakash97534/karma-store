@@ -158,6 +158,7 @@ npm test --workspace server
 - Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_JWT_SECRET` to a cryptographically random secret of at least 32 bytes. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` and store it only in Render environment variables or your local `.env`.
 - Seller access uses `SELLER_JWT_SECRET`; keep it separate from `ADMIN_JWT_SECRET` and make it at least 32 bytes.
 - Admin and seller login throttling uses atomic counters in MongoDB with a TTL index, so limits are shared across backend instances that use the same database. Successful authentication clears the corresponding IP counter. Add security-event audit logging, account-level protections, and MFA before handling high-value production operations.
+- Production AI support throttling uses Upstash Redis REST with an atomic Lua counter. Configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as server-only Render environment variables before enabling `AI_SUPPORT_ENABLED=true`. If either value is missing or Redis is unavailable, the AI support endpoint fails closed with HTTP 503. Do not expose these values in Vite/client variables or commit them to source control. Local/non-production development may use the MongoDB-backed limiter.
 - Configure production CORS to the exact deployed frontend origin.
 - Use a dedicated least-privilege database user and backups.
 - Add a payment provider only through a server-side integration; the current checkout supports COD only.
