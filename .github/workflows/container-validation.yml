@@ -65,21 +65,21 @@ jobs:
         run: |
           ready=false
           for attempt in $(seq 1 60); do
-            if timeout 15s docker compose exec -T api-gateway curl -fsS http://127.0.0.1:8082/actuator/health >/dev/null 2>&1; then
+            if timeout 15s docker compose -f compose.production.yaml exec -T api-gateway curl -fsS http://127.0.0.1:8082/actuator/health >/dev/null 2>&1; then
               ready=true
               break
             fi
             sleep 5
           done
           if [ "$ready" != "true" ]; then
-            docker compose ps
-            docker compose logs --no-color --tail=120
+            docker compose -f compose.production.yaml ps
+            docker compose -f compose.production.yaml logs --no-color --tail=120
             echo "API Gateway did not become healthy."
             exit 1
           fi
-          timeout 30s docker compose exec -T api-gateway curl -fsS http://127.0.0.1:8082/api/v1/health
-          timeout 30s docker compose exec -T web wget -qO- http://127.0.0.1:8080/ | grep -qi '<html'
-          timeout 30s docker compose exec -T web wget -qO- http://127.0.0.1:8080/staff/ | grep -qi '<html'
+          timeout 30s docker compose -f compose.production.yaml exec -T api-gateway curl -fsS http://127.0.0.1:8082/api/v1/health
+          timeout 30s docker compose -f compose.production.yaml exec -T web wget -qO- http://127.0.0.1:8080/ | grep -qi '<html'
+          timeout 30s docker compose -f compose.production.yaml exec -T web wget -qO- http://127.0.0.1:8080/staff/ | grep -qi '<html'
       - name: Stop KARVIO stack and remove ephemeral volumes
         if: always()
         run: docker compose -f compose.production.yaml down --volumes --remove-orphans
