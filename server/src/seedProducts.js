@@ -1137,7 +1137,7 @@ const products = [
     wholesaleEnabled: true,
     wholesalePrice: 799,
     minimumOrderQuantity: 10,
-    image: "https://images.unsplash.com/photo-1455390582262-044c?auto=format&fit=crop&w=900&q=85",
+    image: "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=900&q=85",
     sizes: ["One Size"],
     stock: 0,
     active: true,
