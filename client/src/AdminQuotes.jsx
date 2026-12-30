@@ -2,6 +2,13 @@ import { useState } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://karma-store-api-9z8m.onrender.com")).replace(/\/+$/, "");
 const API = API_BASE + "/api/v1/quotes";
+const NEXT_STATUSES = {
+  Pending: ["Contacted", "Declined"],
+  Contacted: ["Quoted", "Declined"],
+  Quoted: ["Accepted", "Declined"],
+  Accepted: [],
+  Declined: [],
+};
 
 export default function AdminQuotes() {
   const [password, setPassword] = useState("");
@@ -42,9 +49,9 @@ export default function AdminQuotes() {
       {items.length === 0 && !busy ? <p>No quotation requests found.</p> : items.map(item => <article key={item._id} style={{ border: "1px solid #dce2eb", borderRadius: 12, padding: 18, margin: "12px 0" }}>
         <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}><h2 style={{ margin: 0 }}>{item.productName}</h2><strong>{item.status}</strong></div>
         <p><b>Buyer:</b> {item.buyerName} · {item.buyerEmail} · {item.buyerPhone}</p><p><b>Business:</b> {item.businessName || "Not provided"} · <b>Quantity:</b> {item.requestedQuantity}</p><p><b>GSTIN:</b> {item.buyerGstin || "Not provided"} · <b>PO reference:</b> {item.purchaseOrderReference || "Not provided"}</p><p><b>Request:</b> {item.message || "No additional details"}</p><p><small>Received: {new Date(item.createdAt).toLocaleString("en-IN")}</small></p>
-        {Array.isArray(item.statusHistory) && item.statusHistory.length > 0 && <section aria-label="Quotation status history" style={{ margin: "12px 0", padding: 12, background: "#f7f9fc", borderRadius: 8 }}><h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Status history</h3><ol style={{ margin: 0, paddingLeft: 20 }}>{item.statusHistory.map((entry, index) => <li key={index} style={{ margin: "6px 0" }}><b>{entry.fromStatus} → {entry.toStatus}</b> · <small>{entry.changedAt ? new Date(entry.changedAt).toLocaleString("en-IN") : "Time unavailable"}</small>{entry.note && <div>{entry.note}</div>}{entry.quotedUnitPrice !== null && entry.quotedUnitPrice !== undefined && <small>Issued unit price: ₹{Number(entry.quotedUnitPrice).toLocaleString("en-IN")}</small>}</li>)}</ol></section>}
+        {Array.isArray(item.statusHistory) && item.statusHistory.length > 0 && <section aria-label="Quotation status history" style={{ margin: "12px 0", padding: 12, background: "#f7f9fc", borderRadius: 8 }}><h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Status history</h3><ol style={{ margin: 0, paddingLeft: 20 }}>{item.statusHistory.map((entry, index) => <li key={index} style={{ margin: "6px 0" }}><b>{entry.fromStatus} → {entry.toStatus}</b> · <small>{entry.changedAt ? new Date(entry.changedAt).toLocaleString("en-IN") : "Time unavailable"}</small><div><small>Admin ID: {entry.changedByAdminId || "Unavailable"}</small></div>{entry.note && <div>{entry.note}</div>}{entry.quotedUnitPrice !== null && entry.quotedUnitPrice !== undefined && <small>Issued unit price: ₹{Number(entry.quotedUnitPrice).toLocaleString("en-IN")}</small>}</li>)}</ol></section>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}><label>Quoted unit price (₹)<input type="number" min="0" step="0.01" value={prices[item._id] ?? item.quotedUnitPrice ?? ""} onChange={e => setPrices(v => ({ ...v, [item._id]: e.target.value }))} style={{ display: "block", width: "100%", padding: 9 }} /></label><label>Admin / seller note<textarea rows="2" value={notes[item._id] ?? item.sellerNote ?? ""} onChange={e => setNotes(v => ({ ...v, [item._id]: e.target.value }))} style={{ display: "block", width: "100%", padding: 9 }} /></label></div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>{["Contacted", "Quoted", "Accepted", "Declined"].map(value => <button key={value} disabled={busy} onClick={() => update(item, value)}>{value}</button>)}</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>{(NEXT_STATUSES[item.status] || []).map(value => <button key={value} disabled={busy} onClick={() => update(item, value)}>{value}</button>)}</div>
       </article>)}
     </>}
     {busy && <p>Loading...</p>}{error && <p role="alert" style={{ color: "#b42318" }}>{error}</p>}{notice && <p role="status">{notice}</p>}
