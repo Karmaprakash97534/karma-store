@@ -76,15 +76,15 @@ router.patch("/admin/:id", requireAdmin, async (req, res) => {
     if (!canTransitionQuoteStatus(existing.status, status)) {
       return res.status(409).json({ success: false, message: `Quote cannot move from ${existing.status} to ${status}.` });
     }
-    // Include the current status in the update filter so concurrent admin actions
-    // cannot overwrite a newer transition.
+    const reviewedAt = new Date();
     const request = await QuoteRequest.findOneAndUpdate(
       { _id: req.params.id, status: existing.status },
       buildQuoteStatusUpdate(status, {
+        currentStatus: existing.status,
         sellerNote: note,
         quotedUnitPrice,
         adminId: req.admin.id,
-        reviewedAt: new Date(),
+        reviewedAt,
       }),
       { new: true, runValidators: true }
     );
