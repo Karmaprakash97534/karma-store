@@ -18,7 +18,7 @@ export default function RequestQuote({ product }) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to submit your quotation request.");
       setSuccess(data.message || "Your bulk quotation request has been submitted. KARVIO will contact you.");
-      setForm({ buyerName: "", buyerEmail: "", buyerPhone: "", businessName: "", quantity: String(minimum), message: "" });
+      setForm({ buyerName: "", buyerEmail: "", buyerPhone: "", businessName: "", buyerGstin: "", purchaseOrderReference: "", quantity: String(minimum), message: "" });
     } catch (err) { setError(err.message || "Request failed. Please try again."); }
     finally { setBusy(false); }
   }
