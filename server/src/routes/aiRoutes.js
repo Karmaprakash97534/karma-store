@@ -151,14 +151,14 @@ function createAiRouter({
       return res.status(400).json({ success: false, message: "Enter a message between 3 and 1000 characters." });
     }
 
-    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").trim().replace(/\\/+$/, "");
+    const runtimeUrl = String(env.AGENT_RUNTIME_URL || "").trim().replace(/\/+$/, "");
     const serviceToken = String(env.AGENT_SERVICE_TOKEN || "").trim();
     if (!runtimeUrl || serviceToken.length < 32) {
       return res.status(503).json({ success: false, message: "AI support is temporarily unavailable." });
     }
 
     const clientKey = req.ip || req.socket.remoteAddress || "unknown";
-    const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\\/+$/, "");
+    const redisUrl = String(env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/+$/, "");
     const redisToken = String(env.UPSTASH_REDIS_REST_TOKEN || "").trim();
     const supportWindow = 60_000;
     const supportLimit = 10;
