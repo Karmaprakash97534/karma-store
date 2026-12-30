@@ -7,6 +7,7 @@ const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { canTransitionOrderStatus } = require("../utils/orderStatus");
+const checkoutMaintenance = require("../middleware/checkoutMaintenance");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 
 const router = express.Router();
@@ -61,7 +62,7 @@ async function checkCheckoutRateLimit(req, res) {
   }
 }
 
-router.post("/", async (req, res) => {
+router.post("/", checkoutMaintenance, async (req, res) => {
   const {
     customerName,
     phone,

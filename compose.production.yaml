@@ -1,0 +1,206 @@
+name: karvio
+
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["mongod", "--replSet=rs0", "--bind_ip_all", "--auth", "--keyFile", "/run/secrets/replica.key"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?Set MONGO_ROOT_USER in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
+    volumes:
+      - mongo_data:/data/db
+      - ./infra/mongo/replica.key:/run/secrets/replica.key:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+    mem_limit: 3g
+
+  mongo-init:
+    image: mongo:8.0
+    entrypoint: ["sh", "/scripts/init-mongo.sh"]
+    environment:
+      MONGO_ADMIN_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongo:27017/admin?authSource=admin
+      MONGO_LEGACY_USER: ${MONGO_LEGACY_USER:?}
+      MONGO_LEGACY_PASSWORD: ${MONGO_LEGACY_PASSWORD:?}
+      MONGO_IDENTITY_USER: ${MONGO_IDENTITY_USER:?}
+      MONGO_IDENTITY_PASSWORD: ${MONGO_IDENTITY_PASSWORD:?}
+      MONGO_ORDER_USER: ${MONGO_ORDER_USER:?}
+      MONGO_ORDER_PASSWORD: ${MONGO_ORDER_PASSWORD:?}
+      MONGO_PRODUCT_USER: ${MONGO_PRODUCT_USER:?}
+      MONGO_PRODUCT_PASSWORD: ${MONGO_PRODUCT_PASSWORD:?}
+    volumes:
+      - ./infra/mongo/init-mongo.sh:/scripts/init-mongo.sh:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  legacy-api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      TRUST_PROXY: "loopback, linklocal, uniquelocal"
+      MONGODB_URI: mongodb://${MONGO_LEGACY_USER}:${MONGO_LEGACY_PASSWORD}@mongo:27017/karvio_legacy?authSource=karvio_legacy&replicaSet=rs0
+      CLIENT_URL: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL in .env}
+      CHECKOUT_MAINTENANCE_MODE: ${CHECKOUT_MAINTENANCE_MODE:-false}
+      BUSINESS_WRITE_FREEZE: ${BUSINESS_WRITE_FREEZE:-false}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:?}
+      SELLER_JWT_SECRET: ${SELLER_JWT_SECRET:?}
+      RAZORPAY_MODE: ${RAZORPAY_MODE:-test}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    mem_limit: 768m
+
+  product-service:
+    build:
+      context: ./services/product-service
+      dockerfile: Dockerfile
+    environment:
+      SERVER_PORT: 8081
+      PRODUCT_MONGODB_URI: mongodb://${MONGO_PRODUCT_USER}:${MONGO_PRODUCT_PASSWORD}@mongo:27017/karvio_catalogue?authSource=karvio_catalogue&replicaSet=rs0
+      PRODUCT_SERVICE_TOKEN: ${PRODUCT_SERVICE_TOKEN:?}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    mem_limit: 768m
+
+  identity-service:
+    build:
+      context: ./services/identity-service
+      dockerfile: Dockerfile
+    environment:
+      SERVER_PORT: 8083
+      IDENTITY_MONGODB_URI: mongodb://${MONGO_IDENTITY_USER}:${MONGO_IDENTITY_PASSWORD}@mongo:27017/karvio_identity?authSource=karvio_identity&replicaSet=rs0
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    mem_limit: 768m
+
+  order-service:
+    build:
+      context: ./services/order-service
+      dockerfile: Dockerfile
+    environment:
+      PORT: 8084
+      ORDER_MONGODB_URI: mongodb://${MONGO_ORDER_USER}:${MONGO_ORDER_PASSWORD}@mongo:27017/karvio_orders?authSource=karvio_orders&replicaSet=rs0
+      KARVIO_JWT_SECRET: ${KARVIO_JWT_SECRET:?}
+      PRODUCT_SERVICE_URL: http://product-service:8081
+      PRODUCT_SERVICE_TOKEN: ${PRODUCT_SERVICE_TOKEN:?}
+      ORDER_PAYMENT_SERVICE_TOKEN: ${ORDER_PAYMENT_SERVICE_TOKEN:?}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      product-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    mem_limit: 768m
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    environment:
+      PORT: 8082
+      # Keep the current live API as the owner of catalogue, checkout, seller and admin data.
+      # The Java Product Service remains isolated until its catalogue is migrated and verified.
+      KARVIO_PRODUCT_SERVICE_URI: http://legacy-api:5000
+      KARVIO_LEGACY_API_URI: http://legacy-api:5000
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
+    depends_on:
+      legacy-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    mem_limit: 768m
+
+  admin-portal:
+    build:
+      context: ./admin-angular
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 128m
+
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      args:
+        VITE_API_URL: /
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      admin-portal:
+        condition: service_started
+    restart: unless-stopped
+    mem_limit: 128m
+
+  edge:
+    image: caddy:2-alpine
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set a real DNS hostname in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+    restart: unless-stopped
+    mem_limit: 128m
+
+volumes:
+  mongo_data:
+  caddy_data:
+  caddy_config:

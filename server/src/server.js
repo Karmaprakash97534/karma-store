@@ -9,14 +9,16 @@ const productRoutes = require("./routes/productRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const sellerRoutes = require("./routes/sellerRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 const razorpayWebhookRoutes = require("./routes/razorpayWebhook");
 const { getHealthStatus } = require("./utils/healthStatus");
+const businessWriteFreeze = require("./middleware/businessWriteFreeze");
 
 const app = express();
 
-// Render forwards requests through one trusted reverse-proxy hop.
-// Use the original client IP for seller authentication rate limiting.
-app.set("trust proxy", 1);
+// The default matches the current managed host. Self-hosted Compose sets private
+// proxy ranges so rate limits use the original client IP.
+app.set("trust proxy", process.env.TRUST_PROXY || 1);
 const configuredOrigins = (process.env.CLIENT_URL || "")
   .split(",")
   .map((origin) => origin.trim().replace(/\/+$/, ""))
@@ -57,10 +59,15 @@ app.get("/api/v1/health", (req, res) => {
   res.status(health.httpStatus).json(health.body);
 });
 
+// Global migration freeze: webhook is mounted above with raw-body signature
+// verification, and health/read-only routes remain available.
+app.use("/api/v1", businessWriteFreeze);
+
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/ai", aiRoutes.createAiRouter());
 
 app.use((req, res) => res.status(404).json({ success: false, message: "API route not found" }));
 app.use((err, req, res, next) => {

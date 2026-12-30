@@ -22,3 +22,9 @@ yarn-error.log*
 # Keep safe environment templates in version control
 !.env.example
 !**/.env.example
+
+# Self-hosted deployment secrets and data
+infra/mongo/replica.key
+backups/
+*.archive
+*.archive.gz

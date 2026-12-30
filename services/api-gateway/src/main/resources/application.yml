@@ -14,11 +14,11 @@ spring:
               uri: ${KARVIO_PRODUCT_SERVICE_URI:http://localhost:8081}
               predicates:
                 - Path=/api/v1/products/**
-            # Existing Node API remains the owner of order, seller, admin and health routes.
+            # Existing Node API remains the owner of marketplace, AI, payment and health routes.
             - id: legacy-marketplace-api
               uri: ${KARVIO_LEGACY_API_URI:http://localhost:5000}
               predicates:
-                - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/health
+                - Path=/api/v1/orders/**,/api/v1/sellers/**,/api/v1/admin/**,/api/v1/payments/**,/api/v1/health,/api/v1/ai/**
 
 management:
   endpoints:
