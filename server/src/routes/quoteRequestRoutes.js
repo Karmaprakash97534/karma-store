@@ -81,8 +81,11 @@ router.patch("/admin/:id", requireAdmin, async (req, res) => {
     const request = await QuoteRequest.findOneAndUpdate(
       { _id: req.params.id, status: existing.status },
       { $set: {
-        status, sellerNote: note, quotedUnitPrice: status === "Quoted" ? quotedUnitPrice : null,
-        reviewedByAdminId: String(req.admin.id), reviewedAt: new Date(),
+        status,
+        sellerNote: note,
+        ...(status === "Quoted" ? { quotedUnitPrice } : {}),
+        reviewedByAdminId: String(req.admin.id),
+        reviewedAt: new Date(),
       } },
       { new: true, runValidators: true }
     );
