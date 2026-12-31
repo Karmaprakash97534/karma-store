@@ -89,4 +89,11 @@ async function startServer() {
   }
 }
 
-startServer();
+
+// Export the Express app for Vercel serverless functions and integration tests.
+module.exports = app;
+
+// Start a persistent HTTP listener only when this file is run directly.
+if (require.main === module) {
+  startServer();
+}
