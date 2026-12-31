@@ -59,6 +59,10 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     // before any transaction, stock reservation, or order write is attempted.
     const malformedPayloads = [
       { ...payload, customerName: 123 },
+      { ...payload, customerName: "N".repeat(121) },
+      { ...payload, shippingAddress: "A".repeat(301) },
+      { ...payload, city: "C".repeat(101) },
+      { ...payload, state: "S".repeat(101) },
       { ...payload, phone: 9876543210 },
       { ...payload, phone: { value: "9876543210" } },
       { ...payload, pincode: 500001 },

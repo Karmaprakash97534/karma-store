@@ -73,11 +73,11 @@ router.post("/", async (req, res) => {
   } = req.body || {};
 
   if (
-    typeof customerName !== "string" || !customerName.trim() ||
+    typeof customerName !== "string" || !customerName.trim() || customerName.trim().length > 120 ||
     typeof phone !== "string" || !phone.trim() ||
-    typeof shippingAddress !== "string" || !shippingAddress.trim() ||
-    typeof city !== "string" || !city.trim() ||
-    typeof state !== "string" || !state.trim() ||
+    typeof shippingAddress !== "string" || !shippingAddress.trim() || shippingAddress.trim().length > 300 ||
+    typeof city !== "string" || !city.trim() || city.trim().length > 100 ||
+    typeof state !== "string" || !state.trim() || state.trim().length > 100 ||
     typeof pincode !== "string" || !pincode.trim()
   ) {
     return res.status(400).json({
