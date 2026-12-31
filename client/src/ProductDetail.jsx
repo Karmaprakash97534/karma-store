@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
 import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
@@ -52,14 +52,51 @@ function ProductDetail() {
   const [notice, setNotice] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
   const [zoomOpen, setZoomOpen] = useState(false);
+  const zoomTriggerRef = useRef(null);
+  const zoomDialogRef = useRef(null);
 
   useEffect(() => {
     if (!zoomOpen) return undefined;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeButton = zoomDialogRef.current?.querySelector(".product-image-zoom-close");
+    closeButton?.focus();
+
     function handleZoomKeyDown(event) {
-      if (event.key === "Escape") setZoomOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setZoomOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = zoomDialogRef.current?.querySelectorAll(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable?.length) {
+        event.preventDefault();
+        zoomDialogRef.current?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
+
     window.addEventListener("keydown", handleZoomKeyDown);
-    return () => window.removeEventListener("keydown", handleZoomKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleZoomKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      zoomTriggerRef.current?.focus();
+    };
   }, [zoomOpen]);
 
   useEffect(() => {
@@ -135,7 +172,7 @@ function ProductDetail() {
             <section className="product-detail-layout">
               <div className="product-detail-gallery">
                 <div className="product-detail-main-image">
-                  <button className="product-detail-zoom-trigger" type="button" onClick={() => setZoomOpen(true)} aria-label="Zoom product image">
+                  <button ref={zoomTriggerRef} className="product-detail-zoom-trigger" type="button" onClick={() => setZoomOpen(true)} aria-label="Zoom product image">
                     <img src={image} alt={product.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
                   </button>
                   <span className="product-detail-zoom-hint">Click image to zoom</span>
@@ -205,7 +242,7 @@ function ProductDetail() {
         )}
       </main>
       {zoomOpen && product && (
-        <div className="product-image-zoom" role="dialog" aria-modal="true" aria-label={product.name + " image viewer"} onMouseDown={(event) => { if (event.target === event.currentTarget) setZoomOpen(false); }}>
+        <div ref={zoomDialogRef} className="product-image-zoom" role="dialog" aria-modal="true" aria-label={product.name + " image viewer"} tabIndex={-1} onMouseDown={(event) => { if (event.target === event.currentTarget) setZoomOpen(false); }}>
           <button type="button" className="product-image-zoom-close" onClick={() => setZoomOpen(false)} aria-label="Close image zoom">×</button>
           <img src={image} alt={product.name + " enlarged"} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
           {productImages.length > 1 && <div className="product-image-zoom-controls"><button type="button" onClick={() => { const index = productImages.indexOf(image); setSelectedImage(productImages[(index - 1 + productImages.length) % productImages.length]); }}>Previous</button><span>{productImages.indexOf(image) + 1} / {productImages.length}</span><button type="button" onClick={() => { const index = productImages.indexOf(image); setSelectedImage(productImages[(index + 1) % productImages.length]); }}>Next</button></div>}
