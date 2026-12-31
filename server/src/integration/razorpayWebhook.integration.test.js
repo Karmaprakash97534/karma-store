@@ -8,7 +8,8 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const PaymentAttempt = require("../models/PaymentAttempt");
 const webhookRoutes = require("../routes/razorpayWebhook");
-const { createWebhookSignature } = require("../utils/razorpaySecurity");
+const verificationRoutes = require("../routes/razorpayPaymentVerificationRoutes");
+const { createWebhookSignature, createCheckoutSignature } = require("../utils/razorpaySecurity");
 
 test("Razorpay webhook verifies raw bytes and applies payment updates idempotently", async (t) => {
   const uri = process.env.TEST_MONGODB_URI;
@@ -242,5 +243,124 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     await mongoose.disconnect();
     if (previousSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
     else process.env.RAZORPAY_WEBHOOK_SECRET = previousSecret;
+  }
+});
+
+
+test("Razorpay checkout verification validates callback signatures and is idempotent", async () => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI replica-set MongoDB service");
+  const previousSecret = process.env.RAZORPAY_KEY_SECRET;
+  const previousMode = process.env.RAZORPAY_MODE;
+  const keySecret = "karvio-ci-checkout-key-secret";
+  process.env.RAZORPAY_KEY_SECRET = keySecret;
+  process.env.RAZORPAY_MODE = "test";
+  await mongoose.connect(uri);
+
+  const suffix = `${process.pid}${Date.now()}`;
+  const order = await Order.create({
+    customer: {
+      name: "KARVIO Verification Test",
+      phone: "9876543210",
+      address: "Test Street",
+      city: "Hyderabad",
+      state: "Telangana",
+      pincode: "500001",
+    },
+    items: [{
+      productId: new mongoose.Types.ObjectId(),
+      name: "Verification test product",
+      price: 125,
+      size: "M",
+      quantity: 1,
+    }],
+    subtotal: 125,
+    shippingFee: 0,
+    total: 125,
+    paymentMethod: "Razorpay",
+    paymentStatus: "PENDING",
+    status: "Pending",
+  });
+  const razorpayOrderId = `order_${suffix}`;
+  const razorpayPaymentId = `pay_${suffix}`;
+  const attempt = await PaymentAttempt.create({
+    orderId: order._id,
+    amountPaise: 12500,
+    currency: "INR",
+    idempotencyKey: `verify-test-${suffix}`,
+    razorpayOrderId,
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    status: "CREATED",
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/payments/razorpay", verificationRoutes);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/payments/razorpay/verify`;
+
+  async function verify({ orderId = razorpayOrderId, paymentId = razorpayPaymentId, signature } = {}) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        attemptId: String(attempt._id),
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: signature ?? createCheckoutSignature({
+          orderId,
+          paymentId,
+          keySecret,
+        }),
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  }
+
+  try {
+    const invalidSignature = await verify({ signature: "0".repeat(64) });
+    assert.equal(invalidSignature.status, 400);
+    assert.equal((await PaymentAttempt.findById(attempt._id).lean()).status, "CREATED");
+
+    const wrongOrder = await verify({ orderId: `order_wrong${suffix}` });
+    assert.equal(wrongOrder.status, 409);
+    assert.equal((await PaymentAttempt.findById(attempt._id).lean()).status, "CREATED");
+
+    const verified = await verify();
+    assert.equal(verified.status, 200);
+    assert.equal(verified.body.success, true);
+    assert.equal(verified.body.verified, true);
+    assert.equal(verified.body.paymentStatus, "AUTHORIZED");
+
+    const savedAttempt = await PaymentAttempt.findById(attempt._id).lean();
+    assert.equal(savedAttempt.status, "AUTHORIZED");
+    assert.equal(savedAttempt.razorpayPaymentId, razorpayPaymentId);
+    assert.ok(savedAttempt.verifiedAt);
+
+    const duplicate = await verify();
+    assert.equal(duplicate.status, 200);
+    assert.equal(duplicate.body.paymentStatus, "AUTHORIZED");
+    assert.equal((await PaymentAttempt.findById(attempt._id).lean()).razorpayPaymentId, razorpayPaymentId);
+
+    const differentPayment = await verify({ paymentId: `pay_other${suffix}` });
+    assert.equal(differentPayment.status, 409);
+    assert.equal((await PaymentAttempt.findById(attempt._id).lean()).razorpayPaymentId, razorpayPaymentId);
+
+    const savedOrder = await Order.findById(order._id).lean();
+    assert.equal(savedOrder.paymentStatus, "PENDING");
+    assert.equal(savedOrder.status, "Pending");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await PaymentAttempt.deleteOne({ _id: attempt._id });
+    await Order.deleteOne({ _id: order._id });
+    await mongoose.disconnect();
+    if (previousSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = previousSecret;
+    if (previousMode === undefined) delete process.env.RAZORPAY_MODE;
+    else process.env.RAZORPAY_MODE = previousMode;
   }
 });
