@@ -66,6 +66,8 @@ function StoreApp() {
   const [maxPrice, setMaxPrice] = useState(50000);
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const productsPerPage = 12;
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -240,6 +242,18 @@ function StoreApp() {
       if (sortBy === "name") return String(a.name).localeCompare(String(b.name));
       return 0;
     });
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / productsPerPage));
+  const pageStart = (currentPage - 1) * productsPerPage;
+  const paginatedProducts = filteredProducts.slice(pageStart, pageStart + productsPerPage);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedCategory, selectedBrand, maxPrice, minRating, inStockOnly, showWishlistOnly, sortBy]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
   const grandTotal = cartTotal + shippingFee;
 
   function addToCart(product) {
@@ -562,7 +576,7 @@ function StoreApp() {
               {!loading && !error && products.length > 0 && filteredProducts.length === 0 && <p className="load-message">No products match your filters. Try changing the filters or clear all.</p>}
           {!loading && !error && filteredProducts.length > 0 && (
             <div className="product-grid">
-              {filteredProducts.map((product) => {
+              {paginatedProducts.map((product) => {
                 const sizes =
                   Array.isArray(product.sizes) &&
                   product.sizes.length > 0
@@ -655,6 +669,16 @@ function StoreApp() {
                 );
               })}
             </div>
+          )}
+          {!loading && !error && filteredProducts.length > productsPerPage && (
+            <nav className="catalogue-pagination" aria-label="Product pages">
+              <span>Showing {pageStart + 1}–{Math.min(pageStart + productsPerPage, filteredProducts.length)} of {filteredProducts.length}</span>
+              <div className="catalogue-pagination-actions">
+                <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1} aria-label="Previous product page">← Previous</button>
+                <span aria-live="polite">Page {currentPage} of {totalPages}</span>
+                <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={currentPage === totalPages} aria-label="Next product page">Next →</button>
+              </div>
+            </nav>
           )}
             </div>
           </div>
