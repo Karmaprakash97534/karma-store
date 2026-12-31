@@ -143,8 +143,12 @@ async function reserveCheckout({ body, idempotencyKey }) {
         status: "Pending",
       }], { session });
       order = createdOrder;
+      const paymentAttemptId = new mongoose.Types.ObjectId();
+      const razorpayReceipt = `kv-${String(paymentAttemptId)}`;
       const [createdAttempt] = await PaymentAttempt.create([{
+        _id: paymentAttemptId,
         orderId: order._id,
+        razorpayReceipt,
         amountPaise,
         currency: "INR",
         idempotencyKey,
@@ -235,13 +239,26 @@ router.post("/orders", async (req, res) => {
     try {
       providerOrder = await createRazorpayOrder({
         amountPaise: attempt.amountPaise,
-        receipt: `kv-${String(attempt._id)}`,
+        receipt: attempt.razorpayReceipt,
         notes: { orderId: String(order._id), paymentAttemptId: String(attempt._id) },
       });
     } catch (error) {
-      await rollbackUninitialisedAttempt(attempt._id, order._id);
+      if (error.outcomeUnknown !== true) {
+        await rollbackUninitialisedAttempt(attempt._id, order._id);
+      } else {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+          { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
+        );
+      }
       console.error("Razorpay provider order creation failed:", error.message);
-      return res.status(503).json({ success: false, message: "Payment service is unavailable. No payment was taken; please retry checkout." });
+      return res.status(503).json({
+        success: false,
+        reconciliationRequired: error.outcomeUnknown === true,
+        message: error.outcomeUnknown === true
+          ? "Payment provider response is uncertain. Your stock is reserved; do not retry with a new checkout. Please contact support for reconciliation."
+          : "Payment service rejected the request. No payment was taken; please retry checkout.",
+      });
     }
 
     const saved = await PaymentAttempt.findOneAndUpdate(
