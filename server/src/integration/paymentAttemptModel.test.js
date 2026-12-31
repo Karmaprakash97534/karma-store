@@ -49,3 +49,13 @@ test("limits idempotency key and provider failure code lengths", async () => {
     validAttempt({ failureCode: "x".repeat(81) }).validate()
   );
 });
+
+
+test("stores a bounded provider receipt for recovery after an uncertain API outcome", async () => {
+  const attempt = validAttempt({ razorpayReceipt: "kv-507f1f77bcf86cd799439011" });
+  await attempt.validate();
+  assert.equal(attempt.razorpayReceipt, "kv-507f1f77bcf86cd799439011");
+  await assert.rejects(
+    validAttempt({ razorpayReceipt: "r".repeat(41) }).validate()
+  );
+});
