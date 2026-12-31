@@ -666,7 +666,7 @@ function StoreApp() {
           )}
           {!loading && !error && filteredProducts.length > productsPerPage && (
             <nav className="catalogue-pagination" aria-label="Product pages">
-              <span>Showing {pageStart + 1}–{Math.min(pageStart + productsPerPage, filteredProducts.length)} of {filteredProducts.length}</span>
+              <span>Showing {filteredProducts.length === 0 ? 0 : pageStart + 1}–{pageEnd} of {filteredProducts.length}</span>
               <div className="catalogue-pagination-actions">
                 <button type="button" onClick={() => setPaginationState({ filterKey: catalogueFilterKey, page: Math.max(1, displayedPage - 1) })} disabled={displayedPage === 1} aria-label="Previous product page">← Previous</button>
                 <span aria-live="polite">Page {displayedPage} of {totalPages}</span>
