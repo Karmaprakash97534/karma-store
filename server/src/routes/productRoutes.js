@@ -377,6 +377,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   try {
     const product = await Product.findByIdAndUpdate(req.params.id, { active: false }, { new: true });
     if (!product) return res.status(404).json({ success: false, message: "Product not found." });
+    invalidateSuggestionIndex();
     res.json({ success: true, message: "Product hidden from the storefront.", product });
   } catch (error) {
     console.error("Product archive error:", error.message);
