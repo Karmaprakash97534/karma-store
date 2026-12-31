@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
 const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
@@ -588,6 +589,28 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           return;
         }
 
+        // A Razorpay order must not be cancelled/restocked while payment is
+        // captured or a provider outcome is still unresolved. Read attempts in
+        // the same transaction as the order update so a concurrent webhook
+        // transition conflicts on the order document instead of double-restocking.
+        if (status === "Cancelled" && currentOrder.paymentMethod === "Razorpay") {
+          if (currentOrder.paymentStatus === "PAID" ||
+              currentOrder.paymentStatus === "REFUND_PENDING") {
+            const error = new Error("ORDER_PAYMENT_ALREADY_RECEIVED");
+            error.code = "ORDER_PAYMENT_ALREADY_RECEIVED";
+            throw error;
+          }
+          const unresolvedAttempt = await PaymentAttempt.findOne({
+            orderId: currentOrder._id,
+            status: { $in: ["CREATED", "AUTHORIZED"] },
+          }).session(session).lean();
+          if (unresolvedAttempt) {
+            const error = new Error("ORDER_PAYMENT_OUTCOME_UNRESOLVED");
+            error.code = "ORDER_PAYMENT_OUTCOME_UNRESOLVED";
+            throw error;
+          }
+        }
+
         // Order status and inventory restoration commit or roll back together.
         const updatedOrder = await Order.findOneAndUpdate(
           { _id: id, status: currentOrder.status },
@@ -618,6 +641,20 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         return res.status(409).json({
           success: false,
           message: "Cancelled order ko dobara active nahi kiya ja sakta.",
+        });
+      }
+      if (transactionError.code === "ORDER_PAYMENT_OUTCOME_UNRESOLVED") {
+        return res.status(409).json({
+          success: false,
+          code: "ORDER_PAYMENT_OUTCOME_UNRESOLVED",
+          message: "Razorpay payment outcome abhi confirm nahi hua. Reconciliation complete hone tak order cancel ya stock release nahi kar sakte.",
+        });
+      }
+      if (transactionError.code === "ORDER_PAYMENT_ALREADY_RECEIVED") {
+        return res.status(409).json({
+          success: false,
+          code: "ORDER_PAYMENT_ALREADY_RECEIVED",
+          message: "Payment receive ho chuka hai ya refund reconciliation pending hai. Order cancel karne se pehle payment resolve karein.",
         });
       }
       if (transactionError.code === "ORDER_STATUS_TRANSITION_INVALID") {

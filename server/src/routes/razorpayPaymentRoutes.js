@@ -239,9 +239,20 @@ router.post("/orders", async (req, res) => {
         notes: { orderId: String(order._id), paymentAttemptId: String(attempt._id) },
       });
     } catch (error) {
+      if (error.providerOutcomeUnknown) {
+        // Keep the attempt and stock reservation intact. The provider may have
+        // created an order before the connection failed; rolling back here could
+        // allow a second checkout against stock already tied to that order.
+        console.error("Razorpay provider order outcome is unknown:", error.message);
+        return res.status(503).json({
+          success: false,
+          reconciliationRequired: true,
+          message: "Payment setup is being reconciled. Do not retry with a new checkout; contact support if this persists.",
+        });
+      }
       await rollbackUninitialisedAttempt(attempt._id, order._id);
       console.error("Razorpay provider order creation failed:", error.message);
-      return res.status(503).json({ success: false, message: "Payment service is unavailable. No payment was taken; please retry checkout." });
+      return res.status(503).json({ success: false, message: "Payment service rejected the order request. You may safely retry checkout." });
     }
 
     const saved = await PaymentAttempt.findOneAndUpdate(

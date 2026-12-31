@@ -29,6 +29,16 @@ function resolveRazorpayEvent(eventName) {
   return RAZORPAY_EVENT_STATUS[eventName] || null;
 }
 
+// A CREATED/AUTHORIZED attempt whose deadline has passed must not become a
+// normal paid order when a delayed capture webhook arrives. Likewise, a
+// capture for a cancelled order must be reconciled rather than fulfilled.
+function getCaptureAttemptStatus({ status, expiresAt, orderStatus, now = new Date() }) {
+  if (!["CREATED", "AUTHORIZED"].includes(status)) return status;
+  if (orderStatus === "Cancelled") return "CANCELLED";
+  if (expiresAt && new Date(expiresAt).getTime() <= new Date(now).getTime()) return "EXPIRED";
+  return status;
+}
+
 function applyPaymentEvent(attempt, event) {
   if (!attempt || !Array.isArray(attempt.webhookEventIds)) {
     throw new TypeError("A payment attempt with webhookEventIds is required.");
@@ -45,9 +55,6 @@ function applyPaymentEvent(attempt, event) {
     return { accepted: false, duplicate: false, ignored: true, status: attempt.status };
   }
 
-  // A provider-confirmed capture after a locally terminal attempt is real money,
-  // not a stale event to discard. Move it into a durable reconciliation queue;
-  // never mark the order fulfilled from this branch.
   if (event.event === "payment.captured" && TERMINAL_UNPAID_STATUSES.has(attempt.status)) {
     return {
       accepted: true,
@@ -69,4 +76,9 @@ function applyPaymentEvent(attempt, event) {
   };
 }
 
-module.exports = { canTransitionPayment, resolveRazorpayEvent, applyPaymentEvent };
+module.exports = {
+  canTransitionPayment,
+  resolveRazorpayEvent,
+  getCaptureAttemptStatus,
+  applyPaymentEvent,
+};

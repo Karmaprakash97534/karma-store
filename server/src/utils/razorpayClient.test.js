@@ -149,3 +149,54 @@ test("validates note limits", () => {
     notes: Object.fromEntries(Array.from({ length: 16 }, (_, index) => [`k${index}`, "v"])),
   }), /notes/);
 });
+test("marks network failures as unknown provider outcomes", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-1",
+      credentials,
+      fetchImpl: async () => { throw new Error("socket timed out"); },
+    }),
+    (error) => {
+      assert.equal(error.providerOutcomeUnknown, true);
+      assert.match(error.message, /reconcile the provider order/);
+      return true;
+    }
+  );
+});
+
+test("marks provider 5xx responses as unknown but 4xx rejections as definitive", async () => {
+  for (const [status, expectedUnknown] of [[502, true], [401, false]]) {
+    await assert.rejects(
+      createRazorpayOrder({
+        amountPaise: 100,
+        receipt: "karvio-1",
+        credentials,
+        fetchImpl: async () => ({
+          ok: false,
+          status,
+          json: async () => ({ error: { code: "PROVIDER_ERROR" } }),
+        }),
+      }),
+      (error) => {
+        assert.equal(error.providerOutcomeUnknown, expectedUnknown);
+        return true;
+      }
+    );
+  }
+});
+
+test("marks unreadable provider responses as unknown outcomes", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-1",
+      credentials,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error("bad json"); } }),
+    }),
+    (error) => {
+      assert.equal(error.providerOutcomeUnknown, true);
+      return true;
+    }
+  );
+});

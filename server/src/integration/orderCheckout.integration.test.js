@@ -4,6 +4,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
 const checkoutRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
 const { createRateLimitKey } = require("../utils/sellerRateLimit");
@@ -35,6 +36,9 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const adminAuthorization = { authorization: `Bearer ${signAdminToken()}` };
+  let razorpayOrderId = null;
+  let razorpayProductId = null;
+  let razorpayAttemptId = null;
   const payload = {
     customerName: "KARVIO Test Customer",
     phone: "9876543210",
@@ -139,7 +143,72 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.ok(cancellations.every((result) => result.status === 200), JSON.stringify(cancellations));
     assert.equal((await Order.findById(cancellableOrder._id).lean()).status, "Cancelled");
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
-    
+
+    // A Razorpay attempt with an unknown provider outcome must block admin
+    // cancellation and stock restoration until reconciliation marks it terminal.
+    const razorpayProduct = await Product.create({
+      name: "Razorpay cancellation guard product",
+      slug: `razorpay-cancel-guard-${suffix}`,
+      category: "Testing",
+      price: 250,
+      stock: 0,
+      sizes: ["M"],
+      active: true,
+    });
+    razorpayProductId = razorpayProduct._id;
+    const razorpayOrder = await Order.create({
+      customer: {
+        name: "KARVIO Razorpay Cancellation Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: razorpayProduct._id,
+        name: razorpayProduct.name,
+        price: razorpayProduct.price,
+        size: "M",
+        quantity: 1,
+      }],
+      subtotal: 250,
+      shippingFee: 0,
+      total: 250,
+      paymentMethod: "Razorpay",
+      status: "Pending",
+      paymentStatus: "PENDING",
+    });
+    razorpayOrderId = razorpayOrder._id;
+    const razorpayAttempt = await PaymentAttempt.create({
+      orderId: razorpayOrder._id,
+      amountPaise: 25000,
+      idempotencyKey: `razorpay-cancel-guard-${suffix}`,
+      razorpayOrderId: `order_cancel_guard_${suffix}`,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    razorpayAttemptId = razorpayAttempt._id;
+    const blockedCancellation = await fetch(`${baseUrl}/api/v1/orders/${razorpayOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(blockedCancellation.status, 409);
+    assert.equal((await Order.findById(razorpayOrder._id).lean()).status, "Pending");
+    assert.equal((await Product.findById(razorpayProduct._id).lean()).stock, 0,
+      "unresolved Razorpay attempt must retain its reserved stock");
+
+    await PaymentAttempt.updateOne({ _id: razorpayAttempt._id }, { $set: { status: "EXPIRED" } });
+    const resolvedCancellation = await fetch(`${baseUrl}/api/v1/orders/${razorpayOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(resolvedCancellation.status, 200);
+    assert.equal((await Order.findById(razorpayOrder._id).lean()).status, "Cancelled");
+    assert.equal((await Product.findById(razorpayProduct._id).lean()).stock, 1,
+      "stock can be restored after the payment attempt is terminal");
+
     // Checkout attempts are limited per client IP after request validation.
     // Three checkout attempts above reached the limiter; 17 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
@@ -165,6 +234,9 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
 
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    if (razorpayAttemptId) await PaymentAttempt.deleteOne({ _id: razorpayAttemptId });
+    if (razorpayOrderId) await Order.deleteOne({ _id: razorpayOrderId });
+    if (razorpayProductId) await Product.deleteOne({ _id: razorpayProductId });
     await Product.deleteOne({ _id: product._id });
     await Order.deleteMany({ "items.productId": product._id });
     await mongoose.disconnect();
