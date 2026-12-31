@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "audit:production-api": "node scripts/check-production-api-host.mjs",
     "preview": "vite preview",
-    "test": "node --test src/marketplaceCategories.test.js"
+    "test": "node --test src/marketplaceCategories.test.js src/cataloguePagination.test.js"
   },
   "dependencies": {
     "axios": "^1.20.0",
