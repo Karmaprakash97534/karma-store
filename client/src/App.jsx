@@ -668,9 +668,9 @@ function StoreApp() {
             <nav className="catalogue-pagination" aria-label="Product pages">
               <span>Showing {pageStart + 1}–{Math.min(pageStart + productsPerPage, filteredProducts.length)} of {filteredProducts.length}</span>
               <div className="catalogue-pagination-actions">
-                <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, displayedPage - 1))} disabled={currentPage === 1} aria-label="Previous product page">← Previous</button>
+                <button type="button" onClick={() => setCurrentPage(Math.max(1, displayedPage - 1))} disabled={displayedPage === 1} aria-label="Previous product page">← Previous</button>
                 <span aria-live="polite">Page {displayedPage} of {totalPages}</span>
-                <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, displayedPage + 1))} disabled={currentPage === totalPages} aria-label="Next product page">Next →</button>
+                <button type="button" onClick={() => setCurrentPage(Math.min(totalPages, displayedPage + 1))} disabled={displayedPage === totalPages} aria-label="Next product page">Next →</button>
               </div>
             </nav>
           )}
