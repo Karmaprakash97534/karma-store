@@ -54,6 +54,15 @@ function ProductDetail() {
   const [zoomOpen, setZoomOpen] = useState(false);
 
   useEffect(() => {
+    if (!zoomOpen) return undefined;
+    function handleZoomKeyDown(event) {
+      if (event.key === "Escape") setZoomOpen(false);
+    }
+    window.addEventListener("keydown", handleZoomKeyDown);
+    return () => window.removeEventListener("keydown", handleZoomKeyDown);
+  }, [zoomOpen]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadProduct() {
       try {
@@ -196,7 +205,7 @@ function ProductDetail() {
         )}
       </main>
       {zoomOpen && product && (
-        <div className="product-image-zoom" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setZoomOpen(false); }}>
+        <div className="product-image-zoom" role="dialog" aria-modal="true" aria-label={product.name + " image viewer"} onMouseDown={(event) => { if (event.target === event.currentTarget) setZoomOpen(false); }}>
           <button type="button" className="product-image-zoom-close" onClick={() => setZoomOpen(false)} aria-label="Close image zoom">×</button>
           <img src={image} alt={product.name + " enlarged"} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImage(product.category); }} />
           {productImages.length > 1 && <div className="product-image-zoom-controls"><button type="button" onClick={() => { const index = productImages.indexOf(image); setSelectedImage(productImages[(index - 1 + productImages.length) % productImages.length]); }}>Previous</button><span>{productImages.indexOf(image) + 1} / {productImages.length}</span><button type="button" onClick={() => { const index = productImages.indexOf(image); setSelectedImage(productImages[(index + 1) % productImages.length]); }}>Next</button></div>}
