@@ -11,6 +11,7 @@ import { getProductImage } from "./productImages";
 import { getMarketplaceCategories, matchesMarketplaceCategory } from "./marketplaceCategories.js";
 import { addCartItem, normalizeCartItems, updateCartQuantity } from "./cart";
 import { getAvailableBrands, normalizeBrand } from "./brandFilters";
+import { paginateProducts } from "./cataloguePagination.js";
 import { useEffect, useState } from "react";
 import "./App.css";
 const API_BASE_URL = (
@@ -66,7 +67,7 @@ function StoreApp() {
   const [maxPrice, setMaxPrice] = useState(50000);
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [paginationState, setPaginationState] = useState({ filterKey: "", page: 1 });
   const productsPerPage = 12;
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -242,11 +243,10 @@ function StoreApp() {
       if (sortBy === "name") return String(a.name).localeCompare(String(b.name));
       return 0;
     });
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / productsPerPage));
-  // Clamp the displayed page during render instead of synchronously setting state in an effect.
-  const displayedPage = Math.min(currentPage, totalPages);
-  const pageStart = (displayedPage - 1) * productsPerPage;
-  const paginatedProducts = filteredProducts.slice(pageStart, pageStart + productsPerPage);
+  const catalogueFilterKey = JSON.stringify([searchTerm, selectedCategory, selectedBrand, maxPrice, minRating, inStockOnly, showWishlistOnly, wishlist]);
+  const currentPage = paginationState.filterKey === catalogueFilterKey ? paginationState.page : 1;
+  const { totalPages, pageStart, pageEnd, items: paginatedProducts } = paginateProducts(filteredProducts, currentPage, productsPerPage);
+  const displayedPage = currentPage;
 
   const grandTotal = cartTotal + shippingFee;
 
@@ -668,9 +668,9 @@ function StoreApp() {
             <nav className="catalogue-pagination" aria-label="Product pages">
               <span>Showing {pageStart + 1}–{Math.min(pageStart + productsPerPage, filteredProducts.length)} of {filteredProducts.length}</span>
               <div className="catalogue-pagination-actions">
-                <button type="button" onClick={() => setCurrentPage(Math.max(1, displayedPage - 1))} disabled={displayedPage === 1} aria-label="Previous product page">← Previous</button>
+                <button type="button" onClick={() => setPaginationState({ filterKey: catalogueFilterKey, page: Math.max(1, displayedPage - 1) })} disabled={displayedPage === 1} aria-label="Previous product page">← Previous</button>
                 <span aria-live="polite">Page {displayedPage} of {totalPages}</span>
-                <button type="button" onClick={() => setCurrentPage(Math.min(totalPages, displayedPage + 1))} disabled={displayedPage === totalPages} aria-label="Next product page">Next →</button>
+                <button type="button" onClick={() => setPaginationState({ filterKey: catalogueFilterKey, page: Math.min(totalPages, displayedPage + 1) })} disabled={displayedPage === totalPages} aria-label="Next product page">Next →</button>
               </div>
             </nav>
           )}
