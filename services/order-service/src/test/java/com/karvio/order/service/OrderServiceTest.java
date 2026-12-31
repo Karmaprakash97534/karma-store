@@ -16,6 +16,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.karvio.order.api.OrderRequests.CreateOrderRequest;
 import com.karvio.order.api.OrderRequests.ItemRequest;
 import com.karvio.order.api.OrderPaymentUpdateRequest;
+import com.karvio.order.api.InternalOrderPaymentController;
+import org.springframework.web.server.ResponseStatusException;
 import com.karvio.order.catalogue.ProductPricingClient;
 import com.karvio.order.model.OrderDocument;
 import com.karvio.order.model.OrderStatus;
@@ -265,4 +267,61 @@ class OrderServiceTest {
 
         verify(repository).transitionPaymentStatus(eq("order-pay-4"), any(), eq(OrderPaymentStatus.CAPTURED), eq("pay_1"));
     }
+
+    @Test
+    void paymentCallbackRejectsMissingServiceToken() {
+        var controller = new InternalOrderPaymentController(service, "configured-service-secret");
+        var request = new OrderPaymentUpdateRequest("pay_1", 10000, "INR", "CAPTURED");
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> controller.synchronizePayment("order-1", null, request));
+
+        assertEquals(401, error.getStatusCode().value());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void paymentCallbackRejectsIncorrectServiceToken() {
+        var controller = new InternalOrderPaymentController(service, "configured-service-secret");
+        var request = new OrderPaymentUpdateRequest("pay_1", 10000, "INR", "CAPTURED");
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> controller.synchronizePayment("order-1", "wrong-token", request));
+
+        assertEquals(401, error.getStatusCode().value());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void paymentCallbackRejectsEveryTokenWhenServiceSecretIsNotConfigured() {
+        var controller = new InternalOrderPaymentController(service, "");
+        var request = new OrderPaymentUpdateRequest("pay_1", 10000, "INR", "CAPTURED");
+
+        var error = assertThrows(ResponseStatusException.class,
+                () -> controller.synchronizePayment("order-1", "any-token", request));
+
+        assertEquals(401, error.getStatusCode().value());
+        verifyNoInteractions(repository);
+    }
+
+
+    @Test
+    void paymentCallbackAcceptsConfiguredServiceTokenAndSynchronizesCapturedPayment() {
+        var controller = new InternalOrderPaymentController(service, "configured-service-secret");
+        var order = new OrderDocument("customer-1", null, List.of(), new BigDecimal("100.00"), java.time.Instant.now());
+        when(repository.findById("order-callback-valid")).thenReturn(Optional.of(order));
+        when(repository.transitionPaymentStatus(eq("order-callback-valid"),
+                eq(java.util.Set.of(OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.FAILED)),
+                eq(OrderPaymentStatus.CAPTURED), eq("pay_callback_1"))).thenReturn(true);
+
+        OrderDocument result = controller.synchronizePayment(
+                "order-callback-valid",
+                "configured-service-secret",
+                new OrderPaymentUpdateRequest("pay_callback_1", 10000, "INR", "CAPTURED"));
+
+        assertSame(order, result);
+        verify(repository).transitionPaymentStatus(eq("order-callback-valid"), any(),
+                eq(OrderPaymentStatus.CAPTURED), eq("pay_callback_1"));
+    }
+
 }
