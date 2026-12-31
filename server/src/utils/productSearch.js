@@ -11,7 +11,7 @@ class TrieNode {
   }
 }
 
-/** Prefix index for fast product-name autocomplete. */
+/** Word-prefix index for fast product-name autocomplete. */
 class ProductSearchTrie {
   constructor() {
     this.root = new TrieNode();
@@ -22,11 +22,16 @@ class ProductSearchTrie {
     const normalized = normalize(display);
     if (!normalized) return;
 
-    let node = this.root;
-    for (const character of normalized) {
-      if (!node.children.has(character)) node.children.set(character, new TrieNode());
-      node = node.children.get(character);
-      node.words.set(normalized, display);
+    // Keep whole-name prefix matching and also index each word, including
+    // words separated by punctuation such as the hyphen in "T-Shirt".
+    const terms = new Set([normalized, ...(normalized.match(/[\p{L}\p{N}]+/gu) || [])]);
+    for (const term of terms) {
+      let node = this.root;
+      for (const character of term) {
+        if (!node.children.has(character)) node.children.set(character, new TrieNode());
+        node = node.children.get(character);
+        node.words.set(normalized, display);
+      }
     }
   }
 
