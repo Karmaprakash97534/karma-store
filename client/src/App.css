@@ -1115,3 +1115,88 @@ body { background:var(--karvio-paper); color:var(--karvio-ink); }
 @media(prefers-reduced-motion:reduce) {
   .product-card,.market-category,.promo-card { transition:none!important; }
 }
+
+
+/* Small-screen header fit: keep search and primary actions usable on narrow phones */
+@media (max-width: 480px) {
+  .navbar {
+    column-gap: 8px;
+    row-gap: 10px;
+    padding-inline: 12px;
+  }
+  .navbar > .logo {
+    min-width: 0;
+    gap: 7px;
+  }
+  .navbar .brand-symbol {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border-radius: 9px;
+  }
+  .navbar .brand-symbol svg {
+    width: 25px;
+    height: 25px;
+  }
+  .navbar .brand-word {
+    font-size: 19px;
+    letter-spacing: -1.2px;
+  }
+  .navbar .brand-word small {
+    font-size: 6px;
+    letter-spacing: .7px;
+  }
+  .navbar .nav-actions {
+    margin-left: auto;
+    gap: 5px;
+  }
+  .navbar .wishlist-button {
+    min-width: 34px;
+    min-height: 36px;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 7px;
+    font-size: 15px;
+  }
+  .navbar .wishlist-button > span {
+    display: none;
+  }
+  .navbar .wishlist-button small {
+    min-width: 16px;
+    height: 16px;
+    font-size: 9px;
+  }
+  .navbar .cart-button {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .navbar .mobile-menu-toggle {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .navbar .header-search {
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+}
+@media (max-width: 360px) {
+  .navbar .brand-word {
+    font-size: 17px;
+  }
+  .navbar .brand-word small {
+    display: none;
+  }
+  .navbar .mobile-menu-label {
+    display: none;
+  }
+  .navbar .mobile-menu-toggle {
+    width: 34px;
+    padding: 0;
+  }
+  .navbar .cart-button {
+    padding-inline: 8px;
+  }
+}
