@@ -22,6 +22,37 @@ function validateOrderInput({ amountPaise, receipt, notes }) {
   }
 }
 
+async function fetchRazorpayOrdersByReceipt({
+  receipt,
+  credentials = getRazorpayTestCredentials(),
+  fetchImpl = globalThis.fetch,
+}) {
+  if (typeof receipt !== "string" || !receipt.trim() || receipt.length > 40) {
+    throw new TypeError("A non-empty Razorpay receipt of at most 40 characters is required.");
+  }
+  if (!credentials?.keyId || !credentials?.keySecret || credentials.mode !== "test") {
+    throw new Error("Razorpay test credentials are not configured on the server.");
+  }
+  if (typeof fetchImpl !== "function") {
+    throw new Error("This Node.js runtime does not provide fetch; use Node.js 18 or newer.");
+  }
+  const authorization = Buffer.from(`${credentials.keyId}:${credentials.keySecret}`, "utf8").toString("base64");
+  const url = new URL(RAZORPAY_ORDERS_URL);
+  url.searchParams.set("receipt", receipt.trim());
+  url.searchParams.set("count", "100");
+  const response = await fetchImpl(url.toString(), {
+    method: "GET",
+    headers: { Authorization: `Basic ${authorization}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error("Razorpay order lookup returned an invalid response."); }
+  if (!response.ok) throw new Error(`Razorpay order lookup failed (${response.status}).`);
+  if (!payload || !Array.isArray(payload.items)) throw new Error("Razorpay order lookup response is invalid.");
+  return payload.items.filter((item) => item && item.receipt === receipt.trim());
+}
+
 async function createRazorpayOrder({
   amountPaise,
   receipt,
@@ -96,4 +127,4 @@ async function createRazorpayOrder({
   };
 }
 
-module.exports = { createRazorpayOrder, validateOrderInput };
+module.exports = { createRazorpayOrder, fetchRazorpayOrdersByReceipt, validateOrderInput };
