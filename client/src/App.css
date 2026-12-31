@@ -1200,3 +1200,23 @@ body { background:var(--karvio-paper); color:var(--karvio-ink); }
     padding-inline: 8px;
   }
 }
+
+
+/* Catalogue pagination: keep large product lists quick to scan */
+.catalogue-pagination {
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  margin-top:24px; padding:14px 16px; border:1px solid #e5e9f0;
+  border-radius:12px; background:#fff; color:#667085; font-size:12px;
+}
+.catalogue-pagination-actions { display:flex; align-items:center; gap:12px; color:#344054; font-weight:750; }
+.catalogue-pagination-actions button {
+  min-height:38px; padding:0 14px; border:1px solid #e5e9f0; border-radius:999px;
+  background:#fff; color:#172033; font:inherit; cursor:pointer;
+}
+.catalogue-pagination-actions button:not(:disabled):hover { border-color:#f36f21; color:#c6530d; background:#fff7f1; }
+.catalogue-pagination-actions button:disabled { cursor:not-allowed; opacity:.42; }
+@media(max-width:520px) {
+  .catalogue-pagination { align-items:stretch; flex-direction:column; gap:10px; padding:12px; }
+  .catalogue-pagination-actions { justify-content:space-between; gap:7px; }
+  .catalogue-pagination-actions button { min-height:36px; padding-inline:10px; font-size:11px; }
+}
