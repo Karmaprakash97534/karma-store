@@ -61,6 +61,8 @@ const paymentAttemptSchema = new mongoose.Schema(
       maxlength: 128,
     },
     razorpayOrderId: { type: String, default: null, trim: true },
+    // Persist the provider receipt before the network call so unknown outcomes can be reconciled.
+    razorpayReceipt: { type: String, default: null, trim: true, maxlength: 40 },
     razorpayPaymentId: { type: String, default: null, trim: true },
     webhookEventIds: { type: [String], default: [] },
     reconciliation: { type: reconciliationSchema, default: null },
@@ -78,6 +80,10 @@ const paymentAttemptSchema = new mongoose.Schema(
 paymentAttemptSchema.index({ idempotencyKey: 1 }, { unique: true });
 paymentAttemptSchema.index(
   { razorpayOrderId: 1 },
+  { unique: true, sparse: true }
+);
+paymentAttemptSchema.index(
+  { razorpayReceipt: 1 },
   { unique: true, sparse: true }
 );
 paymentAttemptSchema.index(
