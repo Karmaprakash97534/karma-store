@@ -243,16 +243,10 @@ function StoreApp() {
       return 0;
     });
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / productsPerPage));
-  const pageStart = (currentPage - 1) * productsPerPage;
+  // Clamp the displayed page during render instead of synchronously setting state in an effect.
+  const displayedPage = Math.min(currentPage, totalPages);
+  const pageStart = (displayedPage - 1) * productsPerPage;
   const paginatedProducts = filteredProducts.slice(pageStart, pageStart + productsPerPage);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, selectedCategory, selectedBrand, maxPrice, minRating, inStockOnly, showWishlistOnly, sortBy]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
-  }, [currentPage, totalPages]);
 
   const grandTotal = cartTotal + shippingFee;
 
@@ -674,9 +668,9 @@ function StoreApp() {
             <nav className="catalogue-pagination" aria-label="Product pages">
               <span>Showing {pageStart + 1}–{Math.min(pageStart + productsPerPage, filteredProducts.length)} of {filteredProducts.length}</span>
               <div className="catalogue-pagination-actions">
-                <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1} aria-label="Previous product page">← Previous</button>
-                <span aria-live="polite">Page {currentPage} of {totalPages}</span>
-                <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={currentPage === totalPages} aria-label="Next product page">Next →</button>
+                <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, displayedPage - 1))} disabled={currentPage === 1} aria-label="Previous product page">← Previous</button>
+                <span aria-live="polite">Page {displayedPage} of {totalPages}</span>
+                <button type="button" onClick={() => setCurrentPage((page) => Math.min(totalPages, displayedPage + 1))} disabled={currentPage === totalPages} aria-label="Next product page">Next →</button>
               </div>
             </nav>
           )}
