@@ -83,13 +83,10 @@ paymentAttemptSchema.index(
   { unique: true, sparse: true }
 );
 paymentAttemptSchema.index(
-  { razorpayReceipt: 1 },
-  { unique: true, sparse: true }
-);
-paymentAttemptSchema.index(
   { razorpayPaymentId: 1 },
   { unique: true, sparse: true }
 );
 paymentAttemptSchema.index({ orderId: 1, createdAt: -1 });
+paymentAttemptSchema.index({ failureCode: 1, razorpayReceipt: 1, createdAt: 1 });
 
 module.exports = mongoose.model("PaymentAttempt", paymentAttemptSchema);
