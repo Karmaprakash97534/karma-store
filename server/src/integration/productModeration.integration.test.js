@@ -22,11 +22,12 @@ test("seller product moderation keeps pending and rejected listings private unti
   const pendingSlug = `moderation-pending-${suffix}`;
   const rejectedSlug = `moderation-rejected-${suffix}`;
   const legacySlug = `moderation-legacy-${suffix}`;
+  const searchableSlug = `moderation-wireless-${suffix}`;
   let server;
 
   try {
     await mongoose.connect(uri);
-    const [pending, rejected, legacy] = await Product.create([
+    const [pending, rejected, legacy, searchable] = await Product.create([
       {
         name: "Moderation pending product",
         slug: pendingSlug,
@@ -54,6 +55,15 @@ test("seller product moderation keeps pending and rejected listings private unti
         price: 80,
         stock: 3,
         active: true,
+      },
+      {
+        name: "Wireless moderation search product",
+        slug: searchableSlug,
+        category: "Testing",
+        price: 90,
+        stock: 3,
+        active: true,
+        approvalStatus: "approved",
       },
     ]);
 
@@ -87,6 +97,10 @@ test("seller product moderation keeps pending and rejected listings private unti
     assert.ok(publicBefore.body.products.some((item) => item.slug === legacySlug));
     assert.ok(!publicBefore.body.products.some((item) => item.slug === pendingSlug));
     assert.equal((await request(`/api/v1/products/${pending._id}`)).status, 404);
+
+    const suggestionsBeforeArchive = await request("/api/v1/products/suggestions?q=wireless&limit=8");
+    assert.equal(suggestionsBeforeArchive.status, 200);
+    assert.ok(suggestionsBeforeArchive.body.suggestions.includes("Wireless moderation search product"));
 
     // The review queue is private and only available to an authenticated admin.
     assert.equal((await request("/api/v1/products/admin/review-queue")).status, 401);
@@ -123,6 +137,12 @@ test("seller product moderation keeps pending and rejected listings private unti
     assert.equal(rejectedResult.body.product.active, false);
     assert.equal((await request(`/api/v1/products/${rejected._id}`)).status, 404);
 
+    const archived = await request(`/api/v1/products/${searchable._id}`, { method: "DELETE", headers: authorization });
+    assert.equal(archived.status, 200);
+    const suggestionsAfterArchive = await request("/api/v1/products/suggestions?q=wireless&limit=8");
+    assert.equal(suggestionsAfterArchive.status, 200);
+    assert.ok(!suggestionsAfterArchive.body.suggestions.includes("Wireless moderation search product"));
+
     const invalidDecision = await request(`/api/v1/products/admin/${rejected._id}/review`, {
       method: "PATCH",
       headers: authorization,
@@ -132,7 +152,7 @@ test("seller product moderation keeps pending and rejected listings private unti
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
-      await Product.deleteMany({ slug: { $in: [pendingSlug, rejectedSlug, legacySlug] } });
+      await Product.deleteMany({ slug: { $in: [pendingSlug, rejectedSlug, legacySlug, searchableSlug] } });
       await mongoose.disconnect();
     }
     for (const [key, value] of Object.entries(previousEnv)) {
