@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createRazorpayOrder, validateOrderInput } = require("./razorpayClient");
+const { createRazorpayOrder, fetchRazorpayOrdersByReceipt, validateOrderInput } = require("./razorpayClient");
 
 const credentials = {
   keyId: "rzp_test_public123",
@@ -148,4 +148,92 @@ test("validates note limits", () => {
     receipt: "karvio-1",
     notes: Object.fromEntries(Array.from({ length: 16 }, (_, index) => [`k${index}`, "v"])),
   }), /notes/);
+});
+
+
+test("marks network failures and provider 5xx responses as unknown outcomes", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-timeout-1",
+      credentials,
+      fetchImpl: async () => { throw new Error("socket timeout"); },
+    }),
+    (error) => error.outcomeUnknown === true
+  );
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-5xx-1",
+      credentials,
+      fetchImpl: async () => ({
+        ok: false,
+        status: 502,
+        json: async () => ({ error: { code: "SERVER_ERROR" } }),
+      }),
+    }),
+    (error) => error.outcomeUnknown === true
+  );
+});
+
+test("keeps explicit provider 4xx rejections classified as known failures", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-4xx-1",
+      credentials,
+      fetchImpl: async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { code: "BAD_REQUEST_ERROR" } }),
+      }),
+    }),
+    (error) => error.outcomeUnknown === false
+  );
+});
+
+test("looks up provider orders by exact receipt using authenticated GET", async () => {
+  let request;
+  const result = await fetchRazorpayOrdersByReceipt({
+    receipt: "kv-attempt-123",
+    credentials,
+    fetchImpl: async (url, options) => {
+      request = { url: new URL(url), options };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          items: [
+            { id: "order_test_match", receipt: "kv-attempt-123", amount: 1000, currency: "INR" },
+            { id: "order_test_other", receipt: "different-receipt", amount: 1000, currency: "INR" },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.equal(request.url.pathname, "/v1/orders");
+  assert.equal(request.url.searchParams.get("receipt"), "kv-attempt-123");
+  assert.equal(request.url.searchParams.get("count"), "100");
+  assert.equal(request.options.method, "GET");
+  assert.equal(request.options.headers.Authorization,
+    `Basic ${Buffer.from("rzp_test_public123:test_secret_do_not_return").toString("base64")}`);
+  assert.deepEqual(result, [
+    { id: "order_test_match", receipt: "kv-attempt-123", amount: 1000, currency: "INR" },
+  ]);
+});
+
+test("rejects invalid receipt lookup input and malformed provider responses", async () => {
+  await assert.rejects(
+    fetchRazorpayOrdersByReceipt({ receipt: " " , credentials }),
+    /receipt/
+  );
+  await assert.rejects(
+    fetchRazorpayOrdersByReceipt({
+      receipt: "kv-123",
+      credentials,
+      fetchImpl: async () => ({ ok: true, json: async () => ({ items: "invalid" }) }),
+    }),
+    /response is invalid/
+  );
 });

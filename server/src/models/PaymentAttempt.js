@@ -61,6 +61,8 @@ const paymentAttemptSchema = new mongoose.Schema(
       maxlength: 128,
     },
     razorpayOrderId: { type: String, default: null, trim: true },
+    // Persist the provider receipt before the network call so unknown outcomes can be reconciled.
+    razorpayReceipt: { type: String, default: null, trim: true, maxlength: 40 },
     razorpayPaymentId: { type: String, default: null, trim: true },
     webhookEventIds: { type: [String], default: [] },
     reconciliation: { type: reconciliationSchema, default: null },
@@ -85,5 +87,6 @@ paymentAttemptSchema.index(
   { unique: true, sparse: true }
 );
 paymentAttemptSchema.index({ orderId: 1, createdAt: -1 });
+paymentAttemptSchema.index({ failureCode: 1, razorpayReceipt: 1, createdAt: 1 });
 
 module.exports = mongoose.model("PaymentAttempt", paymentAttemptSchema);
