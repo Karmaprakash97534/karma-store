@@ -269,13 +269,65 @@ router.post("/orders", async (req, res) => {
       });
     }
 
-    const saved = await PaymentAttempt.findOneAndUpdate(
-      { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
-      { $set: { razorpayOrderId: providerOrder.id } },
-      { new: true, runValidators: true }
-    );
+    let saved;
+    try {
+      saved = await PaymentAttempt.findOneAndUpdate(
+        { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+        { $set: { razorpayOrderId: providerOrder.id, failureCode: null } },
+        { new: true, runValidators: true }
+      );
+    } catch (linkError) {
+      // Razorpay has already created the provider order. Never treat a local
+      // persistence error as a failed checkout: retry linking without changing
+      // the attempt state, then leave a durable reconciliation marker if that
+      // retry also cannot complete.
+      try {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, razorpayOrderId: null },
+          { $set: { razorpayOrderId: providerOrder.id, failureCode: null } }
+        );
+      } catch (recoveryError) {
+        try {
+          await PaymentAttempt.updateOne(
+            { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+            { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
+          );
+        } catch (markerError) {
+          console.error("Razorpay provider order link and recovery marker both failed:", markerError.message);
+        }
+        console.error("Razorpay provider order link recovery failed:", recoveryError.message);
+      }
+      console.error("Razorpay provider order link persistence failed:", linkError.message);
+      return res.status(503).json({
+        success: false,
+        reconciliationRequired: true,
+        message: "The payment provider created an order, but its local link needs reconciliation. Do not retry checkout; contact support.",
+      });
+    }
     if (!saved) {
-      return res.status(503).json({ success: false, message: "Payment attempt needs reconciliation. Please contact support before retrying." });
+      // The attempt may have changed state while Razorpay was responding. Link
+      // the real provider order without reopening checkout or changing status.
+      try {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, razorpayOrderId: null },
+          { $set: { razorpayOrderId: providerOrder.id, failureCode: null } }
+        );
+      } catch (recoveryError) {
+        try {
+          await PaymentAttempt.updateOne(
+            { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+            { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
+          );
+        } catch (markerError) {
+          console.error("Razorpay provider order recovery marker failed:", markerError.message);
+        }
+        console.error("Razorpay provider order could not be linked:", recoveryError.message);
+      }
+      return res.status(503).json({
+        success: false,
+        reconciliationRequired: true,
+        message: "The provider order exists, but this checkout attempt changed state. Reconcile its payment status before retrying.",
+      });
     }
     return res.status(201).json({
       success: true,
