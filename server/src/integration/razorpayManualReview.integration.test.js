@@ -35,8 +35,7 @@ test("aged unknown Razorpay attempts are persisted in the manual-review queue", 
       failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
       createdAt: new Date(Date.now() - 60 * 60 * 1000),
     });
-    await mongoose.disconnect();
-
+    // Reuse the active MongoDB connection instead of creating another client pool.
     const summary = await reconcileUnknownRazorpayOrders();
     assert.equal(summary.needsReview, 1);
     const saved = await PaymentAttempt.findById(id).lean();
@@ -45,8 +44,7 @@ test("aged unknown Razorpay attempts are persisted in the manual-review queue", 
     assert.equal(saved.reconciliation.status, "REQUIRED");
     assert.equal(saved.reconciliation.reason, "PROVIDER_ORDER_NOT_FOUND");
   } finally {
-    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
-    await mongoose.connect(uri);
+    if (mongoose.connection.readyState === 0) await mongoose.connect(uri);
     await PaymentAttempt.deleteOne({ _id: id });
     await mongoose.disconnect();
     global.fetch = realFetch;
