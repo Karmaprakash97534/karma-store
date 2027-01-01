@@ -7,6 +7,8 @@ const mongoose = require("mongoose");
 const PaymentAttempt = require("./models/PaymentAttempt");
 const { fetchRazorpayOrdersByReceipt } = require("./utils/razorpayClient");
 
+const REVIEW_AFTER_MS = 30 * 60 * 1000;
+
 async function reconcileUnknownRazorpayOrders() {
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is required.");
   await mongoose.connect(process.env.MONGODB_URI);
@@ -19,13 +21,36 @@ async function reconcileUnknownRazorpayOrders() {
     failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
   }).sort({ createdAt: 1 }).limit(100).lean();
 
-  const summary = { examined: attempts.length, linked: 0, notFound: 0, ambiguous: 0, invalid: 0, errors: 0 };
+  const summary = { examined: attempts.length, linked: 0, notFound: 0, ambiguous: 0, invalid: 0, errors: 0, needsReview: 0 };
 
   for (const attempt of attempts) {
     try {
       const orders = await fetchRazorpayOrdersByReceipt({ receipt: attempt.razorpayReceipt });
       if (orders.length === 0) {
         summary.notFound += 1;
+        if (Date.now() - new Date(attempt.createdAt).getTime() >= REVIEW_AFTER_MS) {
+          const flagged = await PaymentAttempt.updateOne(
+            {
+              _id: attempt._id,
+              status: "CREATED",
+              razorpayOrderId: null,
+              failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
+              "reconciliation.status": { $ne: "REQUIRED" },
+            },
+            {
+              $set: {
+                reconciliation: {
+                  status: "REQUIRED",
+                  reason: "PROVIDER_ORDER_NOT_FOUND",
+                  providerPaymentId: null,
+                  detectedAt: new Date(),
+                },
+              },
+            },
+            { runValidators: true }
+          );
+          if (flagged.modifiedCount === 1) summary.needsReview += 1;
+        }
         continue;
       }
       if (orders.length !== 1) {
@@ -71,7 +96,7 @@ async function reconcileUnknownRazorpayOrders() {
   }
 
   console.log("Razorpay reconciliation summary:", JSON.stringify(summary));
-  if (summary.errors || summary.ambiguous || summary.invalid) process.exitCode = 1;
+  if (summary.errors || summary.ambiguous || summary.invalid || summary.needsReview) process.exitCode = 1;
   return summary;
 }
 
