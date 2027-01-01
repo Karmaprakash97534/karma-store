@@ -12,7 +12,9 @@ test("public product catalogue supports bounded pagination without breaking lega
   const slugs = [1, 2, 3].map((index) => "pagination-" + suffix + "-" + index);
   let server;
   try {
-    await mongoose.connect(uri);
+    const isolatedUri = new URL(uri);
+    isolatedUri.pathname = "/karvio_pagination_" + suffix;
+    await mongoose.connect(isolatedUri.toString());
     await Product.create(slugs.map((slug, index) => ({
       name: "Pagination product " + (index + 1), slug, category: "Pagination Test",
       price: 100 + index, stock: 5, active: true, approvalStatus: "approved",
@@ -55,7 +57,7 @@ test("public product catalogue supports bounded pagination without breaking lega
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (mongoose.connection.readyState === 1) {
-      await Product.deleteMany({ slug: { $in: slugs } });
+      await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
     }
   }
