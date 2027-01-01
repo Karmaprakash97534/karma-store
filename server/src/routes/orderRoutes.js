@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
 const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
@@ -589,9 +590,15 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         }
 
         // Order status and inventory restoration commit or roll back together.
+        const paidRazorpayCancellation = status === "Cancelled" &&
+          currentOrder.paymentMethod === "Razorpay" && currentOrder.paymentStatus === "PAID";
         const updatedOrder = await Order.findOneAndUpdate(
           { _id: id, status: currentOrder.status },
-          { $set: { status, ...(status === "Delivered" && currentOrder.status !== "Delivered" ? { deliveredAt: new Date() } : {}) } },
+          { $set: {
+            status,
+            ...(paidRazorpayCancellation ? { paymentStatus: "REFUND_PENDING" } : {}),
+            ...(status === "Delivered" && currentOrder.status !== "Delivered" ? { deliveredAt: new Date() } : {}),
+          } },
           { new: true, runValidators: true, session }
         );
 
@@ -605,6 +612,36 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           const operations = buildRestockOperations(updatedOrder.items);
           if (operations.length) {
             await Product.bulkWrite(operations, { ordered: true, session });
+          }
+
+          if (paidRazorpayCancellation) {
+            const paymentAttempt = await PaymentAttempt.findOneAndUpdate(
+              {
+                orderId: updatedOrder._id,
+                status: "CAPTURED",
+                razorpayPaymentId: { $type: "string" },
+              },
+              {
+                $set: {
+                  status: "REFUND_PENDING",
+                  failureCode: "ADMIN_CANCELLED_AFTER_CAPTURE",
+                  reconciliation: {
+                    status: "REQUIRED",
+                    reason: "ADMIN_CANCELLED_AFTER_CAPTURE",
+                    providerPaymentId: "$REMOVE",
+                    detectedAt: new Date(),
+                  },
+                },
+              },
+              { new: true, session }
+            );
+            if (!paymentAttempt) {
+              const error = new Error("PAID_PAYMENT_ATTEMPT_NOT_FOUND");
+              error.code = "PAID_PAYMENT_ATTEMPT_NOT_FOUND";
+              throw error;
+            }
+            paymentAttempt.reconciliation.providerPaymentId = paymentAttempt.razorpayPaymentId;
+            await paymentAttempt.save({ session });
           }
         }
 
@@ -630,6 +667,12 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         return res.status(409).json({
           success: false,
           message: "Order status abhi badla hai. Orders refresh karke dobara try karein.",
+        });
+      }
+      if (transactionError.code === "PAID_PAYMENT_ATTEMPT_NOT_FOUND") {
+        return res.status(409).json({
+          success: false,
+          message: "Paid Razorpay payment record could not be reconciled. Order was not cancelled; contact support.",
         });
       }
       throw transactionError;
