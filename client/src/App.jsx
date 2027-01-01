@@ -527,7 +527,7 @@ function StoreApp() {
 
           <div className="section-heading marketplace-list-heading">
             <div><p className="eyebrow">FIND YOUR NEXT FAVOURITE</p><h2>Explore Products</h2></div>
-            <span aria-live="polite" aria-atomic="true">Showing {filteredProducts.length} of {products.length} products</span>
+            <span aria-live="polite" aria-atomic="true">{loading ? "Loading catalogue…" : `Showing ${filteredProducts.length} of ${products.length} products`}</span>
           </div>
 
           <div className="marketplace-layout">
@@ -547,7 +547,7 @@ function StoreApp() {
               <section className="sidebar-filter"><h3>Availability</h3><label className="sidebar-check"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)}/> In stock only</label></section>
             </aside>
             <div className="marketplace-results">
-              <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>Showing {filteredProducts.length} of {products.length} products</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
+              <div className="listing-toolbar"><div><p className="listing-eyebrow">KARVIO MARKETPLACE</p><h2>Products</h2><span>{loading ? "Loading catalogue…" : `Showing ${filteredProducts.length} of ${products.length} products`}</span></div><label className="sort-control"><span>Sort by:</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option><option value="name">Name: A to Z</option></select></label></div>
               <div className="shop-tools listing-search" role="search" aria-label="Find products"><label className="search-field"><span className="sr-only">Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search KARVIO products, brands and more..."/></label></div>
               {(searchTerm.trim() || selectedCategory !== "All" || selectedBrand !== "All" || maxPrice < 50000 || minRating > 0 || inStockOnly || showWishlistOnly) && (
                 <div className="active-filter-bar" aria-label="Active filters">
