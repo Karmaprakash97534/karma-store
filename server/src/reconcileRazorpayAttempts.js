@@ -96,12 +96,16 @@ async function reconcileUnknownRazorpayOrders() {
   }
 
   console.log("Razorpay reconciliation summary:", JSON.stringify(summary));
-  if (summary.errors || summary.ambiguous || summary.invalid || summary.needsReview) process.exitCode = 1;
   return summary;
 }
 
 if (require.main === module) {
   reconcileUnknownRazorpayOrders()
+    .then((summary) => {
+      if (summary.errors || summary.ambiguous || summary.invalid || summary.needsReview) {
+        process.exitCode = 1;
+      }
+    })
     .catch((error) => {
       console.error("Razorpay reconciliation failed:", error.message);
       process.exitCode = 1;
