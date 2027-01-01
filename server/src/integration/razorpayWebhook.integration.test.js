@@ -147,7 +147,7 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     });
     lateAttempt = await PaymentAttempt.create({
       orderId: lateOrder._id,
-      status: "EXPIRED",
+      status: "CREATED",
       amountPaise: 12500,
       idempotencyKey: `late-capture-test-${suffix}`,
       razorpayOrderId: `order_late_${suffix}`,
