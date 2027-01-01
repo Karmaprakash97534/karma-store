@@ -59,6 +59,7 @@ function ProductDetail() {
     if (!zoomOpen) return undefined;
 
     const previousBodyOverflow = document.body.style.overflow;
+    const triggerElement = zoomTriggerRef.current;
     document.body.style.overflow = "hidden";
     const closeButton = zoomDialogRef.current?.querySelector(".product-image-zoom-close");
     closeButton?.focus();
@@ -95,7 +96,7 @@ function ProductDetail() {
     return () => {
       window.removeEventListener("keydown", handleZoomKeyDown);
       document.body.style.overflow = previousBodyOverflow;
-      zoomTriggerRef.current?.focus();
+      triggerElement?.focus();
     };
   }, [zoomOpen]);
 
