@@ -6,8 +6,8 @@ const reconciliationSchema = new mongoose.Schema({
     enum: ["REQUIRED", "IN_REVIEW", "REFUND_REQUESTED", "RESOLVED"],
     default: "REQUIRED",
   },
-  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT"], required: true },
-  providerPaymentId: { type: String, required: true, trim: true },
+  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT", "PROVIDER_ORDER_NOT_FOUND"], required: true },
+  providerPaymentId: { type: String, default: null, trim: true },
   detectedAt: { type: Date, required: true, default: Date.now },
   resolvedAt: { type: Date, default: null },
   resolution: { type: String, enum: ["REFUNDED", "MANUAL_REVIEW"], default: null },
@@ -64,6 +64,7 @@ const paymentAttemptSchema = new mongoose.Schema(
     // Persist the provider receipt before the network call so unknown outcomes can be reconciled.
     razorpayReceipt: { type: String, default: null, trim: true, maxlength: 40 },
     razorpayPaymentId: { type: String, default: null, trim: true },
+    extraCaptures: [{ _id: false, providerPaymentId: { type: String, required: true, trim: true }, amountPaise: { type: Number, required: true, min: 1 }, currency: { type: String, enum: ["INR"], required: true }, detectedAt: { type: Date, required: true, default: Date.now } }],
     webhookEventIds: { type: [String], default: [] },
     reconciliation: { type: reconciliationSchema, default: null },
     expiresAt: { type: Date, required: true, index: true },
