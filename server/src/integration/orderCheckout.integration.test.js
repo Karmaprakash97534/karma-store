@@ -4,6 +4,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
 const checkoutRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
 const { createRateLimitKey } = require("../utils/sellerRateLimit");
@@ -135,7 +136,181 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.ok(cancellations.every((result) => result.status === 200), JSON.stringify(cancellations));
     assert.equal((await Order.findById(cancellableOrder._id).lean()).status, "Cancelled");
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
-    
+
+    // A paid Razorpay order must be moved to refund review atomically with
+    // cancellation and stock restoration; the payment must never remain PAID.
+    await Product.updateOne({ _id: product._id }, { $set: { stock: 0 } });
+    const paidOrder = await Order.create({
+      customer: {
+        name: "KARVIO Paid Cancellation Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    const paidAttempt = await PaymentAttempt.create({
+      orderId: paidOrder._id,
+      provider: "razorpay",
+      status: "CAPTURED",
+      amountPaise: 10000,
+      currency: "INR",
+      idempotencyKey: `paid-cancel-${suffix}`,
+      razorpayOrderId: `order_paid_cancel_${suffix}`,
+      razorpayPaymentId: `pay_paid_cancel_${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      capturedAt: new Date(),
+    });
+    const paidCancellation = await fetch(`${baseUrl}/api/v1/orders/${paidOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(paidCancellation.status, 200);
+    const cancelledPaidOrder = await Order.findById(paidOrder._id).lean();
+    const refundAttempt = await PaymentAttempt.findById(paidAttempt._id).lean();
+    assert.equal(cancelledPaidOrder.status, "Cancelled");
+    assert.equal(cancelledPaidOrder.paymentStatus, "REFUND_PENDING");
+    assert.equal(refundAttempt.status, "REFUND_PENDING");
+    assert.equal(refundAttempt.reconciliation.reason, "ADMIN_CANCELLED_AFTER_CAPTURE");
+    assert.equal(refundAttempt.reconciliation.providerPaymentId, paidAttempt.razorpayPaymentId);
+    assert.equal((await Product.findById(product._id).lean()).stock, 1);
+
+    // A captured attempt with an amount that differs from the order total must
+    // not permit cancellation or inventory restoration.
+    await Product.updateOne({ _id: product._id }, { $set: { stock: 0 } });
+    const mismatchedPaidOrder = await Order.create({
+      customer: {
+        name: "KARVIO Mismatched Payment Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    const mismatchedAttempt = await PaymentAttempt.create({
+      orderId: mismatchedPaidOrder._id,
+      provider: "razorpay",
+      status: "CAPTURED",
+      amountPaise: 9999,
+      currency: "INR",
+      idempotencyKey: `paid-cancel-mismatch-${suffix}`,
+      razorpayOrderId: `order_paid_cancel_mismatch_${suffix}`,
+      razorpayPaymentId: `pay_paid_cancel_mismatch_${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      capturedAt: new Date(),
+    });
+    const rejectedCancellation = await fetch(`${baseUrl}/api/v1/orders/${mismatchedPaidOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(rejectedCancellation.status, 409);
+    const unchangedPaidOrder = await Order.findById(mismatchedPaidOrder._id).lean();
+    const unchangedAttempt = await PaymentAttempt.findById(mismatchedAttempt._id).lean();
+    assert.equal(unchangedPaidOrder.status, "Confirmed");
+    assert.equal(unchangedPaidOrder.paymentStatus, "PAID");
+    assert.equal(unchangedAttempt.status, "CAPTURED");
+    assert.equal((await Product.findById(product._id).lean()).stock, 0, "rejected cancellation must not restore inventory");
+
+    // Multiple captured attempts are ambiguous: cancellation must stop.
+    const ambiguousOrder = await Order.create({
+      customer: {
+        name: "KARVIO Ambiguous Payment Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    await PaymentAttempt.create([
+      {
+        orderId: ambiguousOrder._id, provider: "razorpay", status: "CAPTURED",
+        amountPaise: 10000, currency: "INR", idempotencyKey: `paid-cancel-ambiguous-a-${suffix}`,
+        razorpayOrderId: `order_paid_cancel_ambiguous_a_${suffix}`,
+        razorpayPaymentId: `pay_paid_cancel_ambiguous_a_${suffix}`,
+        expiresAt: new Date(Date.now() + 60_000), capturedAt: new Date(),
+      },
+      {
+        orderId: ambiguousOrder._id, provider: "razorpay", status: "CAPTURED",
+        amountPaise: 10000, currency: "INR", idempotencyKey: `paid-cancel-ambiguous-b-${suffix}`,
+        razorpayOrderId: `order_paid_cancel_ambiguous_b_${suffix}`,
+        razorpayPaymentId: `pay_paid_cancel_ambiguous_b_${suffix}`,
+        expiresAt: new Date(Date.now() + 60_000), capturedAt: new Date(),
+      },
+    ]);
+    const ambiguousCancellation = await fetch(`${baseUrl}/api/v1/orders/${ambiguousOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(ambiguousCancellation.status, 409);
+    assert.equal((await Order.findById(ambiguousOrder._id).lean()).status, "Confirmed");
+    assert.equal((await Product.findById(product._id).lean()).stock, 0);
+
+    // A captured attempt without a provider payment ID is not reconcilable.
+    const missingIdOrder = await Order.create({
+      customer: {
+        name: "KARVIO Missing Payment ID Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    await PaymentAttempt.create({
+      orderId: missingIdOrder._id,
+      provider: "razorpay",
+      status: "CAPTURED",
+      amountPaise: 10000,
+      currency: "INR",
+      idempotencyKey: `paid-cancel-no-payment-id-${suffix}`,
+      razorpayOrderId: `order_paid_cancel_no_payment_id_${suffix}`,
+      razorpayPaymentId: null,
+      expiresAt: new Date(Date.now() + 60_000),
+      capturedAt: new Date(),
+    });
+    const missingIdCancellation = await fetch(`${baseUrl}/api/v1/orders/${missingIdOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(missingIdCancellation.status, 409);
+    assert.equal((await Order.findById(missingIdOrder._id).lean()).status, "Confirmed");
+    assert.equal((await Product.findById(product._id).lean()).stock, 0);
+
     // Checkout attempts are limited per client IP after request validation.
     // Three checkout attempts above reached the limiter; 17 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
@@ -162,6 +337,8 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await Product.deleteOne({ _id: product._id });
+    const relatedOrderIds = await Order.find({ "items.productId": product._id }).distinct("_id");
+    await PaymentAttempt.deleteMany({ orderId: { $in: relatedOrderIds } });
     await Order.deleteMany({ "items.productId": product._id });
     await mongoose.disconnect();
     if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;

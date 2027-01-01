@@ -231,8 +231,41 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     const stillCancelled = await Order.findById(cancelledOrder._id).lean();
     assert.equal(stillCancelled.status, "Cancelled");
     assert.equal(stillCancelled.paymentStatus, "REFUND_PENDING");
-    await PaymentAttempt.deleteMany({ _id: { $in: [failedAttempt._id, cancelledAttempt._id] } });
-    await Order.deleteMany({ _id: { $in: [failedOrder._id, cancelledOrder._id] } });
+    // A later capture notification for a payment already captured before admin
+    // cancellation must not downgrade or overwrite the existing refund review.
+    const alreadyRefundPendingOrder = await Order.create({
+      customer: { name: "KARVIO Existing Refund Review", phone: "9876543210", address: "Test Street", city: "Hyderabad", state: "Telangana", pincode: "500001" },
+      items: [{ productId: new mongoose.Types.ObjectId(), name: "Refund review item", price: 125, size: "M", quantity: 1 }],
+      subtotal: 125, shippingFee: 0, total: 125, paymentMethod: "Razorpay",
+      status: "Cancelled", paymentStatus: "REFUND_PENDING",
+    });
+    const alreadyRefundPendingAttempt = await PaymentAttempt.create({
+      orderId: alreadyRefundPendingOrder._id, status: "REFUND_PENDING",
+      amountPaise: 12500, idempotencyKey: `existing-refund-review-${suffix}`,
+      razorpayOrderId: `order_existing_refund_${suffix}`,
+      razorpayPaymentId: `pay_original_capture_${suffix}`,
+      reconciliation: {
+        status: "REQUIRED", reason: "ADMIN_CANCELLED_AFTER_CAPTURE",
+        providerPaymentId: `pay_original_capture_${suffix}`, detectedAt: new Date(),
+      },
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    const repeatedCapture = await sendEvent("payment.captured", "evt-existing-refund-review", {
+      id: `pay_original_capture_${suffix}`,
+      order_id: alreadyRefundPendingAttempt.razorpayOrderId,
+      amount: alreadyRefundPendingAttempt.amountPaise, currency: "INR",
+    });
+    assert.equal(repeatedCapture.status, 200);
+    const unchangedRefundAttempt = await PaymentAttempt.findById(alreadyRefundPendingAttempt._id).lean();
+    assert.equal(unchangedRefundAttempt.status, "REFUND_PENDING");
+    assert.equal(unchangedRefundAttempt.reconciliation.reason, "ADMIN_CANCELLED_AFTER_CAPTURE");
+    assert.equal(unchangedRefundAttempt.reconciliation.providerPaymentId, `pay_original_capture_${suffix}`);
+    const unchangedRefundOrder = await Order.findById(alreadyRefundPendingOrder._id).lean();
+    assert.equal(unchangedRefundOrder.status, "Cancelled");
+    assert.equal(unchangedRefundOrder.paymentStatus, "REFUND_PENDING");
+
+    await PaymentAttempt.deleteMany({ _id: { $in: [failedAttempt._id, cancelledAttempt._id, alreadyRefundPendingAttempt._id] } });
+    await Order.deleteMany({ _id: { $in: [failedOrder._id, cancelledOrder._id, alreadyRefundPendingOrder._id] } });
     await Product.deleteOne({ _id: failedProduct._id });
   } finally {
     await new Promise((resolve) => server.close(resolve));
