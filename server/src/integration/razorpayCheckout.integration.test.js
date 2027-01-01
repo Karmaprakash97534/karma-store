@@ -408,3 +408,163 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     }
   }
 });
+
+
+test("concurrent Razorpay reconciliation retries both return the single persisted provider order", async () => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI must point to the CI replica-set MongoDB service");
+  const crypto = require("node:crypto");
+  const previous = {
+    keyId: process.env.RAZORPAY_KEY_ID,
+    keySecret: process.env.RAZORPAY_KEY_SECRET,
+    mode: process.env.RAZORPAY_MODE,
+    fetch: global.fetch,
+  };
+  const keyId = "rzp_test_karvioCI123";
+  const keySecret = "karvio-ci-payment-secret";
+  process.env.RAZORPAY_KEY_ID = keyId;
+  process.env.RAZORPAY_KEY_SECRET = keySecret;
+  process.env.RAZORPAY_MODE = "test";
+  await mongoose.connect(uri);
+
+  const suffix = `${process.pid}-concurrent-${Date.now()}`;
+  const idempotencyKey = `reconcile-${suffix}`;
+  const productId = new mongoose.Types.ObjectId();
+  const body = {
+    customerName: "KARVIO Concurrent Reconciliation Test",
+    phone: "9876543210",
+    shippingAddress: "Test Street",
+    city: "Hyderabad",
+    state: "Telangana",
+    pincode: "500001",
+    items: [{ productId: String(productId), quantity: 1, size: "M" }],
+  };
+  const normalized = {
+    customerName: body.customerName.trim(),
+    phone: body.phone.trim(),
+    shippingAddress: body.shippingAddress.trim(),
+    city: body.city.trim(),
+    state: body.state.trim(),
+    pincode: body.pincode.trim(),
+    items: body.items.map((item) => ({
+      productId: String(item.productId),
+      quantity: item.quantity,
+      size: item.size.trim(),
+    })).sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)),
+  };
+  const requestFingerprint = crypto.createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+  let product;
+  let order;
+  let attempt;
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/payments/razorpay", razorpayRoutes);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/payments/razorpay/orders`;
+
+  let lookupCalls = 0;
+  let releaseLookups;
+  const bothLookupsStarted = new Promise((resolve) => { releaseLookups = resolve; });
+  const lookupGate = new Promise((resolve) => { global.__karvioReleaseLookupGate = resolve; });
+  global.fetch = async (requestUrl, options) => {
+    lookupCalls += 1;
+    assert.equal(options.method, "GET");
+    const receipt = "kv-" + String(attempt._id).slice(-24);
+    assert.equal(new URL(requestUrl).searchParams.get("receipt"), receipt);
+    if (lookupCalls === 2) {
+      releaseLookups();
+      global.__karvioReleaseLookupGate();
+    }
+    await lookupGate;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        items: [{
+          id: "order_concurrent_recovered_" + suffix,
+          amount: 12500,
+          currency: "INR",
+          receipt,
+          notes: { paymentAttemptId: String(attempt._id), karvioOrderId: String(order._id) },
+        }],
+      }),
+    };
+  };
+
+  try {
+    product = await Product.create({
+      _id: productId,
+      name: "Concurrent reconciliation reserved-stock product",
+      slug: `concurrent-reconciliation-stock-${suffix}`,
+      category: "Testing",
+      price: 125,
+      stock: 9,
+      sizes: ["M"],
+      active: true,
+    });
+    const reservation = await Product.updateOne(
+      { _id: product._id, active: true, stock: { $gte: 1 } },
+      { $inc: { stock: -1 } }
+    );
+    assert.equal(reservation.modifiedCount, 1);
+    order = await Order.create({
+      customer: {
+        name: body.customerName,
+        phone: body.phone,
+        address: body.shippingAddress,
+        city: body.city,
+        state: body.state,
+        pincode: body.pincode,
+      },
+      items: [{ productId: product._id, name: product.name, price: 125, size: "M", quantity: 1 }],
+      subtotal: 125,
+      shippingFee: 0,
+      total: 125,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PENDING",
+      status: "Pending",
+    });
+    attempt = await PaymentAttempt.create({
+      orderId: order._id,
+      amountPaise: 12500,
+      currency: "INR",
+      idempotencyKey,
+      requestFingerprint,
+      failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
+      status: "CREATED",
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+
+    const [first, second] = await Promise.all([
+      postJson(url, body, { "Idempotency-Key": idempotencyKey }),
+      postJson(url, body, { "Idempotency-Key": idempotencyKey }),
+    ]);
+    await bothLookupsStarted;
+    assert.equal(lookupCalls, 2);
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal(first.body.payment.orderId, "order_concurrent_recovered_" + suffix);
+    assert.equal(second.body.payment.orderId, "order_concurrent_recovered_" + suffix);
+    const persisted = await PaymentAttempt.findById(attempt._id).lean();
+    assert.equal(persisted.razorpayOrderId, "order_concurrent_recovered_" + suffix);
+    assert.equal(persisted.failureCode, undefined);
+    assert.equal((await Product.findById(product._id)).stock, 8,
+      "concurrent reconciliation must preserve the one-unit inventory reservation");
+  } finally {
+    global.fetch = previous.fetch;
+    delete global.__karvioReleaseLookupGate;
+    await new Promise((resolve) => server.close(resolve));
+    if (attempt) await PaymentAttempt.deleteOne({ _id: attempt._id });
+    if (order) await Order.deleteOne({ _id: order._id });
+    if (product) await Product.deleteOne({ _id: product._id });
+    await mongoose.disconnect();
+    for (const [key, value] of [["RAZORPAY_KEY_ID", previous.keyId], ["RAZORPAY_KEY_SECRET", previous.keySecret], ["RAZORPAY_MODE", previous.mode]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
