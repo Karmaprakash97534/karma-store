@@ -1,0 +1,60 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const PaymentAttempt = require("../models/PaymentAttempt");
+const { reconcileUnknownRazorpayOrders } = require("../reconcileRazorpayAttempts");
+
+test("aged unknown Razorpay attempts are persisted in the manual-review queue", async () => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI is required");
+  const previous = {
+    mongo: process.env.MONGODB_URI,
+    keyId: process.env.RAZORPAY_KEY_ID,
+    keySecret: process.env.RAZORPAY_KEY_SECRET,
+  };
+  const realFetch = global.fetch;
+  const id = new mongoose.Types.ObjectId();
+  process.env.MONGODB_URI = uri;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_dummykey";
+  process.env.RAZORPAY_KEY_SECRET = "dummy-secret-for-tests-only";
+  global.fetch = async () => new Response(JSON.stringify({ items: [] }), { status: 200 });
+
+  try {
+    await mongoose.connect(uri);
+    await PaymentAttempt.create({
+      _id: id,
+      orderId: new mongoose.Types.ObjectId(),
+      razorpayReceipt: `review-${id}`,
+      amountPaise: 19900,
+      currency: "INR",
+      idempotencyKey: `review-test-${id}`,
+      expiresAt: new Date(),
+      status: "CREATED",
+      failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
+      createdAt: new Date(Date.now() - 60 * 60 * 1000),
+    });
+    await mongoose.disconnect();
+
+    const summary = await reconcileUnknownRazorpayOrders();
+    assert.equal(summary.needsReview, 1);
+    const saved = await PaymentAttempt.findById(id).lean();
+    assert.equal(saved.status, "CREATED");
+    assert.equal(saved.failureCode, "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN");
+    assert.equal(saved.reconciliation.status, "REQUIRED");
+    assert.equal(saved.reconciliation.reason, "PROVIDER_ORDER_NOT_FOUND");
+  } finally {
+    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+    await mongoose.connect(uri);
+    await PaymentAttempt.deleteOne({ _id: id });
+    await mongoose.disconnect();
+    global.fetch = realFetch;
+    if (previous.mongo === undefined) delete process.env.MONGODB_URI;
+    else process.env.MONGODB_URI = previous.mongo;
+    if (previous.keyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = previous.keyId;
+    if (previous.keySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = previous.keySecret;
+  }
+});
