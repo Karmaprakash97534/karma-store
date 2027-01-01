@@ -615,14 +615,20 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           }
 
           if (paidRazorpayCancellation) {
-            const paymentAttempt = await PaymentAttempt.findOne({
+            const capturedAttempts = await PaymentAttempt.find({
               orderId: updatedOrder._id,
               status: "CAPTURED",
-              razorpayPaymentId: { $type: "string" },
-            }).session(session);
-            if (!paymentAttempt) {
-              const error = new Error("PAID_PAYMENT_ATTEMPT_NOT_FOUND");
-              error.code = "PAID_PAYMENT_ATTEMPT_NOT_FOUND";
+            }).session(session).limit(2);
+            const expectedAmountPaise = Math.round(Number(updatedOrder.total) * 100);
+            const paymentAttempt = capturedAttempts.length === 1 ? capturedAttempts[0] : null;
+            if (!paymentAttempt ||
+                paymentAttempt.provider !== "razorpay" ||
+                typeof paymentAttempt.razorpayPaymentId !== "string" ||
+                !paymentAttempt.razorpayPaymentId.trim() ||
+                paymentAttempt.currency !== "INR" ||
+                paymentAttempt.amountPaise !== expectedAmountPaise) {
+              const error = new Error("PAID_PAYMENT_ATTEMPT_NOT_RECONCILED");
+              error.code = "PAID_PAYMENT_ATTEMPT_NOT_RECONCILED";
               throw error;
             }
             paymentAttempt.status = "REFUND_PENDING";
@@ -661,10 +667,10 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           message: "Order status abhi badla hai. Orders refresh karke dobara try karein.",
         });
       }
-      if (transactionError.code === "PAID_PAYMENT_ATTEMPT_NOT_FOUND") {
+      if (transactionError.code === "PAID_PAYMENT_ATTEMPT_NOT_RECONCILED") {
         return res.status(409).json({
           success: false,
-          message: "Paid Razorpay payment record could not be reconciled. Order was not cancelled; contact support.",
+          message: "Paid Razorpay payment record is missing, duplicated, or does not match the order amount. Order was not cancelled; contact support.",
         });
       }
       throw transactionError;
