@@ -56,6 +56,7 @@ function ProductDetail() {
   const zoomDialogRef = useRef(null);
 
   useEffect(() => {
+    const zoomTrigger = zoomTriggerRef.current;
     if (!zoomOpen) return undefined;
 
     const previousBodyOverflow = document.body.style.overflow;
@@ -95,7 +96,7 @@ function ProductDetail() {
     return () => {
       window.removeEventListener("keydown", handleZoomKeyDown);
       document.body.style.overflow = previousBodyOverflow;
-      zoomTriggerRef.current?.focus();
+      zoomTrigger?.focus();
     };
   }, [zoomOpen]);
 

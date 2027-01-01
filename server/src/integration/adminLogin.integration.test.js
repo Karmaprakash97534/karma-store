@@ -25,7 +25,7 @@ test("admin login rate limit is shared in MongoDB, returns Retry-After, and clea
     server.once("error", reject);
   });
 
-  const ip = "::ffff:127.0.0.1";
+  const ip = "127.0.0.1";
   const key = createRateLimitKey("admin-login", ip);
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 

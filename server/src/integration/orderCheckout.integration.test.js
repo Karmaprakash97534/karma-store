@@ -34,6 +34,10 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     server.once("error", reject);
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
+  const checkoutRateLimitKey = createRateLimitKey("checkout", "127.0.0.1");
+  await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+
   const adminAuthorization = { authorization: `Bearer ${signAdminToken()}` };
   const payload = {
     customerName: "KARVIO Test Customer",
@@ -141,11 +145,8 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
     
     // Checkout attempts are limited per client IP after request validation.
-    // Three checkout attempts above reached the limiter; 17 more reach the
-    // configured limit of 20, and the next attempt must receive HTTP 429.
-    const rateLimitCollection = mongoose.connection.collection("seller_rate_limits");
-    const checkoutRateLimitKey = createRateLimitKey("checkout", "::ffff:127.0.0.1");
-    await rateLimitCollection.deleteOne({ key: checkoutRateLimitKey });
+    // Three valid checkout attempts above already consumed three limiter hits; 17 more reach the limit of 20.
+    // The next valid attempt must receive HTTP 429.
     for (let attempt = 0; attempt < 17; attempt += 1) {
       const limited = await placeOrder({
         ...payload,

@@ -133,7 +133,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(duplicate.status, 409);
 
     // Public return requests are throttled per client IP after ten attempts.
-    const returnRateLimitKey = createRateLimitKey("order-return", "::ffff:127.0.0.1");
+    const returnRateLimitKey = createRateLimitKey("order-return", "127.0.0.1");
     const allowedTenthReturnAttempt = await customerRequest(`/api/v1/orders/${order._id}/returns`, {
       phone, itemIndex: 0, quantity: 2, reason: "Invalid reason",
     });
@@ -157,7 +157,7 @@ test("customer returns require delivered orders and refunds require an external 
     assert.equal(trackBody.order.customer, undefined, "tracking must not expose delivery address or customer record");
 
     // Order tracking allows sixty requests per IP in the rolling window.
-    const trackRateLimitKey = createRateLimitKey("order-track", "::ffff:127.0.0.1");
+    const trackRateLimitKey = createRateLimitKey("order-track", "127.0.0.1");
     for (let attempt = 1; attempt < 60; attempt += 1) {
       const allowedTrack = await fetch(`${baseUrl}/api/v1/orders/track/${order._id}?phone=${phone}`);
       assert.equal(allowedTrack.status, 200, `tracking attempt ${attempt + 1} should be allowed`);
@@ -222,8 +222,8 @@ test("customer returns require delivered orders and refunds require an external 
       if (orderIds.length) await Order.deleteMany({ _id: { $in: orderIds } });
       await mongoose.connection.collection("seller_rate_limits").deleteMany({
         key: { $in: [
-          createRateLimitKey("order-return", "::ffff:127.0.0.1"),
-          createRateLimitKey("order-track", "::ffff:127.0.0.1"),
+          createRateLimitKey("order-return", "127.0.0.1"),
+          createRateLimitKey("order-track", "127.0.0.1"),
         ] },
       });
       await mongoose.disconnect();

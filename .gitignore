@@ -22,3 +22,8 @@ yarn-error.log*
 # Keep safe environment templates in version control
 !.env.example
 !**/.env.example
+# Angular cache and temporary test backups
+admin-angular/.angular/
+client/src/*.backup
+client/src/*.inp-backup
+server/src/integration/*.bak
