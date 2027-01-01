@@ -21,3 +21,14 @@ test("keeps every demo product unpublished and out of stock pending review", () 
     assert.match(product.slug, /^karvio-demo-/);
   }
 });
+
+test("includes stationery, cleaning, office and mobile/laptop catalogue coverage", () => {
+  const products = buildDemoProducts();
+  const names = new Set(categories.map((category) => category.name));
+  assert.ok(names.has("Stationery"));
+  assert.ok(names.has("Cleaning & Housekeeping"));
+  assert.ok(names.has("IT & Office"));
+  const electronics = products.filter((product) => product.category === "Electronics");
+  assert.ok(electronics.some((product) => /smartphone|mobile phone/i.test(product.name)));
+  assert.ok(electronics.some((product) => /laptop/i.test(product.name)));
+});
