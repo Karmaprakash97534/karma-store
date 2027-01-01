@@ -17,7 +17,7 @@ const categories = [
   },
   {
     name: "Home & Kitchen",
-    count: 70,
+    count: 65,
     types: ["Ceramic Mug Set", "Stainless Steel Bottle", "Table Lamp", "Cushion Cover Set", "Storage Container Set", "Dinner Plate Set", "Bedsheet Set", "Laundry Basket", "Kitchen Organizer", "Wall Clock", "Desk Organizer", "Frying Pan", "Water Jug", "Bath Towel Set"],
     styles: ["Minimal", "Modern", "Classic", "Space-Saving", "Everyday"],
     image: "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=900&q=85",
@@ -33,7 +33,7 @@ const categories = [
   },
   {
     name: "Grocery",
-    count: 60,
+    count: 55,
     types: ["Basmati Rice", "Whole Wheat Atta", "Toor Dal", "Moong Dal", "Roasted Almonds", "Cashew Nuts", "Oats", "Poha", "Chana", "Tea Leaves", "Ground Coffee", "Jaggery Powder"],
     styles: ["Daily", "Select", "Family Pack", "Kitchen", "Value"],
     image: "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=85",
@@ -49,7 +49,7 @@ const categories = [
   },
   {
     name: "Toys & Baby",
-    count: 50,
+    count: 45,
     types: ["Building Blocks Set", "Plush Teddy Bear", "Colouring Activity Set", "Puzzle Board", "Toy Car Set", "Baby Blanket", "Stacking Rings", "Learning Flash Cards", "Soft Ball Set", "Kids Water Bottle", "Drawing Kit", "Story Book Set"],
     styles: ["Creative", "Learning", "Playtime", "Colourful", "Starter"],
     image: "https://images.unsplash.com/photo-1587654780291-39c9404d746b?auto=format&fit=crop&w=900&q=85",
@@ -57,7 +57,7 @@ const categories = [
   },
   {
     name: "Books",
-    count: 50,
+    count: 35,
     types: ["Ruled Notebook Set", "Daily Planner", "Ballpoint Pen Pack", "Sketch Book", "Journal", "Sticky Notes Set", "Exam Practice Pad", "Hardcover Notebook", "Colour Pencil Set", "Document Folder", "Study Flash Cards", "Desk Calendar"],
     styles: ["Study", "Office", "Creative", "Classic", "Everyday"],
     image: "https://images.unsplash.com/photo-1531346878377-a5be20888e57?auto=format&fit=crop&w=900&q=85",
