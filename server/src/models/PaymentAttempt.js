@@ -6,7 +6,7 @@ const reconciliationSchema = new mongoose.Schema({
     enum: ["REQUIRED", "IN_REVIEW", "REFUND_REQUESTED", "RESOLVED"],
     default: "REQUIRED",
   },
-  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT"], required: true },
+  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT", "ADMIN_CANCELLED_AFTER_CAPTURE"], required: true },
   providerPaymentId: { type: String, required: true, trim: true },
   detectedAt: { type: Date, required: true, default: Date.now },
   resolvedAt: { type: Date, default: null },
