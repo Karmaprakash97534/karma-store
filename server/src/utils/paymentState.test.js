@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {
   canTransitionPayment,
   resolveRazorpayEvent,
+  getCaptureAttemptStatus,
   applyPaymentEvent,
 } = require("../utils/paymentState");
 
@@ -98,4 +99,46 @@ test("does not treat a late failed event as a capture reconciliation", () => {
   assert.equal(result.accepted, false);
   assert.equal(result.conflict, true);
   assert.equal(result.status, "EXPIRED");
+});
+
+
+test("marks an elapsed CREATED attempt expired before processing a delayed capture", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  assert.equal(getCaptureAttemptStatus({
+    status: "CREATED",
+    expiresAt: new Date("2027-01-02T11:59:59.000Z"),
+    orderStatus: "Pending",
+    now,
+  }), "EXPIRED");
+});
+
+test("keeps an unexpired CREATED attempt eligible for capture", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  assert.equal(getCaptureAttemptStatus({
+    status: "CREATED",
+    expiresAt: new Date("2027-01-02T12:00:01.000Z"),
+    orderStatus: "Pending",
+    now,
+  }), "CREATED");
+});
+
+test("marks a cancelled order terminal even when the payment attempt TTL remains", () => {
+  assert.equal(getCaptureAttemptStatus({
+    status: "AUTHORIZED",
+    expiresAt: new Date("2027-01-02T13:00:00.000Z"),
+    orderStatus: "Cancelled",
+    now: new Date("2027-01-02T12:00:00.000Z"),
+  }), "CANCELLED");
+});
+
+test("does not overwrite already terminal or captured attempt states", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  for (const status of ["CAPTURED", "FAILED", "CANCELLED", "EXPIRED", "REFUND_PENDING", "REFUNDED"]) {
+    assert.equal(getCaptureAttemptStatus({
+      status,
+      expiresAt: new Date("2027-01-02T11:00:00.000Z"),
+      orderStatus: "Pending",
+      now,
+    }), status);
+  }
 });
