@@ -7,6 +7,7 @@ const Seller = require("../models/Seller");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
 const SellerLedger = require("../models/SellerLedger");
+const SellerCommissionPolicy = require("../models/SellerCommissionPolicy");
 const SellerPayoutRequest = require("../models/SellerPayoutRequest");
 const sellerRoutes = require("../routes/sellerRoutes");
 const { signAccessToken } = require("../utils/sellerAuth");
@@ -32,7 +33,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
 
   try {
     await mongoose.connect(uri);
-    await Promise.all([SellerApplication.init(), Seller.init(), Order.init(), Product.init(), SellerLedger.init(), SellerPayoutRequest.init()]);
+    await Promise.all([SellerApplication.init(), Seller.init(), Order.init(), Product.init(), SellerLedger.init(), SellerPayoutRequest.init(), SellerCommissionPolicy.init()]);
 
     for (let index = 0; index < 2; index += 1) {
       const application = await SellerApplication.create({
@@ -143,6 +144,28 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
     });
     assert.equal(commissionSaved.status, 200);
     assert.equal(commissionSaved.body.seller.commissionRateBps, 1200);
+    assert.equal(commissionSaved.body.policy.version, 1);
+    assert.equal(commissionSaved.body.policy.commissionRateBps, 1200);
+
+    const secondCommissionSaved = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
+      method: "PATCH",
+      body: JSON.stringify({ commissionRatePercent: 13, changeReason: "Annual seller policy review" }),
+    });
+    assert.equal(secondCommissionSaved.status, 200);
+    assert.equal(secondCommissionSaved.body.policy.version, 2);
+    assert.equal(secondCommissionSaved.body.policy.commissionRateBps, 1300);
+
+    // A later change creates a new version and never rewrites earlier history.
+    const restoredCommission = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
+      method: "PATCH",
+      body: JSON.stringify({ commissionRatePercent: 12, changeReason: "Restore test baseline" }),
+    });
+    assert.equal(restoredCommission.status, 200);
+    assert.equal(restoredCommission.body.policy.version, 3);
+    const policyHistory = await SellerCommissionPolicy.find({ sellerId: sellerIds[0] }).sort({ version: 1 }).lean();
+    assert.deepEqual(policyHistory.map((policy) => [policy.version, policy.commissionRateBps]), [
+      [1, 1200], [2, 1300], [3, 1200],
+    ]);
 
     const invalidCommission = await adminRequest(`/api/v1/sellers/admin/${sellerIds[0]}/commission`, {
       method: "PATCH",
@@ -396,6 +419,7 @@ test("seller order inbox isolates mixed-seller orders and updates only owned ful
       if (productIds.length) await Product.deleteMany({ _id: { $in: productIds } });
       if (orderIds.length) await SellerLedger.deleteMany({ orderId: { $in: orderIds } });
       if (payoutIds.length) await SellerPayoutRequest.deleteMany({ _id: { $in: payoutIds } });
+      if (sellerIds.length) await SellerCommissionPolicy.deleteMany({ sellerId: { $in: sellerIds } });
       if (sellerIds.length) await Seller.deleteMany({ _id: { $in: sellerIds } });
       if (applicationIds.length) await SellerApplication.deleteMany({ _id: { $in: applicationIds } });
       await mongoose.disconnect();

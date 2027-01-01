@@ -8,6 +8,8 @@ const orderItemSchema = new mongoose.Schema(
     sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
     // Commission rate captured at checkout; later admin policy edits must not rewrite history.
     commissionRateBps: { type: Number, min: 0, max: 10000, default: null },
+    // 0 marks legacy seller rates captured before immutable policy versioning.
+    commissionPolicyVersion: { type: Number, min: 0, default: null },
     fulfillmentStatus: { type: String, enum: ["Pending", "Processing", "Shipped", "Delivered"], default: "Pending" },
     name: { type: String, required: true },
     image: { type: String, default: "" },

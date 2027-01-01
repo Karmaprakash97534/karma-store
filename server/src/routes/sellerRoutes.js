@@ -8,6 +8,7 @@ const SellerApplication = require("../models/SellerApplication");
 const Seller = require("../models/Seller");
 const SellerLedger = require("../models/SellerLedger");
 const SellerPayoutRequest = require("../models/SellerPayoutRequest");
+const { calculateCommissionPaise } = require("../utils/sellerCommissionPolicy");
 const requireSeller = require("../middleware/requireSeller");
 const {
   hashPassword,
@@ -64,17 +65,24 @@ router.post("/admin/orders/:orderId/confirm-cod", requireAdmin, async (req, res)
         return res.status(409).json({ success: false, message: "A seller commission snapshot is missing. Resolve this order manually before confirming collection." });
       }
       const sellerId = String(item.sellerId);
-      const grossAmountPaise = Math.round(item.price * item.quantity * 100);
-      const commissionAmountPaise = Math.round(grossAmountPaise * item.commissionRateBps / 10000);
+      const unitPricePaise = Math.round(Number(item.price) * 100);
+      if (!Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0 ||
+          !Number.isSafeInteger(unitPricePaise * item.quantity)) {
+        return res.status(409).json({ success: false, message: "Order amount is outside supported ledger limits." });
+      }
+      const grossAmountPaise = unitPricePaise * item.quantity;
+      const commissionAmountPaise = calculateCommissionPaise(grossAmountPaise, item.commissionRateBps);
       const current = grouped.get(sellerId) || {
         sellerId: item.sellerId,
         grossAmountPaise: 0,
         commissionAmountPaise: 0,
         commissionRateSnapshots: [],
+        commissionPolicyVersionSnapshots: [],
       };
       current.grossAmountPaise += grossAmountPaise;
       current.commissionAmountPaise += commissionAmountPaise;
       current.commissionRateSnapshots.push(item.commissionRateBps);
+      current.commissionPolicyVersionSnapshots.push(Number.isInteger(item.commissionPolicyVersion) ? item.commissionPolicyVersion : 0);
       grouped.set(sellerId, current);
     }
 
@@ -219,34 +227,82 @@ router.patch("/admin/:id/commission", requireAdmin, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ success: false, message: "Invalid seller ID." });
   }
-  const percent = Number(req.body?.commissionRatePercent);
-  if (
-    !Number.isFinite(percent) ||
-    percent < 0 ||
-    percent > 100 ||
-    Math.round(percent * 100) !== percent * 100
-  ) {
-    return res.status(400).json({ success: false, message: "Commission must be between 0 and 100%, with at most two decimal places." });
+  let commissionRateBps;
+  try {
+    const { percentToBasisPoints } = require("../utils/sellerCommissionPolicy");
+    commissionRateBps = percentToBasisPoints(req.body?.commissionRatePercent);
+  } catch (error) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+  const changeReason = String(req.body?.changeReason || "").trim();
+  if (changeReason.length > 300) {
+    return res.status(400).json({ success: false, message: "Change reason must be 300 characters or fewer." });
   }
 
+  const SellerCommissionPolicy = require("../models/SellerCommissionPolicy");
+  const session = await mongoose.startSession();
+  let savedSeller;
+  let policy;
   try {
-    const seller = await Seller.findOneAndUpdate(
-      { _id: req.params.id, status: "active" },
-      { $set: { commissionRateBps: Math.round(percent * 100) } },
-      { new: true, runValidators: true }
-    ).select("businessName ownerName email status commissionRateBps");
-    if (!seller) return res.status(404).json({ success: false, message: "Active seller account not found." });
+    await session.withTransaction(async () => {
+      const seller = await Seller.findOne({ _id: req.params.id, status: "active" })
+        .session(session);
+      if (!seller) {
+        const error = new Error("ACTIVE_SELLER_NOT_FOUND");
+        error.code = "ACTIVE_SELLER_NOT_FOUND";
+        throw error;
+      }
+
+      const latest = await SellerCommissionPolicy.findOne({ sellerId: seller._id })
+        .sort({ version: -1 })
+        .session(session)
+        .lean();
+      const version = (latest?.version || 0) + 1;
+      const created = await SellerCommissionPolicy.create([{
+        sellerId: seller._id,
+        version,
+        commissionRateBps,
+        effectiveFrom: new Date(),
+        createdByAdminId: String(req.admin.id),
+        changeReason,
+        currency: "INR",
+      }], { session });
+      policy = created[0];
+
+      seller.commissionRateBps = commissionRateBps; // Legacy compatibility only; policy document is authoritative.
+      await seller.save({ session });
+      savedSeller = seller;
+    });
     res.json({
       success: true,
-      message: "Seller commission policy saved.",
-      seller: { ...seller.toObject(), commissionRatePercent: seller.commissionRateBps / 100 },
+      message: "A new immutable seller commission policy version has been created.",
+      seller: {
+        id: String(savedSeller._id),
+        businessName: savedSeller.businessName,
+        commissionRateBps,
+        commissionRatePercent: commissionRateBps / 100,
+      },
+      policy: {
+        version: policy.version,
+        commissionRateBps: policy.commissionRateBps,
+        commissionRatePercent: policy.commissionRateBps / 100,
+        effectiveFrom: policy.effectiveFrom,
+        currency: policy.currency,
+      },
     });
   } catch (error) {
-    console.error("Admin commission update error:", error.message);
+    if (error.code === "ACTIVE_SELLER_NOT_FOUND") {
+      return res.status(404).json({ success: false, message: "Active seller account not found." });
+    }
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "A concurrent commission policy update occurred. Refresh and retry." });
+    }
+    console.error("Admin commission policy update error:", error.message);
     res.status(500).json({ success: false, message: "Commission policy could not be saved." });
+  } finally {
+    await session.endSession();
   }
 });
-
 
 async function checkSellerRateLimit(req, res, bucket, limit, message) {
   const key = createRateLimitKey(bucket, req.ip || req.socket.remoteAddress || "unknown");

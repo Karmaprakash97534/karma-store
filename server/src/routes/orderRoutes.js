@@ -5,6 +5,7 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const ReturnRequest = require("../models/ReturnRequest");
 const Seller = require("../models/Seller");
+const SellerCommissionPolicy = require("../models/SellerCommissionPolicy");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { canTransitionOrderStatus } = require("../utils/orderStatus");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
@@ -163,6 +164,18 @@ router.post("/", async (req, res) => {
         ? await Seller.find({ _id: { $in: sellerIds }, status: "active" })
             .select("_id commissionRateBps").session(session).lean()
         : [];
+      const effectiveAt = new Date();
+      const policyRows = sellerIds.length
+        ? await SellerCommissionPolicy.find({
+            sellerId: { $in: sellerIds },
+            effectiveFrom: { $lte: effectiveAt },
+          }).sort({ effectiveFrom: -1, version: -1 }).session(session).lean()
+        : [];
+      const activePolicyBySeller = new Map();
+      for (const policy of policyRows) {
+        const key = String(policy.sellerId);
+        if (!activePolicyBySeller.has(key)) activePolicyBySeller.set(key, policy);
+      }
       const activeSellerIds = new Set(sellers.map((seller) => String(seller._id)));
       const unavailableSellerProduct = products.find(
         (product) => product.sellerId && !activeSellerIds.has(String(product.sellerId))
@@ -174,7 +187,13 @@ router.post("/", async (req, res) => {
         throw error;
       }
       const sellerCommissionMap = new Map(
-        sellers.map((seller) => [String(seller._id), seller.commissionRateBps])
+        sellers.map((seller) => {
+          const policy = activePolicyBySeller.get(String(seller._id));
+          // Version 0 identifies a legacy rate until an admin creates the first immutable policy.
+          return [String(seller._id), policy
+            ? { rateBps: policy.commissionRateBps, version: policy.version }
+            : { rateBps: seller.commissionRateBps, version: 0 }];
+        })
       );
 
       const orderItems = items.map((item) => {
@@ -190,7 +209,10 @@ router.post("/", async (req, res) => {
           productId: product._id,
           sellerId: product.sellerId || null,
           commissionRateBps: product.sellerId
-            ? (sellerCommissionMap.get(String(product.sellerId)) ?? null)
+            ? (sellerCommissionMap.get(String(product.sellerId))?.rateBps ?? null)
+            : null,
+          commissionPolicyVersion: product.sellerId
+            ? (sellerCommissionMap.get(String(product.sellerId))?.version ?? null)
             : null,
           fulfillmentStatus: "Pending",
           name: product.name,
