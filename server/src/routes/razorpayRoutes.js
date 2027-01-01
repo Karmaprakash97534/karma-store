@@ -104,7 +104,25 @@ router.post("/orders", async (req, res) => {
               { $set: { razorpayOrderId: exactMatches[0].id }, $unset: { failureCode: 1 } },
               { new: true, runValidators: true }
             );
-            if (recovered) recoveredOrderId = recovered.razorpayOrderId;
+            if (recovered) {
+              recoveredOrderId = recovered.razorpayOrderId;
+            } else {
+              // A concurrent retry may have won the conditional update. Reload only
+              // a still-CREATED attempt with the same immutable order/amount/currency
+              // context, and reuse its persisted provider order instead of returning
+              // a misleading reconciliation-pending response.
+              const concurrentRecovery = await PaymentAttempt.findOne({
+                _id: existing._id,
+                orderId: existing.orderId,
+                amountPaise: existing.amountPaise,
+                currency: existing.currency,
+                status: "CREATED",
+                razorpayOrderId: { $type: "string", $ne: "" },
+              }).select("razorpayOrderId").lean();
+              if (concurrentRecovery?.razorpayOrderId?.startsWith("order_")) {
+                recoveredOrderId = concurrentRecovery.razorpayOrderId;
+              }
+            }
           }
           // Zero results can reflect provider visibility delay; multiple or non-matching
           // results require manual review. Never release stock based on an empty lookup.
