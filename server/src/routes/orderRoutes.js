@@ -615,32 +615,24 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
           }
 
           if (paidRazorpayCancellation) {
-            const paymentAttempt = await PaymentAttempt.findOneAndUpdate(
-              {
-                orderId: updatedOrder._id,
-                status: "CAPTURED",
-                razorpayPaymentId: { $type: "string" },
-              },
-              {
-                $set: {
-                  status: "REFUND_PENDING",
-                  failureCode: "ADMIN_CANCELLED_AFTER_CAPTURE",
-                  reconciliation: {
-                    status: "REQUIRED",
-                    reason: "ADMIN_CANCELLED_AFTER_CAPTURE",
-                    providerPaymentId: "$REMOVE",
-                    detectedAt: new Date(),
-                  },
-                },
-              },
-              { new: true, session }
-            );
+            const paymentAttempt = await PaymentAttempt.findOne({
+              orderId: updatedOrder._id,
+              status: "CAPTURED",
+              razorpayPaymentId: { $type: "string" },
+            }).session(session);
             if (!paymentAttempt) {
               const error = new Error("PAID_PAYMENT_ATTEMPT_NOT_FOUND");
               error.code = "PAID_PAYMENT_ATTEMPT_NOT_FOUND";
               throw error;
             }
-            paymentAttempt.reconciliation.providerPaymentId = paymentAttempt.razorpayPaymentId;
+            paymentAttempt.status = "REFUND_PENDING";
+            paymentAttempt.failureCode = "ADMIN_CANCELLED_AFTER_CAPTURE";
+            paymentAttempt.reconciliation = {
+              status: "REQUIRED",
+              reason: "ADMIN_CANCELLED_AFTER_CAPTURE",
+              providerPaymentId: paymentAttempt.razorpayPaymentId,
+              detectedAt: new Date(),
+            };
             await paymentAttempt.save({ session });
           }
         }
