@@ -229,6 +229,88 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal(unchangedAttempt.status, "CAPTURED");
     assert.equal((await Product.findById(product._id).lean()).stock, 0, "rejected cancellation must not restore inventory");
 
+    // Multiple captured attempts are ambiguous: cancellation must stop.
+    const ambiguousOrder = await Order.create({
+      customer: {
+        name: "KARVIO Ambiguous Payment Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    await PaymentAttempt.create([
+      {
+        orderId: ambiguousOrder._id, provider: "razorpay", status: "CAPTURED",
+        amountPaise: 10000, currency: "INR", idempotencyKey: `paid-cancel-ambiguous-a-${suffix}`,
+        razorpayOrderId: `order_paid_cancel_ambiguous_a_${suffix}`,
+        razorpayPaymentId: `pay_paid_cancel_ambiguous_a_${suffix}`,
+        expiresAt: new Date(Date.now() + 60_000), capturedAt: new Date(),
+      },
+      {
+        orderId: ambiguousOrder._id, provider: "razorpay", status: "CAPTURED",
+        amountPaise: 10000, currency: "INR", idempotencyKey: `paid-cancel-ambiguous-b-${suffix}`,
+        razorpayOrderId: `order_paid_cancel_ambiguous_b_${suffix}`,
+        razorpayPaymentId: `pay_paid_cancel_ambiguous_b_${suffix}`,
+        expiresAt: new Date(Date.now() + 60_000), capturedAt: new Date(),
+      },
+    ]);
+    const ambiguousCancellation = await fetch(`${baseUrl}/api/v1/orders/${ambiguousOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(ambiguousCancellation.status, 409);
+    assert.equal((await Order.findById(ambiguousOrder._id).lean()).status, "Confirmed");
+    assert.equal((await Product.findById(product._id).lean()).stock, 0);
+
+    // A captured attempt without a provider payment ID is not reconcilable.
+    const missingIdOrder = await Order.create({
+      customer: {
+        name: "KARVIO Missing Payment ID Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    await PaymentAttempt.create({
+      orderId: missingIdOrder._id,
+      provider: "razorpay",
+      status: "CAPTURED",
+      amountPaise: 10000,
+      currency: "INR",
+      idempotencyKey: `paid-cancel-no-payment-id-${suffix}`,
+      razorpayOrderId: `order_paid_cancel_no_payment_id_${suffix}`,
+      razorpayPaymentId: null,
+      expiresAt: new Date(Date.now() + 60_000),
+      capturedAt: new Date(),
+    });
+    const missingIdCancellation = await fetch(`${baseUrl}/api/v1/orders/${missingIdOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(missingIdCancellation.status, 409);
+    assert.equal((await Order.findById(missingIdOrder._id).lean()).status, "Confirmed");
+    assert.equal((await Product.findById(product._id).lean()).stock, 0);
+
     // Checkout attempts are limited per client IP after request validation.
     // Three checkout attempts above reached the limiter; 17 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
