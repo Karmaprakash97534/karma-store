@@ -18,6 +18,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Enforce root dependency security audit
+        run: npm audit --audit-level=moderate
       - name: Lint React storefront
         run: npm run lint --workspace client
       - name: Build React storefront
@@ -40,6 +42,8 @@ jobs:
         run: npm install --prefix admin-angular --no-audit --no-fund
       - name: Build Angular admin portal
         run: npm run build --prefix admin-angular
+      - name: Enforce Angular admin dependency security audit
+        run: npm audit --prefix admin-angular --audit-level=moderate
       - name: Generate dependency security audit reports
         if: always()
         run: |
