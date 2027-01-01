@@ -4,6 +4,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
+const PaymentAttempt = require("../models/PaymentAttempt");
 const checkoutRoutes = require("../routes/orderRoutes");
 const { signAdminToken } = require("../utils/adminAuth");
 const { createRateLimitKey } = require("../utils/sellerRateLimit");
@@ -135,6 +136,53 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.ok(cancellations.every((result) => result.status === 200), JSON.stringify(cancellations));
     assert.equal((await Order.findById(cancellableOrder._id).lean()).status, "Cancelled");
     assert.equal((await Product.findById(product._id).lean()).stock, 1, "duplicate cancellation must not double-restock inventory");
+
+    // A paid Razorpay order must be moved to refund review atomically with
+    // cancellation and stock restoration; the payment must never remain PAID.
+    await Product.updateOne({ _id: product._id }, { $set: { stock: 0 } });
+    const paidOrder = await Order.create({
+      customer: {
+        name: "KARVIO Paid Cancellation Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    const paidAttempt = await PaymentAttempt.create({
+      orderId: paidOrder._id,
+      provider: "razorpay",
+      status: "CAPTURED",
+      amountPaise: 10000,
+      currency: "INR",
+      idempotencyKey: `paid-cancel-${suffix}`,
+      razorpayOrderId: `order_paid_cancel_${suffix}`,
+      razorpayPaymentId: `pay_paid_cancel_${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      capturedAt: new Date(),
+    });
+    const paidCancellation = await fetch(`${baseUrl}/api/v1/orders/${paidOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(paidCancellation.status, 200);
+    const cancelledPaidOrder = await Order.findById(paidOrder._id).lean();
+    const refundAttempt = await PaymentAttempt.findById(paidAttempt._id).lean();
+    assert.equal(cancelledPaidOrder.status, "Cancelled");
+    assert.equal(cancelledPaidOrder.paymentStatus, "REFUND_PENDING");
+    assert.equal(refundAttempt.status, "REFUND_PENDING");
+    assert.equal(refundAttempt.reconciliation.reason, "ADMIN_CANCELLED_AFTER_CAPTURE");
+    assert.equal(refundAttempt.reconciliation.providerPaymentId, paidAttempt.razorpayPaymentId);
+    assert.equal((await Product.findById(product._id).lean()).stock, 1);
     
     // Checkout attempts are limited per client IP after request validation.
     // Three checkout attempts above reached the limiter; 17 more reach the
