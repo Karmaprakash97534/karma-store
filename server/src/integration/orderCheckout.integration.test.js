@@ -210,6 +210,8 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await Product.deleteOne({ _id: product._id });
+    const relatedOrderIds = await Order.find({ "items.productId": product._id }).distinct("_id");
+    await PaymentAttempt.deleteMany({ orderId: { $in: relatedOrderIds } });
     await Order.deleteMany({ "items.productId": product._id });
     await mongoose.disconnect();
     if (previousAdminSecret === undefined) delete process.env.ADMIN_JWT_SECRET;
