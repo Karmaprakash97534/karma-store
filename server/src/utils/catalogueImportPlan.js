@@ -1,4 +1,5 @@
 const { isPlaceholderProductImageUrl } = require("./productImageUrl");
+const { resolveCanonicalCategory } = require("./categoryTaxonomy");
 
 function isHttpUrl(value) {
   if (!value) return false;
@@ -29,7 +30,8 @@ function buildCatalogueImportPlan(rows) {
   const items = rows.map((row, index) => {
     const blockers = [];
     const name = String(row?.name || "").trim();
-    const category = String(row?.category || "").trim();
+    const sourceCategory = String(row?.category || "").trim();
+    const category = resolveCanonicalCategory(sourceCategory);
     const brand = String(row?.brand || "").trim();
     const slug = String(row?.slug || slugify(name)).trim().toLowerCase();
     const rawPrice = row?.price;
@@ -41,7 +43,8 @@ function buildCatalogueImportPlan(rows) {
     const brandEvidenceUrl = String(row?.brandEvidenceUrl || "").trim();
 
     if (!name) blockers.push("Product name is required.");
-    if (!category) blockers.push("Product category is required.");
+    if (!sourceCategory) blockers.push("Product category is required.");
+    else if (!category) blockers.push("Product category is not in the approved marketplace taxonomy.");
     if (!Number.isFinite(price) || price < 0) blockers.push("A valid non-negative price is required.");
     if (!slug) blockers.push("A valid product slug is required.");
     if (slug && seenSlugs.has(slug)) blockers.push("Duplicate product slug in import batch.");
@@ -63,6 +66,7 @@ function buildCatalogueImportPlan(rows) {
       slug,
       name,
       category,
+      sourceCategory,
       price: Number.isFinite(price) ? price : null,
       brand: brand || null,
       brandReview: brand ? (isHttpUrl(brandEvidenceUrl) ? "evidence-provided-review-required" : "unverified-review-required") : "not-supplied",
