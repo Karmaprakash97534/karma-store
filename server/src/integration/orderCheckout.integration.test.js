@@ -183,7 +183,52 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal(refundAttempt.reconciliation.reason, "ADMIN_CANCELLED_AFTER_CAPTURE");
     assert.equal(refundAttempt.reconciliation.providerPaymentId, paidAttempt.razorpayPaymentId);
     assert.equal((await Product.findById(product._id).lean()).stock, 1);
-    
+
+    // A captured attempt with an amount that differs from the order total must
+    // not permit cancellation or inventory restoration.
+    await Product.updateOne({ _id: product._id }, { $set: { stock: 0 } });
+    const mismatchedPaidOrder = await Order.create({
+      customer: {
+        name: "KARVIO Mismatched Payment Test",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{ productId: product._id, name: product.name, price: product.price, size: "M", quantity: 1 }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    const mismatchedAttempt = await PaymentAttempt.create({
+      orderId: mismatchedPaidOrder._id,
+      provider: "razorpay",
+      status: "CAPTURED",
+      amountPaise: 9999,
+      currency: "INR",
+      idempotencyKey: `paid-cancel-mismatch-${suffix}`,
+      razorpayOrderId: `order_paid_cancel_mismatch_${suffix}`,
+      razorpayPaymentId: `pay_paid_cancel_mismatch_${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      capturedAt: new Date(),
+    });
+    const rejectedCancellation = await fetch(`${baseUrl}/api/v1/orders/${mismatchedPaidOrder._id}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...adminAuthorization },
+      body: JSON.stringify({ status: "Cancelled" }),
+    });
+    assert.equal(rejectedCancellation.status, 409);
+    const unchangedPaidOrder = await Order.findById(mismatchedPaidOrder._id).lean();
+    const unchangedAttempt = await PaymentAttempt.findById(mismatchedAttempt._id).lean();
+    assert.equal(unchangedPaidOrder.status, "Confirmed");
+    assert.equal(unchangedPaidOrder.paymentStatus, "PAID");
+    assert.equal(unchangedAttempt.status, "CAPTURED");
+    assert.equal((await Product.findById(product._id).lean()).stock, 0, "rejected cancellation must not restore inventory");
+
     // Checkout attempts are limited per client IP after request validation.
     // Three checkout attempts above reached the limiter; 17 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
