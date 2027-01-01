@@ -57,7 +57,7 @@ const emptyProduct = (): ProductForm => ({
         <div class="sidebar-foot">Marketplace administration<br><span>React storefront · Angular admin & seller</span></div>
       </aside>
       <main class="main">
-        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'dashboard' ? 'OVERVIEW' : view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : view === 'orders' ? 'ORDERS' : 'SELLER' }}</span><h1>{{ view === 'dashboard' ? 'Marketplace overview' : view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : view === 'orders' ? 'Order management' : 'Seller workspace' }}</h1></div><span class="secure">● API connected when configured</span></header>
+        <header class="topbar"><div><span class="eyebrow">KARVIO / {{ view === 'dashboard' ? 'OVERVIEW' : view === 'admin' ? 'ADMIN' : view === 'catalog' ? 'CATALOG' : view === 'orders' ? 'ORDERS' : 'SELLER' }}</span><h1>{{ view === 'dashboard' ? 'Marketplace overview' : view === 'admin' ? 'Seller applications' : view === 'catalog' ? 'Product moderation' : view === 'orders' ? 'Order management' : 'Seller workspace' }}</h1></div><div class="topbar-actions"><span class="secure">● API connected when configured</span><button *ngIf="adminToken" class="sign-out" type="button" (click)="adminLogout()">Sign out</button></div></header>
 
         <ng-container *ngIf="view === 'dashboard'">
           <section class="intro"><div><h2>Live marketplace health</h2><p>Metrics are loaded from the protected KARVIO API. No demo figures are shown.</p></div><span class="count" *ngIf="dashboardSummary">Updated {{ dashboardSummary.generatedAt | date:'short' }}</span></section>
@@ -197,6 +197,31 @@ export class AppComponent {
 
 
 
+  clearAdminSession(): void {
+    this.adminToken = '';
+    this.adminPassword = '';
+    this.dashboardSummary = null;
+    this.applications = [];
+    this.adminProducts = [];
+    this.adminOrders = [];
+    this.dashboardError = '';
+    this.error = '';
+    this.notice = '';
+    this.catalogError = '';
+    this.catalogNotice = '';
+    this.ordersError = '';
+    this.ordersNotice = '';
+    this.dashboardLoading = false;
+    this.loading = false;
+    this.productLoading = false;
+    this.ordersLoading = false;
+  }
+
+  adminLogout(): void {
+    this.clearAdminSession();
+    this.dashboardError = 'You have been signed out.';
+  }
+
   adminHeaders(): HttpHeaders { return new HttpHeaders({ Authorization: 'Bearer ' + this.adminToken }); }
   loginAdmin(onSuccess: () => void, onError: (message: string) => void): void {
     if (!this.adminPassword.trim()) { onError('Enter the admin password first.'); return; }
@@ -216,7 +241,7 @@ export class AppComponent {
     this.http.get<DashboardSummary & { success: boolean }>(this.apiBase + '/admin/dashboard/summary', { headers: this.adminHeaders() }).subscribe({
       next: (response) => { this.dashboardSummary = response; this.dashboardLoading = false; },
       error: (e: { status?: number; error?: { message?: string } }) => {
-        if (e.status === 401) this.adminToken = '';
+        if (e.status === 401) this.clearAdminSession();
         this.dashboardLoading = false;
         this.dashboardError = e.error?.message || 'Could not load live dashboard metrics.';
       }
@@ -229,7 +254,7 @@ export class AppComponent {
     const headers = this.adminHeaders();
     this.http.get<{ orders: AdminOrder[] }>(this.apiBase + '/orders', { headers }).subscribe({
       next: (r) => { this.adminOrders = r.orders || []; this.ordersLoading = false; },
-      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not load orders.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.clearAdminSession(); this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not load orders.'; }
     });
   }
   updateOrderStatus(order: AdminOrder, status: string): void {
@@ -237,7 +262,7 @@ export class AppComponent {
     this.ordersLoading = true; this.ordersError = ''; this.ordersNotice = '';
     this.http.patch(this.apiBase + '/orders/' + order._id + '/status', { status }, { headers }).subscribe({
       next: () => { order.status = status; this.ordersLoading = false; this.ordersNotice = 'Order ' + order._id.slice(-8).toUpperCase() + ' updated to ' + status + '.'; },
-      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not update order status.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.clearAdminSession(); this.ordersLoading = false; this.ordersError = e.error?.message || 'Could not update order status.'; }
     });
   }
   loadAdminProducts(): void {
@@ -246,7 +271,7 @@ export class AppComponent {
     const headers = this.adminHeaders();
     this.http.get<{ products: AdminProduct[] }>(this.apiBase + '/products/admin', { headers }).subscribe({
       next: (r) => { this.adminProducts = r.products || []; this.productLoading = false; },
-      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.productLoading = false; this.catalogError = e.error?.message || 'Could not load catalogue.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.clearAdminSession(); this.productLoading = false; this.catalogError = e.error?.message || 'Could not load catalogue.'; }
     });
   }
   setProductVisibility(p: AdminProduct, active: boolean): void {
@@ -255,7 +280,7 @@ export class AppComponent {
     const payload = { name: p.name, category: p.category, description: p.description || '', price: p.price, stock: p.stock, image: p.image || '', sizes: p.sizes || ['One Size'], active };
     this.http.patch(this.apiBase + '/products/' + p._id, payload, { headers }).subscribe({
       next: () => { this.productLoading = false; this.catalogNotice = p.name + (active ? ' is now published.' : ' has been hidden.'); this.loadAdminProducts(); },
-      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.adminToken = ''; this.productLoading = false; this.catalogError = e.error?.message || 'Could not update product visibility.'; }
+      error: (e: { status?: number; error?: { message?: string } }) => { if (e.status === 401) this.clearAdminSession(); this.productLoading = false; this.catalogError = e.error?.message || 'Could not update product visibility.'; }
     });
   }
   loadApplications(): void {
@@ -264,7 +289,7 @@ export class AppComponent {
     const headers = this.adminHeaders();
     this.http.get<{ applications: SellerApplication[] }>(this.apiBase + '/sellers/applications', { headers }).subscribe({
       next: (response) => { this.applications = response.applications || []; this.loading = false; },
-      error: (err: { status?: number; error?: { message?: string } }) => { if (err.status === 401) this.adminToken = ''; this.loading = false; this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.'; }
+      error: (err: { status?: number; error?: { message?: string } }) => { if (err.status === 401) this.clearAdminSession(); this.loading = false; this.error = err.error?.message || 'Unable to load applications. Check API URL and admin password.'; }
     });
   }
   review(item: SellerApplication, status: 'approved' | 'rejected'): void {
@@ -277,7 +302,7 @@ export class AppComponent {
           : item.businessName + ' was rejected.';
         this.error = '';
       },
-      error: (err: { status?: number; error?: { message?: string } }) => { if (err.status === 401) this.adminToken = ''; this.error = err.error?.message || 'Could not update this application.'; }
+      error: (err: { status?: number; error?: { message?: string } }) => { if (err.status === 401) this.clearAdminSession(); this.error = err.error?.message || 'Could not update this application.'; }
     });
   }
   sellerLogin(): void {
