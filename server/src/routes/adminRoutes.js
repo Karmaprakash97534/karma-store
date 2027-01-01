@@ -13,6 +13,7 @@ const Seller = require("../models/Seller");
 const SellerApplication = require("../models/SellerApplication");
 const ReturnRequest = require("../models/ReturnRequest");
 const QuoteRequest = require("../models/QuoteRequest");
+const PaymentAttempt = require("../models/PaymentAttempt");
 
 router.get("/dashboard/summary", requireAdmin, async (req, res) => {
     try {
@@ -117,6 +118,26 @@ router.post("/login", async (req, res) => {
   } catch (error) {
     console.error("Admin login rate-limit/auth error:", error.message);
     return res.status(503).json({ success: false, message: "Admin login is temporarily unavailable." });
+  }
+});
+
+// Admin-only queue for captured funds and provider-order outcomes requiring human review.
+router.get("/payments/reconciliation", requireAdmin, async (req, res) => {
+  try {
+    const items = await PaymentAttempt.find({
+      $or: [
+        { "reconciliation.status": "REQUIRED" },
+        { "extraCaptures.0": { $exists: true } },
+      ],
+    })
+      .select("orderId razorpayOrderId razorpayPaymentId amountPaise currency status reconciliation extraCaptures updatedAt")
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .lean();
+    return res.json({ success: true, items });
+  } catch (error) {
+    console.error("Payment reconciliation list failed:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load payment reconciliation." });
   }
 });
 
