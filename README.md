@@ -178,6 +178,7 @@ These commands are documented project checks; run them in your environment to co
 - [Vercel + Render deployment guide](./DEPLOYMENT.md)
 - [Seller authentication notes](./docs/SELLER_AUTH.md)
 - [Proposed AWS architecture](./docs/AWS_ARCHITECTURE.md)
+- [Enterprise 1M-user scalability plan](./docs/ENTERPRISE_SCALE_PLAN.md)
 
 The current deployment guide covers the React storefront on Vercel and the Express API on Render. The Angular portal has its own build and would need a hosting target and environment configuration before being treated as a live deployed portal.
 
