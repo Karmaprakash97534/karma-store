@@ -9,6 +9,7 @@ const Seller = require("../models/Seller");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { createRateLimitKey, consumeRateLimit } = require("../utils/sellerRateLimit");
 const { createRazorpayOrder } = require("../utils/razorpayClient");
+const { canReuseCheckoutAttempt } = require("../utils/paymentState");
 
 const router = express.Router();
 const RATE_LIMIT = 10;
@@ -217,7 +218,7 @@ router.post("/orders", async (req, res) => {
   try {
     const existing = await PaymentAttempt.findOne({ idempotencyKey }).lean();
     if (existing) {
-      if (existing.razorpayOrderId) {
+      if (canReuseCheckoutAttempt(existing)) {
         return res.status(200).json({
           success: true,
           reused: true,
@@ -229,6 +230,13 @@ router.post("/orders", async (req, res) => {
             keyId: process.env.RAZORPAY_KEY_ID,
             expiresAt: existing.expiresAt,
           },
+        });
+      }
+      if (existing.razorpayOrderId) {
+        return res.status(409).json({
+          success: false,
+          reconciliationRequired: ["AUTHORIZED", "CAPTURED", "REFUND_PENDING"].includes(existing.status),
+          message: "This payment attempt has expired or already progressed. Check its order status before starting another checkout.",
         });
       }
       return res.status(409).json({ success: false, message: "This payment attempt is already being processed. Please check order status before retrying." });
@@ -284,7 +292,7 @@ router.post("/orders", async (req, res) => {
   } catch (error) {
     if (error.code === 11000) {
       const existing = await PaymentAttempt.findOne({ idempotencyKey }).lean();
-      if (existing?.razorpayOrderId) {
+      if (existing && canReuseCheckoutAttempt(existing)) {
         return res.status(200).json({
           success: true,
           reused: true,
@@ -297,6 +305,9 @@ router.post("/orders", async (req, res) => {
             expiresAt: existing.expiresAt,
           },
         });
+      }
+      if (existing?.razorpayOrderId) {
+        return res.status(409).json({ success: false, reconciliationRequired: true, message: "Existing payment attempt is expired or already progressed; reconcile before retrying." });
       }
       return res.status(409).json({ success: false, message: "Payment attempt is already being processed." });
     }
