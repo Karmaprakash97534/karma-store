@@ -63,14 +63,43 @@ router.post("/", async (req, res) => {
 
       if (attempt.webhookEventIds.includes(eventId.trim())) return;
 
-      if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== entity.id) {
-        const error = new Error("Webhook payment ID does not match the verified checkout payment.");
+      // Validate every capture before recording or reconciling it.
+      if (entity.amount !== attempt.amountPaise || entity.currency !== attempt.currency) {
+        const error = new Error("Webhook amount or currency does not match the payment attempt.");
         error.statusCode = 409;
         throw error;
       }
 
-      if (entity.amount !== attempt.amountPaise || entity.currency !== attempt.currency) {
-        const error = new Error("Webhook amount or currency does not match the payment attempt.");
+      // A second distinct captured payment is a possible double charge.
+      // Persist its event ID and review record atomically; never alter order state here.
+      if (payload.event === "payment.captured" && attempt.razorpayPaymentId &&
+          attempt.razorpayPaymentId !== entity.id &&
+          ["AUTHORIZED", "CAPTURED", "REFUND_PENDING", "REFUNDED"].includes(attempt.status)) {
+        await PaymentAttempt.updateOne(
+          {
+            _id: attempt._id,
+            webhookEventIds: { $ne: eventId.trim() },
+            "extraCaptures.providerPaymentId": { $ne: entity.id },
+          },
+          {
+            $addToSet: { webhookEventIds: eventId.trim() },
+            $push: {
+              extraCaptures: {
+                providerPaymentId: entity.id,
+                amountPaise: entity.amount,
+                currency: entity.currency,
+                detectedAt: new Date(),
+              },
+            },
+          },
+          { session, runValidators: true }
+        );
+        console.warn("Extra captured payment needs review:", String(attempt._id), entity.id);
+        return;
+      }
+
+      if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== entity.id) {
+        const error = new Error("Webhook payment ID does not match the verified checkout payment.");
         error.statusCode = 409;
         throw error;
       }
