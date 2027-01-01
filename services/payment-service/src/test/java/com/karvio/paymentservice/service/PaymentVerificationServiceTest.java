@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
+import java.util.Set;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -19,10 +20,12 @@ class PaymentVerificationServiceTest {
     private static final String SECRET = "test-secret-with-at-least-32-bytes";
 
     @Test
-    void verifiesSignatureUsingStoredProviderOrderAndMarksAuthorized() throws Exception {
+    void verifiesSignatureUsingStoredProviderOrderAndUsesAtomicAuthorizedTransition() throws Exception {
         PaymentRepository repository = mock(PaymentRepository.class);
         Payment payment = payment();
         when(repository.findByIdAndCustomerId("payment-1", "customer-1")).thenReturn(Optional.of(payment));
+        when(repository.transitionFromStatuses("order_rzp_123", Set.of(PaymentStatus.CREATED),
+                PaymentStatus.AUTHORIZED, "pay_123")).thenReturn(true);
         String signature = sign("order_rzp_123|pay_123");
 
         PaymentVerificationService service = new PaymentVerificationService(repository, SECRET);
@@ -30,8 +33,33 @@ class PaymentVerificationServiceTest {
 
         assertEquals("AUTHORIZED", result.status());
         assertFalse(result.duplicate());
-        assertEquals("pay_123", payment.getProviderPaymentId());
-        verify(repository).save(payment);
+        verify(repository).transitionFromStatuses("order_rzp_123", Set.of(PaymentStatus.CREATED),
+                PaymentStatus.AUTHORIZED, "pay_123");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void preservesCapturedStateWhenWebhookWinsRaceAgainstStaleCheckoutVerification() throws Exception {
+        PaymentRepository repository = mock(PaymentRepository.class);
+        Payment staleCheckoutSnapshot = payment();
+        Payment capturedByWebhook = payment();
+        capturedByWebhook.attachProviderPayment("pay_123");
+        capturedByWebhook.transitionTo(PaymentStatus.AUTHORIZED);
+        capturedByWebhook.transitionTo(PaymentStatus.CAPTURED);
+
+        when(repository.findByIdAndCustomerId("payment-1", "customer-1"))
+                .thenReturn(Optional.of(staleCheckoutSnapshot), Optional.of(capturedByWebhook));
+        when(repository.transitionFromStatuses("order_rzp_123", Set.of(PaymentStatus.CREATED),
+                PaymentStatus.AUTHORIZED, "pay_123")).thenReturn(false);
+
+        PaymentVerificationService service = new PaymentVerificationService(repository, SECRET);
+        var result = service.verify("payment-1", "customer-1", "pay_123",
+                sign("order_rzp_123|pay_123"));
+
+        assertEquals("CAPTURED", result.status());
+        assertTrue(result.duplicate());
+        assertEquals(PaymentStatus.CAPTURED, capturedByWebhook.getStatus());
+        verify(repository, never()).save(any());
     }
 
     @Test
@@ -45,6 +73,7 @@ class PaymentVerificationServiceTest {
                 () -> service.verify("payment-1", "customer-1", "pay_123", "00"));
         assertEquals(PaymentStatus.CREATED, payment.getStatus());
         assertNull(payment.getProviderPaymentId());
+        verify(repository, never()).transitionFromStatuses(anyString(), anySet(), any(), anyString());
         verify(repository, never()).save(any());
     }
 
@@ -61,6 +90,7 @@ class PaymentVerificationServiceTest {
 
         assertTrue(result.duplicate());
         assertEquals("AUTHORIZED", result.status());
+        verify(repository, never()).transitionFromStatuses(anyString(), anySet(), any(), anyString());
         verify(repository, never()).save(any());
     }
 
