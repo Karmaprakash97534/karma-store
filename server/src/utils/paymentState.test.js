@@ -6,6 +6,7 @@ const {
   canTransitionPayment,
   resolveRazorpayEvent,
   getCaptureAttemptStatus,
+  canReuseCheckoutAttempt,
   applyPaymentEvent,
 } = require("../utils/paymentState");
 
@@ -141,4 +142,16 @@ test("does not overwrite already terminal or captured attempt states", () => {
       now,
     }), status);
   }
+});
+
+
+test("reuses only a linked, unexpired CREATED checkout attempt", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  const base = { status: "CREATED", razorpayOrderId: "order_123ABC", expiresAt: new Date("2027-01-02T12:01:00.000Z"), now };
+  assert.equal(canReuseCheckoutAttempt(base), true);
+  assert.equal(canReuseCheckoutAttempt({ ...base, expiresAt: new Date("2027-01-02T11:59:00.000Z") }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, status: "AUTHORIZED" }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, status: "CAPTURED" }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, status: "EXPIRED" }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, razorpayOrderId: null }), false);
 });
