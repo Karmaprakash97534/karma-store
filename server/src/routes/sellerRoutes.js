@@ -18,6 +18,7 @@ const {
   buildActivationUpdate,
 } = require("../utils/sellerAuth");
 const { createRateLimitKey, consumeRateLimit, clearRateLimit } = require("../utils/sellerRateLimit");
+const { createProductImageUpload } = require("../utils/s3ProductImages");
 
 const router = express.Router();
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -550,6 +551,25 @@ router.get("/me/products", requireSeller, async (req, res, next) => {
     const products = await Product.find({ sellerId: req.seller._id }).sort({ updatedAt: -1 }).lean();
     res.json({ success: true, count: products.length, products });
   } catch (error) { next(error); }
+});
+
+// Seller-only: issue a short-lived S3 upload policy for a product image.
+router.post("/me/image-upload-url", requireSeller, async (req, res) => {
+  try {
+    const result = await createProductImageUpload({
+      contentType: req.body?.contentType,
+      fileName: req.body?.fileName,
+      sizeBytes: req.body?.sizeBytes,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number.isInteger(error.statusCode) ? error.statusCode : 502;
+    if (status >= 500) console.error("Seller product image upload URL error:", error.message);
+    return res.status(status).json({
+      success: false,
+      message: status === 502 ? "Product image upload could not be prepared." : error.message,
+    });
+  }
 });
 
 router.post("/me/products", requireSeller, async (req, res) => {

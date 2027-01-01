@@ -5,6 +5,8 @@ const { isPlaceholderProductImageUrl } = require("../utils/productImageUrl");
 const BrandRegistry = require("../models/BrandRegistry");
 const BrandVerificationAudit = require("../models/BrandVerificationAudit");
 const { ProductSearchTrie } = require("../utils/productSearch");
+const { selectTopK } = require("../utils/productDiscovery");
+const { createProductImageUpload } = require("../utils/s3ProductImages");
 
 const router = express.Router();
 
@@ -244,6 +246,18 @@ router.get("/admin/brands/:slug/audit", requireAdmin, async (req, res) => {
   }
 });
 
+// Admin-only: issue a short-lived URL for a private S3 product-image upload.
+router.post("/admin/image-upload-url", requireAdmin, async (req, res) => {
+  try {
+    const result = await createProductImageUpload({ contentType: req.body?.contentType, fileName: req.body?.fileName, sizeBytes: req.body?.sizeBytes });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number.isInteger(error.statusCode) ? error.statusCode : 502;
+    if (status >= 500) console.error("Product image upload URL error:", error.message);
+    return res.status(status).json({ success: false, message: status === 502 ? "Product image upload could not be prepared." : error.message });
+  }
+});
+
 // Public catalogue: only active products are visible to shoppers.
 // DSA: Trie-backed autocomplete endpoint, registered before the /:id route.
 router.get("/suggestions", async (req, res, next) => {
@@ -258,6 +272,23 @@ router.get("/suggestions", async (req, res, next) => {
     next(error);
   }
 });
+// DSA: bounded min-heap selects the newest in-stock products without sorting the full result set.
+router.get("/discovery/new-arrivals", async (req, res, next) => {
+  try {
+    const requestedLimit = Number.parseInt(req.query.limit, 10) || 8;
+    const limit = Math.min(Math.max(requestedLimit, 1), 20);
+    const products = await Product.find({
+      active: true,
+      stock: { $gt: 0 },
+      approvalStatus: { $in: ["approved", null] },
+    }).select("name slug category brand price image stock createdAt").lean();
+    const newArrivals = selectTopK(products, limit, (product) => new Date(product.createdAt).getTime());
+    return res.json({ success: true, count: newArrivals.length, products: newArrivals });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/", async (req, res, next) => {
   try {
     const filter = { active: true, approvalStatus: { $in: ["approved", null] } };
