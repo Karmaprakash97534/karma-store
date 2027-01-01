@@ -63,14 +63,65 @@ router.post("/", async (req, res) => {
 
       if (attempt.webhookEventIds.includes(eventId.trim())) return;
 
-      if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== entity.id) {
-        const error = new Error("Webhook payment ID does not match the verified checkout payment.");
+      // Validate the provider amount/currency before any capture is recorded.
+      if (entity.amount !== attempt.amountPaise || entity.currency !== attempt.currency) {
+        const error = new Error("Webhook amount or currency does not match the payment attempt.");
         error.statusCode = 409;
         throw error;
       }
 
-      if (entity.amount !== attempt.amountPaise || entity.currency !== attempt.currency) {
-        const error = new Error("Webhook amount or currency does not match the payment attempt.");
+      // A second successful charge for the same Razorpay order is a potential
+      // double charge. Persist it once for review; never change order/payment state.
+      if (payload.event === "payment.captured" && attempt.razorpayPaymentId &&
+          attempt.razorpayPaymentId !== entity.id) {
+        const capture = {
+          providerPaymentId: entity.id,
+          amountPaise: entity.amount,
+          currency: entity.currency,
+          detectedAt: new Date(),
+        };
+        const recorded = await PaymentAttempt.updateOne(
+          {
+            _id: attempt._id,
+            webhookEventIds: { $ne: eventId.trim() },
+            "extraCaptures.providerPaymentId": { $ne: entity.id },
+          },
+          {
+            $push: { extraCaptures: capture },
+            $addToSet: { webhookEventIds: eventId.trim() },
+          },
+          { session, runValidators: true }
+        );
+
+        if (!recorded.modifiedCount) {
+          // A concurrent/replayed event may already have inserted this capture.
+          const existingCapture = await PaymentAttempt.exists({
+            _id: attempt._id,
+            "extraCaptures.providerPaymentId": entity.id,
+          }).session(session);
+          const alreadyProcessed = await PaymentAttempt.exists({
+            _id: attempt._id,
+            webhookEventIds: eventId.trim(),
+          }).session(session);
+          if (!existingCapture && !alreadyProcessed) {
+            const error = new Error("Extra capture changed concurrently; retry webhook.");
+            error.statusCode = 409;
+            throw error;
+          }
+          if (existingCapture && !alreadyProcessed) {
+            await PaymentAttempt.updateOne(
+              { _id: attempt._id, "extraCaptures.providerPaymentId": entity.id },
+              { $addToSet: { webhookEventIds: eventId.trim() } },
+              { session }
+            );
+          }
+        }
+        console.warn("Additional Razorpay capture requires manual review:", String(attempt._id), entity.id);
+        return;
+      }
+
+      if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== entity.id) {
+        const error = new Error("Webhook payment ID does not match the verified checkout payment.");
         error.statusCode = 409;
         throw error;
       }
