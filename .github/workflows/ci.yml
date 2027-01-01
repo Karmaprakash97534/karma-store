@@ -85,6 +85,7 @@ jobs:
       - name: Check backend JavaScript syntax
         run: |
           node --check server/src/server.js
+          node --check server/src/middleware/requestContext.js
           node --check server/src/routes/productRoutes.js
           node --check server/src/models/BrandRegistry.js
           node --check server/src/models/BrandVerificationAudit.js

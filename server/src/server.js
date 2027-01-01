@@ -15,8 +15,12 @@ const razorpayWebhookRoutes = require("./routes/razorpayWebhook");
 const razorpayPaymentRoutes = require("./routes/razorpayPaymentRoutes");
 const razorpayPaymentVerificationRoutes = require("./routes/razorpayPaymentVerificationRoutes");
 const { getHealthStatus } = require("./utils/healthStatus");
+const { createRequestContext } = require("./middleware/requestContext");
 
 const app = express();
+
+// Attach a per-request correlation ID and structured completion log before routes.
+app.use(createRequestContext());
 
 // Render forwards requests through one trusted reverse-proxy hop.
 // Use the original client IP for seller authentication rate limiting.
@@ -70,10 +74,23 @@ app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/sellers", sellerRoutes);
 app.use("/api/v1/admin", adminRoutes);
 
-app.use((req, res) => res.status(404).json({ success: false, message: "API route not found" }));
+app.use((req, res) => res.status(404).json({
+  success: false,
+  message: "API route not found",
+  requestId: req.requestId,
+}));
 app.use((err, req, res, next) => {
-  console.error("Server error:", err.message);
-  res.status(500).json({ success: false, message: "Internal server error" });
+  console.error(JSON.stringify({
+    event: "http_request_failed",
+    requestId: req.requestId,
+    errorName: err && err.name ? err.name : "Error",
+    statusCode: 500,
+  }));
+  res.status(500).json({
+    success: false,
+    message: "Internal server error",
+    requestId: req.requestId,
+  });
 });
 
 async function startServer() {
