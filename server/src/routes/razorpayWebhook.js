@@ -98,7 +98,10 @@ router.post("/", async (req, res) => {
         return;
       }
 
-      if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== entity.id) {
+      const laterCaptureAfterTerminal = payload.event === "payment.captured" &&
+        ["FAILED", "CANCELLED", "EXPIRED"].includes(attempt.status);
+      if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== entity.id &&
+          !laterCaptureAfterTerminal) {
         const error = new Error("Webhook payment ID does not match the verified checkout payment.");
         error.statusCode = 409;
         throw error;
