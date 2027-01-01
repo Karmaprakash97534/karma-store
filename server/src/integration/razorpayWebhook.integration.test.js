@@ -241,17 +241,17 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     });
     const alreadyRefundPendingAttempt = await PaymentAttempt.create({
       orderId: alreadyRefundPendingOrder._id, status: "REFUND_PENDING",
-      amountPaise: 12500, idempotencyKey: \`existing-refund-review-\${suffix}\`,
-      razorpayOrderId: \`order_existing_refund_\${suffix}\`,
-      razorpayPaymentId: \`pay_original_capture_\${suffix}\`,
+      amountPaise: 12500, idempotencyKey: `existing-refund-review-${suffix}`,
+      razorpayOrderId: `order_existing_refund_${suffix}`,
+      razorpayPaymentId: `pay_original_capture_${suffix}`,
       reconciliation: {
         status: "REQUIRED", reason: "ADMIN_CANCELLED_AFTER_CAPTURE",
-        providerPaymentId: \`pay_original_capture_\${suffix}\`, detectedAt: new Date(),
+        providerPaymentId: `pay_original_capture_${suffix}`, detectedAt: new Date(),
       },
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
     const repeatedCapture = await sendEvent("payment.captured", "evt-existing-refund-review", {
-      id: \`pay_original_capture_\${suffix}\`,
+      id: `pay_original_capture_${suffix}`,
       order_id: alreadyRefundPendingAttempt.razorpayOrderId,
       amount: alreadyRefundPendingAttempt.amountPaise, currency: "INR",
     });
@@ -259,7 +259,7 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     const unchangedRefundAttempt = await PaymentAttempt.findById(alreadyRefundPendingAttempt._id).lean();
     assert.equal(unchangedRefundAttempt.status, "REFUND_PENDING");
     assert.equal(unchangedRefundAttempt.reconciliation.reason, "ADMIN_CANCELLED_AFTER_CAPTURE");
-    assert.equal(unchangedRefundAttempt.reconciliation.providerPaymentId, \`pay_original_capture_\${suffix}\`);
+    assert.equal(unchangedRefundAttempt.reconciliation.providerPaymentId, `pay_original_capture_${suffix}`);
     const unchangedRefundOrder = await Order.findById(alreadyRefundPendingOrder._id).lean();
     assert.equal(unchangedRefundOrder.status, "Cancelled");
     assert.equal(unchangedRefundOrder.paymentStatus, "REFUND_PENDING");
