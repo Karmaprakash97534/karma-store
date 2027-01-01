@@ -1,7 +1,7 @@
 const categories = [
   {
     name: "Fashion",
-    count: 90,
+    count: 75,
     types: ["Cotton T-Shirt", "Polo T-Shirt", "Casual Shirt", "Formal Shirt", "Denim Jeans", "Jogger Pants", "Hoodie", "Sweatshirt", "Summer Dress", "Kurta", "Leggings", "Shorts", "Track Pants", "Winter Jacket", "Cardigan"],
     styles: ["Classic", "Everyday", "Premium", "Relaxed", "Modern", "Essential"],
     image: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85",
@@ -9,8 +9,8 @@ const categories = [
   },
   {
     name: "Electronics",
-    count: 70,
-    types: ["Bluetooth Headphones", "Wireless Earbuds", "Bluetooth Speaker", "Smart Watch", "USB-C Hub", "Wireless Mouse", "Mechanical Keyboard", "Power Bank", "Webcam", "Desk Microphone", "LED Monitor Light", "Phone Stand", "Charging Cable", "Laptop Sleeve"],
+    count: 65,
+    types: ["Smartphone", "Android Mobile Phone", "Laptop", "Business Laptop", "Bluetooth Headphones", "Wireless Earbuds", "Bluetooth Speaker", "Smart Watch", "USB-C Hub", "Wireless Mouse", "Mechanical Keyboard", "Power Bank", "Webcam", "Desk Microphone", "LED Monitor Light", "Phone Stand", "Charging Cable", "Laptop Sleeve"],
     styles: ["Compact", "Everyday", "Pro", "Portable", "Essential"],
     image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85",
     minPrice: 399, maxPrice: 8999,
@@ -25,7 +25,7 @@ const categories = [
   },
   {
     name: "Beauty",
-    count: 60,
+    count: 55,
     types: ["Face Cleanser", "Moisturising Lotion", "Body Wash", "Shampoo", "Conditioner", "Face Moisturiser", "Lip Balm", "Hand Cream", "Hair Serum", "Makeup Brush Set", "Bath Essentials Kit", "Sunscreen Lotion"],
     styles: ["Gentle", "Daily Care", "Hydrating", "Refreshing", "Essential"],
     image: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=900&q=85",
@@ -41,7 +41,7 @@ const categories = [
   },
   {
     name: "Sports",
-    count: 50,
+    count: 45,
     types: ["Yoga Mat", "Resistance Band Set", "Hand Gripper", "Training Water Bottle", "Skipping Rope", "Gym Gloves", "Fitness Mat", "Cricket Practice Ball", "Football", "Badminton Racket", "Sports Towel", "Workout Duffle Bag"],
     styles: ["Active", "Training", "Pro", "Lightweight", "Performance"],
     image: "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=900&q=85",
@@ -62,6 +62,31 @@ const categories = [
     styles: ["Study", "Office", "Creative", "Classic", "Everyday"],
     image: "https://images.unsplash.com/photo-1531346878377-a5be20888e57?auto=format&fit=crop&w=900&q=85",
     minPrice: 39, maxPrice: 799,
+  },
+
+  {
+    name: "Stationery",
+    count: 25,
+    types: ["Ballpoint Pen Pack", "Gel Pen Set", "A4 Paper Ream", "Sticky Notes Pack", "Stapler Set", "Whiteboard Marker Set", "File Folder Pack", "Desk Calendar", "Highlighter Set", "Correction Tape Pack"],
+    styles: ["Office", "Student", "Premium", "Everyday", "Value"],
+    image: "https://images.unsplash.com/photo-1455390582262-044c?auto=format&fit=crop&w=900&q=85",
+    minPrice: 39, maxPrice: 1499,
+  },
+  {
+    name: "Cleaning & Housekeeping",
+    count: 25,
+    types: ["Microfiber Cleaning Cloth Set", "Floor Mop", "Broom Set", "Cleaning Brush Kit", "Garbage Bag Roll", "Spray Bottle Set", "Dishwashing Sponge Pack", "Dustpan Set", "Bucket and Mug Set", "Hand Wash Dispenser"],
+    styles: ["Home", "Heavy-Duty", "Compact", "Everyday", "Value"],
+    image: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=900&q=85",
+    minPrice: 49, maxPrice: 1999,
+  },
+  {
+    name: "IT & Office",
+    count: 10,
+    types: ["Office Laptop Stand", "USB-C Docking Station", "Webcam for Meetings", "Office Keyboard and Mouse Combo", "Network Switch", "Printer Paper Pack", "Surge Protector", "Ergonomic Office Chair", "Document Shredder", "Conference Speakerphone"],
+    styles: ["Business", "Professional", "Compact", "Workplace", "Essential"],
+    image: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=900&q=85",
+    minPrice: 299, maxPrice: 24999,
   },
 ];
 
