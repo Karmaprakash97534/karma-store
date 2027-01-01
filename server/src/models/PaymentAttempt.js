@@ -62,6 +62,14 @@ const paymentAttemptSchema = new mongoose.Schema(
     },
     razorpayOrderId: { type: String, default: null, trim: true },
     razorpayPaymentId: { type: String, default: null, trim: true },
+    // Additional captured payments are recorded for manual reconciliation; they never fulfill the order.
+    extraCaptures: [{
+      _id: false,
+      providerPaymentId: { type: String, required: true, trim: true },
+      amountPaise: { type: Number, required: true, min: 1 },
+      currency: { type: String, required: true, enum: ["INR"] },
+      detectedAt: { type: Date, required: true, default: Date.now },
+    }],
     webhookEventIds: { type: [String], default: [] },
     reconciliation: { type: reconciliationSchema, default: null },
     expiresAt: { type: Date, required: true, index: true },
