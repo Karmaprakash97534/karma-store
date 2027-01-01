@@ -11,7 +11,8 @@
     "test": "node --test src/utils/*.test.js src/integration/*.test.js",
     "audit:catalogue": "node src/auditCatalogue.js",
     "catalogue:plan": "node src/planCatalogueImport.js",
-    "payments:reconcile-razorpay": "node src/reconcileRazorpayAttempts.js"
+    "payments:reconcile-razorpay": "node src/reconcileRazorpayAttempts.js",
+    "catalogue:demo-import": "node src/importDemoCatalogue.js"
   },
   "keywords": [],
   "author": "",
