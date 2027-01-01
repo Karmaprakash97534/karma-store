@@ -1,0 +1,117 @@
+name: KARVIO safe npm dependency remediation
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/dependency-remediation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  safe-audit-fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install current lockfile
+        run: npm ci
+      - name: Apply npm's semver-compatible audit fixes
+        id: fix
+        continue-on-error: true
+        run: npm audit fix
+      - name: Verify regenerated lockfile installs cleanly
+        run: npm ci
+      - name: Validate storefront lint and production build
+        run: |
+          npm run lint --workspace client
+          npm run build --workspace client
+      - name: Start MongoDB single-node replica set
+        run: |
+          docker run --detach --name karvio-mongodb -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for attempt in $(seq 1 30); do
+            if docker exec karvio-mongodb mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec karvio-mongodb mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for attempt in $(seq 1 30); do
+            if docker exec karvio-mongodb mongosh --quiet --eval 'rs.status().myState === 1' | grep -q true; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MongoDB replica set did not become PRIMARY."
+          exit 1
+      - name: Run backend tests
+        run: npm test --workspace server
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0
+      - name: Generate post-fix audit report
+        id: audit
+        if: always()
+        shell: bash
+        run: |
+          npm audit --json > npm-audit-after-fix.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit-after-fix.json", "utf8"));
+          const counts = report.metadata?.vulnerabilities || {};
+          const lines = [
+            "## KARVIO dependency remediation audit",
+            "",
+            "| Critical | High | Moderate | Low | Total |",
+            "|---:|---:|---:|---:|---:|",
+            `| ${counts.critical || 0} | ${counts.high || 0} | ${counts.moderate || 0} | ${counts.low || 0} | ${counts.total || 0} |`,
+            "",
+            "Review the full artifact before merging. This workflow uses npm audit fix without --force."
+          ];
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\\n") + "\\n");
+          fs.writeFileSync("npm-audit-summary.md", lines.join("\\n"));
+          console.log(JSON.stringify(counts));
+          NODE
+      - name: Upload post-fix audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karvio-npm-audit-after-fix
+          path: |
+            npm-audit-after-fix.json
+            npm-audit-summary.md
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop MongoDB container
+        if: always()
+        run: docker rm -f karvio-mongodb || true
+      - name: Create review-only dependency update PR
+        if: success()
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          base: main
+          branch: chore/karvio-npm-audit-fixes
+          delete-branch: false
+          draft: true
+          title: "security(deps): apply safe npm audit fixes"
+          commit-message: "security(deps): apply semver-compatible npm audit fixes"
+          body: |
+            ## Summary
+            - Applies only npm's semver-compatible `npm audit fix` updates (no `--force`).
+            - Regenerates the root lockfile.
+            - Includes a post-fix audit artifact from the workflow run.
+
+            ## Required review
+            - Inspect every package and transitive dependency change.
+            - Run full KARVIO CI and verify storefront, backend, admin and payment/refund tests.
+            - Do not merge if critical/high findings remain unexplained.
+            - This PR is intentionally Draft.
