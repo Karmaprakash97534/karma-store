@@ -540,14 +540,21 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
 
-    const [first, second] = await Promise.all([
-      postJson(url, body, { "Idempotency-Key": idempotencyKey }),
-      postJson(url, body, { "Idempotency-Key": idempotencyKey }),
-    ]);
     let lookupWatchdog;
+    let first;
+    let second;
     try {
-      await Promise.race([
-        bothLookupsStarted,
+      // Start the watchdog before awaiting either request. If one retry never
+      // reaches the provider lookup, Promise.all must not hang the test.
+      [first, second] = await Promise.race([
+        (async () => {
+          const requests = Promise.all([
+            postJson(url, body, { "Idempotency-Key": idempotencyKey }),
+            postJson(url, body, { "Idempotency-Key": idempotencyKey }),
+          ]);
+          await bothLookupsStarted;
+          return requests;
+        })(),
         new Promise((_, reject) => {
           lookupWatchdog = setTimeout(() => {
             reject(new Error("Both concurrent retries must reach the Razorpay reconciliation lookup"));
