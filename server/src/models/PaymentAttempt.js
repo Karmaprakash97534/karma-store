@@ -6,8 +6,15 @@ const reconciliationSchema = new mongoose.Schema({
     enum: ["REQUIRED", "IN_REVIEW", "REFUND_REQUESTED", "RESOLVED"],
     default: "REQUIRED",
   },
-  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT", "PROVIDER_ORDER_NOT_FOUND"], required: true },
-  providerPaymentId: { type: String, default: null, trim: true },
+  reason: { type: String, enum: ["CAPTURE_AFTER_TERMINAL_ATTEMPT", "ADMIN_CANCELLED_AFTER_CAPTURE", "PROVIDER_ORDER_NOT_FOUND"], required: true },
+  providerPaymentId: {
+    type: String,
+    default: null,
+    trim: true,
+    required: function requiredForCaptureReconciliation() {
+      return this.reason !== "PROVIDER_ORDER_NOT_FOUND";
+    },
+  },
   detectedAt: { type: Date, required: true, default: Date.now },
   resolvedAt: { type: Date, default: null },
   resolution: { type: String, enum: ["REFUNDED", "MANUAL_REVIEW"], default: null },
