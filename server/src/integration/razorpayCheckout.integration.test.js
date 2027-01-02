@@ -468,8 +468,9 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
 
   let lookupCalls = 0;
   let releaseLookups;
+  let releaseLookupGate;
   const bothLookupsStarted = new Promise((resolve) => { releaseLookups = resolve; });
-  const lookupGate = new Promise((resolve) => { global.__karvioReleaseLookupGate = resolve; });
+  const lookupGate = new Promise((resolve) => { releaseLookupGate = resolve; });
   global.fetch = async (requestUrl, options) => {
     lookupCalls += 1;
     assert.equal(options.method, "GET");
@@ -477,7 +478,7 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
     assert.equal(new URL(requestUrl).searchParams.get("receipt"), receipt);
     if (lookupCalls === 2) {
       releaseLookups();
-      global.__karvioReleaseLookupGate();
+      releaseLookupGate();
     }
     await lookupGate;
     return {
@@ -543,7 +544,19 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
       postJson(url, body, { "Idempotency-Key": idempotencyKey }),
       postJson(url, body, { "Idempotency-Key": idempotencyKey }),
     ]);
-    await bothLookupsStarted;
+    let lookupWatchdog;
+    try {
+      await Promise.race([
+        bothLookupsStarted,
+        new Promise((_, reject) => {
+          lookupWatchdog = setTimeout(() => {
+            reject(new Error("Both concurrent retries must reach the Razorpay reconciliation lookup"));
+          }, 5000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(lookupWatchdog);
+    }
     assert.equal(lookupCalls, 2);
     assert.equal(first.status, 200);
     assert.equal(second.status, 200);
@@ -555,8 +568,10 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
     assert.equal((await Product.findById(product._id)).stock, 8,
       "concurrent reconciliation must preserve the one-unit inventory reservation");
   } finally {
+    // Always unblock any request waiting in the mocked provider lookup, including
+    // when the second concurrent request never reaches fetch.
+    if (releaseLookupGate) releaseLookupGate();
     global.fetch = previous.fetch;
-    delete global.__karvioReleaseLookupGate;
     await new Promise((resolve) => server.close(resolve));
     if (attempt) await PaymentAttempt.deleteOne({ _id: attempt._id });
     if (order) await Order.deleteOne({ _id: order._id });
