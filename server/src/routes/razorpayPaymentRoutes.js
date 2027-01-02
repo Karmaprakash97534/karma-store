@@ -142,6 +142,7 @@ async function reserveCheckout({ body, idempotencyKey }) {
         paymentMethod: "Razorpay",
         paymentStatus: "PENDING",
         status: "Pending",
+        stockState: "reserved",
       }], { session });
       order = createdOrder;
       const paymentAttemptId = new mongoose.Types.ObjectId();
@@ -172,20 +173,47 @@ async function rollbackUninitialisedAttempt(attemptId, orderId) {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      // Claim the reservation first. This conditional state transition is the
+      // exactly-once gate for every stock increment below.
+      const order = await Order.findOneAndUpdate(
+        {
+          _id: orderId,
+          paymentMethod: "Razorpay",
+          status: "Pending",
+          paymentStatus: "PENDING",
+          stockState: "reserved",
+        },
+        {
+          $set: {
+            status: "Cancelled",
+            paymentStatus: "FAILED",
+            stockState: "released",
+          },
+        },
+        { new: true, session }
+      );
+
+      // A missing reservation means another rollback already released it (or
+      // this order is no longer eligible). Treat retries as safe no-ops.
+      if (!order) return;
+
       const attempt = await PaymentAttempt.findOneAndUpdate(
-        { _id: attemptId, status: "CREATED", razorpayOrderId: null },
+        { _id: attemptId, orderId, status: "CREATED", razorpayOrderId: null },
         { $set: { status: "FAILED", failureCode: "PROVIDER_ORDER_CREATION_FAILED" } },
         { new: true, session }
       );
-      if (!attempt) return;
-      const order = await Order.findOneAndUpdate(
-        { _id: orderId, status: "Pending", paymentStatus: "PENDING" },
-        { $set: { status: "Cancelled", paymentStatus: "FAILED" } },
-        { new: true, session }
-      );
-      if (order) {
-        const operations = buildRestockOperations(order.items);
-        if (operations.length) await Product.bulkWrite(operations, { ordered: true, session });
+
+      // Abort the transaction if the expected attempt cannot be claimed;
+      // otherwise the order and inventory could diverge.
+      if (!attempt) {
+        const error = new Error("Payment attempt could not be claimed for rollback.");
+        error.code = "PAYMENT_ATTEMPT_ROLLBACK_CONFLICT";
+        throw error;
+      }
+
+      const operations = buildRestockOperations(order.items);
+      if (operations.length) {
+        await Product.bulkWrite(operations, { ordered: true, session });
       }
     }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
   } finally {
@@ -320,4 +348,5 @@ router.post("/orders", async (req, res) => {
 });
 
 router.validateCheckout = validateCheckout;
+router.rollbackUninitialisedAttempt = rollbackUninitialisedAttempt;
 module.exports = router;
