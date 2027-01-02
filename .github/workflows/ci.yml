@@ -18,6 +18,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Enforce root dependency security audit
+        run: npm audit --audit-level=moderate
       - name: Lint React storefront
         run: npm run lint --workspace client
       - name: Build React storefront
@@ -37,9 +39,27 @@ jobs:
       - name: Test shopping cart logic
         run: node --test client/src/cart.test.js
       - name: Install Angular admin dependencies
-        run: npm install --prefix admin-angular --no-audit --no-fund
+        run: npm ci --prefix admin-angular --no-audit --no-fund
       - name: Build Angular admin portal
         run: npm run build --prefix admin-angular
+      - name: Enforce Angular admin dependency security audit
+        run: npm audit --prefix admin-angular --audit-level=moderate
+      - name: Generate dependency security audit reports
+        if: always()
+        run: |
+          npm audit --json > npm-audit-root.json || true
+          npm audit --prefix admin-angular --json > npm-audit-angular.json || true
+          node -e 'for (const file of ["npm-audit-root.json", "npm-audit-angular.json"]) { try { const report = require("./" + file); console.log(file, JSON.stringify(report.metadata?.vulnerabilities ?? { unavailable: true })); } catch { console.log(file, "report unavailable"); } }'
+      - name: Upload dependency audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karvio-dependency-audit-${{ github.run_id }}
+          path: |
+            npm-audit-root.json
+            npm-audit-angular.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Start MongoDB single-node replica set
         run: |
           docker run --detach --name karvio-mongodb -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
