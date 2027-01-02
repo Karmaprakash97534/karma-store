@@ -144,4 +144,41 @@ class PaymentMongoConcurrencyIntegrationTest {
         assertEquals(PaymentStatus.AUTHORIZED, stored.getStatus());
         assertEquals("rzp_pay_original", stored.getProviderPaymentId());
     }
+
+    @Test
+    void duplicateCaptureIsIgnoredAfterPaymentIsAlreadyCaptured() {
+        Payment payment = new Payment("order-duplicate-capture", "customer-1", 459900, "INR", "idem-duplicate-capture");
+        payment.attachProviderOrder("rzp_order_duplicate_capture");
+        mongo.save(payment);
+
+        Set<PaymentStatus> capturable = Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED, PaymentStatus.FAILED);
+        assertTrue(paymentTransitions.transitionFromStatuses("rzp_order_duplicate_capture",
+                capturable, PaymentStatus.CAPTURED, "rzp_pay_duplicate_capture"));
+        assertFalse(paymentTransitions.transitionFromStatuses("rzp_order_duplicate_capture",
+                capturable, PaymentStatus.CAPTURED, "rzp_pay_duplicate_capture"),
+                "duplicate capture must not produce a second state transition");
+
+        Payment stored = mongo.findById(payment.getId(), Payment.class);
+        assertEquals(PaymentStatus.CAPTURED, stored.getStatus());
+        assertEquals("rzp_pay_duplicate_capture", stored.getProviderPaymentId());
+    }
+
+    @Test
+    void refundedPaymentCannotReturnToCaptured() {
+        Payment payment = new Payment("order-refunded", "customer-1", 459900, "INR", "idem-refunded");
+        payment.attachProviderOrder("rzp_order_refunded");
+        payment.attachProviderPayment("rzp_pay_refunded");
+        payment.transitionTo(PaymentStatus.CAPTURED);
+        payment.transitionTo(PaymentStatus.REFUND_PENDING);
+        payment.transitionTo(PaymentStatus.REFUNDED);
+        mongo.save(payment);
+
+        assertFalse(paymentTransitions.transitionFromStatuses("rzp_order_refunded",
+                Set.of(PaymentStatus.CREATED, PaymentStatus.AUTHORIZED, PaymentStatus.FAILED),
+                PaymentStatus.CAPTURED, "rzp_pay_refunded"));
+
+        Payment stored = mongo.findById(payment.getId(), Payment.class);
+        assertEquals(PaymentStatus.REFUNDED, stored.getStatus());
+    }
+
 }
