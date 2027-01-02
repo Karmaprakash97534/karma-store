@@ -150,6 +150,8 @@ test("worker rejects a provider order when either reconciliation note does not m
       amountPaise: 19900,
       currency: "INR",
       idempotencyKey: `wrong-note-test-${id}`,
+      // Unique test-only value avoids null collisions in the unique sparse provider-payment index.
+      razorpayPaymentId: `test-unlinked-${id}`,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
       status: "CREATED",
       failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
