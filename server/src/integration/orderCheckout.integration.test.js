@@ -248,6 +248,55 @@ test("checkout atomically decrements stock and prevents overselling", async (t) 
     assert.equal((await Order.findById(retryOrder._id).lean()).stockState, "released");
     assert.equal((await PaymentAttempt.findById(retryAttempt._id).lean()).status, "FAILED");
 
+
+    // If an admin cancellation wins the race against Razorpay order creation,
+    // linking the provider order must not return a payable checkout session.
+    const cancelledDuringCheckoutOrder = await Order.create({
+      customer: {
+        name: "KARVIO Cancelled During Checkout",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: product._id,
+        name: product.name,
+        price: product.price,
+        size: "M",
+        quantity: 1,
+      }],
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PENDING",
+      status: "Cancelled",
+      stockState: "released",
+    });
+    const cancelledDuringCheckoutAttempt = await PaymentAttempt.create({
+      orderId: cancelledDuringCheckoutOrder._id,
+      amountPaise: 10000,
+      currency: "INR",
+      idempotencyKey: `cancelled-race-${suffix}-001`,
+      razorpayReceipt: `cancelled-race-${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      status: "CREATED",
+    });
+    const checkoutAvailable = await razorpayCheckoutRoutes.linkProviderOrder({
+      attemptId: cancelledDuringCheckoutAttempt._id,
+      orderId: cancelledDuringCheckoutOrder._id,
+      providerOrderId: `order_cancelrace${Date.now()}`,
+    });
+    const cancelledAttemptAfterLink = await PaymentAttempt.findById(cancelledDuringCheckoutAttempt._id).lean();
+    assert.equal(checkoutAvailable, false);
+    assert.equal(cancelledAttemptAfterLink.status, "CANCELLED");
+    assert.equal(cancelledAttemptAfterLink.failureCode, "ORDER_CANCELLED_DURING_PROVIDER_CREATION");
+    assert.ok(cancelledAttemptAfterLink.razorpayOrderId);
+    assert.equal((await Order.findById(cancelledDuringCheckoutOrder._id).lean()).status, "Cancelled");
+    assert.equal((await Product.findById(product._id).lean()).stock, 5);
+
     // Checkout attempts are limited per client IP after request validation.
     // Three checkout attempts above reached the limiter; 17 more reach the
     // configured limit of 20, and the next attempt must receive HTTP 429.
