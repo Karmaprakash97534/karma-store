@@ -169,6 +169,58 @@ async function reserveCheckout({ body, idempotencyKey }) {
   }
 }
 
+async function linkProviderOrder({ attemptId, orderId, providerOrderId }) {
+  const session = await mongoose.startSession();
+  let checkoutAvailable = false;
+  try {
+    await session.withTransaction(async () => {
+      // Write the order in the same transaction as the payment-attempt link.
+      // This serializes the link against admin cancellation, which also writes
+      // the order, so a cancellation committed first cannot expose a payable
+      // Razorpay checkout for an already-released reservation.
+      const order = await Order.findOneAndUpdate(
+        {
+          _id: orderId,
+          paymentMethod: "Razorpay",
+          status: "Pending",
+          paymentStatus: "PENDING",
+          stockState: "reserved",
+        },
+        { $set: { razorpayCheckoutLinkedAt: new Date() } },
+        { new: true, session }
+      );
+
+      const attemptUpdate = {
+        razorpayOrderId: providerOrderId,
+        ...(order
+          ? { failureCode: null }
+          : {
+              status: "CANCELLED",
+              failureCode: "ORDER_CANCELLED_DURING_PROVIDER_CREATION",
+            }),
+      };
+      const attempt = await PaymentAttempt.findOneAndUpdate(
+        { _id: attemptId, orderId, status: "CREATED", razorpayOrderId: null },
+        { $set: attemptUpdate },
+        { new: true, runValidators: true, session }
+      );
+      if (!attempt) {
+        const error = new Error("Payment attempt could not be linked after provider order creation.");
+        error.code = "PAYMENT_ATTEMPT_LINK_CONFLICT";
+        throw error;
+      }
+      checkoutAvailable = Boolean(order);
+    }, {
+      readPreference: "primary",
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
+    return checkoutAvailable;
+  } finally {
+    await session.endSession();
+  }
+}
+
 async function rollbackUninitialisedAttempt(attemptId, orderId) {
   const session = await mongoose.startSession();
   try {
@@ -297,13 +349,21 @@ router.post("/orders", async (req, res) => {
       });
     }
 
-    const saved = await PaymentAttempt.findOneAndUpdate(
-      { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
-      { $set: { razorpayOrderId: providerOrder.id } },
-      { new: true, runValidators: true }
-    );
+    const checkoutAvailable = await linkProviderOrder({
+      attemptId: attempt._id,
+      orderId: order._id,
+      providerOrderId: providerOrder.id,
+    });
+    if (!checkoutAvailable) {
+      return res.status(409).json({
+        success: false,
+        reconciliationRequired: true,
+        message: "This order was cancelled while payment setup was in progress. Do not pay; any late capture will be reconciled.",
+      });
+    }
+    const saved = await PaymentAttempt.findById(attempt._id).lean();
     if (!saved) {
-      return res.status(503).json({ success: false, message: "Payment attempt needs reconciliation. Please contact support before retrying." });
+      return res.status(503).json({ success: false, reconciliationRequired: true, message: "Payment attempt needs reconciliation. Please contact support before retrying." });
     }
     return res.status(201).json({
       success: true,
@@ -349,4 +409,5 @@ router.post("/orders", async (req, res) => {
 
 router.validateCheckout = validateCheckout;
 router.rollbackUninitialisedAttempt = rollbackUninitialisedAttempt;
+router.linkProviderOrder = linkProviderOrder;
 module.exports = router;
