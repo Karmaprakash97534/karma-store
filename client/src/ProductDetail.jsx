@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
-import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
+import { getAvailableStock, getProductDetailSelection, hasAvailableStock, parseProductList } from "./productDetailUtils";
 import { addCartItem, normalizeCartItems } from "./cart";
 import RequestQuote from "./RequestQuote";
 
@@ -43,15 +43,16 @@ function ProductRating({ product }) {
 
 function ProductDetail() {
   const slug = decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop() || "");
-  const [product, setProduct] = useState(null);
+  const [loadedProduct, setLoadedProduct] = useState(null);
   const [related, setRelated] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState(null);
   const [selectedSize, setSelectedSize] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
-  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomState, setZoomState] = useState({ slug: "", open: false });
+  const zoomOpen = zoomState.slug === slug && zoomState.open;
+  const setZoomOpen = useCallback((open) => setZoomState({ slug, open }), [slug]);
   const zoomTriggerRef = useRef(null);
   const zoomDialogRef = useRef(null);
 
@@ -98,7 +99,7 @@ function ProductDetail() {
       document.body.style.overflow = previousBodyOverflow;
       triggerElement?.focus();
     };
-  }, [zoomOpen]);
+  }, [zoomOpen, setZoomOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,19 +112,22 @@ function ProductDetail() {
         const found = list.find((item) => String(item.slug || item._id) === slug || String(item._id) === slug);
         if (!found) throw new Error("This product is not available or may have been removed.");
         if (!cancelled) {
-          setProduct(found);
-          setSelectedSize(Array.isArray(found.sizes) && found.sizes.length ? found.sizes[0] : "One Size");
+          const selection = getProductDetailSelection(found);
+          setLoadedProduct(found);
+          setSelectedSize(selection.selectedSize);
+          setQuantity(selection.quantity);
+          setSelectedImage(selection.selectedImage);
+          setNotice("");
+          setZoomOpen(false);
           setRelated(list.filter((item) => item._id !== found._id && item.category === found.category).slice(0, 4));
         }
       } catch (loadError) {
-        if (!cancelled) setError(loadError.message || "Unable to load this product.");
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadError({ slug, message: loadError.message || "Unable to load this product." });
       }
     }
     loadProduct();
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, setZoomOpen]);
 
   function addToCart(redirectToCart = false) {
     if (!product) return;
@@ -147,8 +151,12 @@ function ProductDetail() {
       return;
     }
     setNotice(`${product.name} added to your cart.`);
-    if (redirectToCart) window.location.href = "/?cart=open";
+    if (redirectToCart) window.location.assign("/?cart=open");
   }
+
+  const product = loadedProduct && (String(loadedProduct.slug || loadedProduct._id) === slug || String(loadedProduct._id) === slug) ? loadedProduct : null;
+  const error = loadError?.slug === slug ? loadError.message : "";
+  const loading = !product && !error;
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
   const availableStock = getAvailableStock(product);
