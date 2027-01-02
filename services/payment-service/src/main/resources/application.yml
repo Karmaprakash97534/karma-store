@@ -1,0 +1,35 @@
+server:
+  port: ${PORT:8083}
+
+spring:
+  application:
+    name: karvio-payment-service
+  data:
+    mongodb:
+      auto-index-creation: true
+      uri: ${PAYMENT_MONGODB_URI:mongodb://localhost:27017/karvio_payments}
+
+karvio:
+  security:
+    jwt-secret: ${KARVIO_JWT_SECRET:local-development-only-change-this-secret-before-deployment}
+  services:
+    order-base-url: ${ORDER_SERVICE_URL:http://localhost:8084}
+    # Must match ORDER_PAYMENT_SERVICE_TOKEN configured in Order Service.
+    order-payment-service-token: ${ORDER_PAYMENT_SERVICE_TOKEN:}
+    order-connect-timeout: ${ORDER_SERVICE_CONNECT_TIMEOUT:2s}
+    order-read-timeout: ${ORDER_SERVICE_READ_TIMEOUT:3s}
+  payment:
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

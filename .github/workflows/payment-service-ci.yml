@@ -1,0 +1,46 @@
+name: Payment Service CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/payment-service-foundation
+    paths:
+      - "services/payment-service/**"
+      - ".github/workflows/payment-service-ci.yml"
+  pull_request:
+    paths:
+      - "services/payment-service/**"
+      - ".github/workflows/payment-service-ci.yml"
+
+jobs:
+  test:
+    name: Build and test (Java 21)
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: services/payment-service
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/payment-service/pom.xml
+      - name: Run unit and MongoDB integration tests
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/karvio_payment_it
+        run: mvn --batch-mode --no-transfer-progress clean verify
