@@ -81,6 +81,7 @@ test("accepted Razorpay order timeout is reconciled and same-key retry reuses it
     let lookupCount = 0;
     const summary = await reconcileUnknownRazorpayOrders({
       mongoUri: uri,
+      attemptIds: [attempt._id],
       fetchOrders: async ({ receipt: requestedReceipt }) => {
         lookupCount += 1;
         assert.equal(requestedReceipt, receipt);
