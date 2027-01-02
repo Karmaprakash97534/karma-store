@@ -191,6 +191,7 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
       customer: { name: "KARVIO Failed Payment", phone: "9876543210", address: "Test Street", city: "Hyderabad", state: "Telangana", pincode: "500001" },
       items: [{ productId: failedProduct._id, name: failedProduct.name, price: 125, size: "M", quantity: 2 }],
       subtotal: 250, shippingFee: 0, total: 250, paymentMethod: "Razorpay",
+      stockState: "reserved",
     });
     const failedAttempt = await PaymentAttempt.create({
       orderId: failedOrder._id, amountPaise: 25000,
@@ -206,7 +207,9 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     const failedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
     assert.equal(failedEvent.status, 200);
     assert.equal((await Product.findById(failedProduct._id)).stock, 5);
-    assert.equal((await Order.findById(failedOrder._id)).status, "Cancelled");
+    const failedOrderAfterWebhook = await Order.findById(failedOrder._id).lean();
+    assert.equal(failedOrderAfterWebhook.status, "Cancelled");
+    assert.equal(failedOrderAfterWebhook.stockState, "released");
     const duplicateFailedEvent = await sendEvent("payment.failed", "evt-failed-payment", failedEntity);
     assert.equal(duplicateFailedEvent.status, 200);
     assert.equal((await Product.findById(failedProduct._id)).stock, 5);
