@@ -100,6 +100,8 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
 
   let lateOrder;
   let lateAttempt;
+  let refundLifecycleOrder;
+  let refundLifecycleAttempt;
 
   const paymentEntity = {
     id: `pay_test_${suffix}`,
@@ -245,6 +247,81 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal(refundState.status, "REFUNDED");
     assert.equal(refundState.refundedAmountPaise, 12500);
 
+    // A failed refund can later be confirmed as processed. Partial refunds must
+    // not mark an otherwise-paid order as fully refunded.
+    refundLifecycleOrder = await Order.create({
+      customer: {
+        name: "KARVIO Refund Lifecycle",
+        phone: "9876543210",
+        address: "Test Street",
+        city: "Hyderabad",
+        state: "Telangana",
+        pincode: "500001",
+      },
+      items: [{
+        productId: new mongoose.Types.ObjectId(),
+        name: "Refund lifecycle product",
+        price: 125,
+        size: "M",
+        quantity: 1,
+      }],
+      subtotal: 125,
+      shippingFee: 0,
+      total: 125,
+      paymentMethod: "Razorpay",
+      paymentStatus: "PAID",
+      status: "Confirmed",
+    });
+    refundLifecycleAttempt = await PaymentAttempt.create({
+      orderId: refundLifecycleOrder._id,
+      status: "CAPTURED",
+      amountPaise: 12500,
+      idempotencyKey: `refund-lifecycle-${suffix}`,
+      razorpayOrderId: `order_refund_lifecycle_${suffix}`,
+      razorpayPaymentId: `pay_refund_lifecycle_${suffix}`,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    const lifecycleRefund = {
+      id: `rfnd_lifecycle_${suffix}`,
+      payment_id: refundLifecycleAttempt.razorpayPaymentId,
+      amount: 5000,
+      currency: "INR",
+    };
+    assert.equal((await sendRefundEvent("refund.created", "evt-lifecycle-created", {
+      ...lifecycleRefund, status: "pending",
+    })).status, 200);
+    assert.equal((await sendRefundEvent("refund.failed", "evt-lifecycle-failed", {
+      ...lifecycleRefund, status: "failed",
+    })).status, 200);
+    let lifecycleState = await PaymentAttempt.findById(refundLifecycleAttempt._id).lean();
+    assert.equal(lifecycleState.refunds[0].status, "FAILED");
+    assert.equal(lifecycleState.refundedAmountPaise, 0);
+
+    const mismatchedRefund = await sendRefundEvent("refund.processed", "evt-lifecycle-mismatch", {
+      ...lifecycleRefund, amount: 5001, status: "processed",
+    });
+    assert.equal(mismatchedRefund.status, 409);
+    lifecycleState = await PaymentAttempt.findById(refundLifecycleAttempt._id).lean();
+    assert.equal(lifecycleState.refunds[0].amountPaise, 5000);
+    assert.equal(lifecycleState.refunds[0].status, "FAILED");
+
+    assert.equal((await sendRefundEvent("refund.processed", "evt-lifecycle-processed", {
+      ...lifecycleRefund, status: "processed",
+    })).status, 200);
+    lifecycleState = await PaymentAttempt.findById(refundLifecycleAttempt._id).lean();
+    assert.equal(lifecycleState.refunds[0].status, "PROCESSED");
+    assert.equal(lifecycleState.refundedAmountPaise, 5000);
+    assert.equal(lifecycleState.status, "CAPTURED");
+    assert.equal((await Order.findById(refundLifecycleOrder._id)).paymentStatus, "PAID");
+
+    const duplicateProcessedRefund = await sendRefundEvent("refund.processed", "evt-lifecycle-processed", {
+      ...lifecycleRefund, status: "processed",
+    });
+    assert.equal(duplicateProcessedRefund.status, 200);
+    lifecycleState = await PaymentAttempt.findById(refundLifecycleAttempt._id).lean();
+    assert.equal(lifecycleState.refundedAmountPaise, 5000);
+    assert.equal(lifecycleState.refunds.length, 1);
+
     // A failed payment releases previously reserved stock exactly once.
     const failedProduct = await Product.create({
       name: "Webhook failure restock product",
@@ -309,7 +386,8 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     await new Promise((resolve) => server.close(resolve));
     await PaymentAttempt.deleteOne({ _id: attempt._id });
     if (lateAttempt) await PaymentAttempt.deleteOne({ _id: lateAttempt._id });
-    await Order.deleteMany({ _id: { $in: [order._id, ...(lateOrder ? [lateOrder._id] : [])] } });
+    if (refundLifecycleAttempt) await PaymentAttempt.deleteOne({ _id: refundLifecycleAttempt._id });
+    await Order.deleteMany({ _id: { $in: [order._id, ...(lateOrder ? [lateOrder._id] : []), ...(refundLifecycleOrder ? [refundLifecycleOrder._id] : [])] } });
     await mongoose.disconnect();
     if (previousSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
     else process.env.RAZORPAY_WEBHOOK_SECRET = previousSecret;
