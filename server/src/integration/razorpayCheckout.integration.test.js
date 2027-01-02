@@ -299,7 +299,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     attempt = await PaymentAttempt.create({
       orderId: order._id, amountPaise: 12500, currency: "INR",
       idempotencyKey, requestFingerprint,
-      failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
+      failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
       status: "CREATED", expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
     receipt = "kv-" + String(attempt._id).slice(-24);
@@ -350,7 +350,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     const ambiguousAttempt = await PaymentAttempt.create({
       orderId: ambiguousOrder._id, amountPaise: 12500, currency: "INR",
       idempotencyKey: ambiguousKey, requestFingerprint,
-      failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
+      failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
       status: "CREATED", expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
     const ambiguousReceipt = "kv-" + String(ambiguousAttempt._id).slice(-24);
@@ -369,7 +369,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     assert.equal(ambiguousResult.body.code, "CHECKOUT_RECONCILIATION_PENDING");
     const unresolvedAttempt = await PaymentAttempt.findById(ambiguousAttempt._id).lean();
     assert.equal(unresolvedAttempt.razorpayOrderId, null);
-    assert.equal(unresolvedAttempt.failureCode, "PROVIDER_ORDER_OUTCOME_UNKNOWN");
+    assert.equal(unresolvedAttempt.failureCode, "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN");
     const unresolvedOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(unresolvedOrder.status, "Pending");
     assert.equal(unresolvedOrder.paymentStatus, "PENDING");
@@ -386,7 +386,7 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
     assert.equal(emptyResult.body.code, "CHECKOUT_RECONCILIATION_PENDING");
     const stillUnresolvedAttempt = await PaymentAttempt.findById(ambiguousAttempt._id).lean();
     assert.equal(stillUnresolvedAttempt.razorpayOrderId, null);
-    assert.equal(stillUnresolvedAttempt.failureCode, "PROVIDER_ORDER_OUTCOME_UNKNOWN");
+    assert.equal(stillUnresolvedAttempt.failureCode, "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN");
     const stillPendingOrder = await Order.findById(ambiguousOrder._id).lean();
     assert.equal(stillPendingOrder.status, "Pending");
     assert.equal(stillPendingOrder.paymentStatus, "PENDING");
@@ -535,7 +535,7 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
       currency: "INR",
       idempotencyKey,
       requestFingerprint,
-      failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN",
+      failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
       status: "CREATED",
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
