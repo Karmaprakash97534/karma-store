@@ -86,8 +86,8 @@ router.post("/orders", async (req, res) => {
       const order = await Order.findById(existing.orderId).select("_id subtotal shippingFee total status paymentStatus").lean();
       if (!order) return res.status(409).json({ success: false, message: "The original checkout order could not be found. Contact support." });
       let recoveredOrderId = existing.razorpayOrderId;
-      if (!recoveredOrderId && existing.failureCode === "PROVIDER_ORDER_OUTCOME_UNKNOWN") {
-        const receipt = "kv-" + String(existing._id).slice(-24);
+      if (!recoveredOrderId && existing.failureCode === "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN") {
+        const receipt = existing.razorpayReceipt;
         try {
           const matches = await fetchRazorpayOrdersByReceipt({ receipt, credentials });
           const exactMatches = matches.filter((item) =>
@@ -100,7 +100,7 @@ router.post("/orders", async (req, res) => {
           );
           if (exactMatches.length === 1 && matches.length === 1) {
             const recovered = await PaymentAttempt.findOneAndUpdate(
-              { _id: existing._id, razorpayOrderId: null, failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN", status: "CREATED" },
+              { _id: existing._id, razorpayOrderId: null, failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN", status: "CREATED" },
               { $set: { razorpayOrderId: exactMatches[0].id }, $unset: { failureCode: 1 } },
               { new: true, runValidators: true }
             );
@@ -208,9 +208,13 @@ router.post("/orders", async (req, res) => {
           customer: { name: body.customerName.trim(), phone: body.phone.trim(), address: body.shippingAddress.trim(), city: body.city.trim(), state: body.state.trim(), pincode: body.pincode.trim() },
           items: orderItems, subtotal, shippingFee, total, paymentMethod: "Razorpay", paymentStatus: "PENDING", status: "Pending",
         }], { session });
+        const attemptId = new mongoose.Types.ObjectId();
+        const razorpayReceipt = "kv-" + String(attemptId).slice(-24);
         const [createdAttempt] = await PaymentAttempt.create([{
+          _id: attemptId,
           orderId: createdOrder._id, provider: "razorpay", status: "CREATED",
           amountPaise, currency: "INR", idempotencyKey, requestFingerprint,
+          razorpayReceipt,
           expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
         }], { session });
         order = createdOrder;
@@ -224,7 +228,7 @@ router.post("/orders", async (req, res) => {
     try {
       providerOrder = await createRazorpayOrder({
         amountPaise: attempt.amountPaise,
-        receipt: "kv-" + String(attempt._id).slice(-24),
+        receipt: attempt.razorpayReceipt,
         notes: { karvioOrderId: String(order._id), paymentAttemptId: String(attempt._id) },
       });
     } catch (providerError) {
@@ -234,7 +238,7 @@ router.post("/orders", async (req, res) => {
       if (!providerError.definitiveRejection && !providerError.requestNotSent) {
         await PaymentAttempt.updateOne(
           { _id: attempt._id, status: "CREATED" },
-          { $set: { failureCode: "PROVIDER_ORDER_OUTCOME_UNKNOWN" } }
+          { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
         );
         const outcomeError = new Error(
           "Razorpay order creation could not be confirmed. Inventory remains reserved; retry with the same checkout attempt or contact support."
