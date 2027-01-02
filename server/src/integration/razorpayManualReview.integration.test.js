@@ -114,3 +114,62 @@ test("worker links a timeout-created attempt only when receipt, amount, currency
     else process.env.RAZORPAY_KEY_SECRET = previous.keySecret;
   }
 });
+
+
+test("worker rejects a provider order when either reconciliation note does not match", async () => {
+  const uri = process.env.TEST_MONGODB_URI;
+  assert.ok(uri, "TEST_MONGODB_URI is required");
+  const previous = {
+    mongo: process.env.MONGODB_URI,
+    keyId: process.env.RAZORPAY_KEY_ID,
+    keySecret: process.env.RAZORPAY_KEY_SECRET,
+  };
+  const realFetch = global.fetch;
+  const id = new mongoose.Types.ObjectId();
+  const orderId = new mongoose.Types.ObjectId();
+  const receipt = `kv-${String(id).slice(-24)}`;
+  process.env.MONGODB_URI = uri;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_dummykey";
+  process.env.RAZORPAY_KEY_SECRET = "dummy-secret-for-tests-only";
+  global.fetch = async () => new Response(JSON.stringify({
+    items: [{
+      id: "order_wrong_note",
+      receipt,
+      amount: 19900,
+      currency: "INR",
+      notes: { paymentAttemptId: String(id), karvioOrderId: String(new mongoose.Types.ObjectId()) },
+    }],
+  }), { status: 200 });
+
+  try {
+    await mongoose.connect(uri);
+    await PaymentAttempt.create({
+      _id: id,
+      orderId,
+      razorpayReceipt: receipt,
+      amountPaise: 19900,
+      currency: "INR",
+      idempotencyKey: `wrong-note-test-${id}`,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      status: "CREATED",
+      failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
+    });
+    const summary = await reconcileUnknownRazorpayOrders();
+    assert.equal(summary.invalid, 1);
+    assert.equal(summary.linked, 0);
+    const saved = await PaymentAttempt.findById(id).lean();
+    assert.equal(saved.razorpayOrderId, null);
+    assert.equal(saved.failureCode, "PROVIDER_RECEIPT_MATCH_INVALID");
+  } finally {
+    if (mongoose.connection.readyState === 0) await mongoose.connect(uri);
+    await PaymentAttempt.deleteOne({ _id: id });
+    await mongoose.disconnect();
+    global.fetch = realFetch;
+    if (previous.mongo === undefined) delete process.env.MONGODB_URI;
+    else process.env.MONGODB_URI = previous.mongo;
+    if (previous.keyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = previous.keyId;
+    if (previous.keySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = previous.keySecret;
+  }
+});
