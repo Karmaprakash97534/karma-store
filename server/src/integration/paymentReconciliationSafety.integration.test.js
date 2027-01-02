@@ -74,6 +74,7 @@ test("Razorpay duplicate and late captures are safely queued for admin review", 
     assert.equal(savedFirst.razorpayPaymentId, "pay_first");
     assert.deepEqual(savedFirst.extraCaptures.map((item) => item.providerPaymentId), ["pay_second"]);
     assert.equal(savedFirst.webhookEventIds.includes("event-second"), true);
+    assert.equal(savedFirst.webhookEventIds.includes("event-second-retry"), true);
     const firstOrderAfterExtraCapture = await Order.findById(first.order._id).lean();
     assert.equal(firstOrderAfterExtraCapture.status, "Confirmed");
     assert.equal(firstOrderAfterExtraCapture.paymentStatus, "PAID");
