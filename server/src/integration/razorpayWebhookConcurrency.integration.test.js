@@ -33,14 +33,14 @@ test("parallel duplicate webhooks apply each payment transition once", async () 
       server.once("listening", resolve);
       server.once("error", reject);
     });
-    const url = \`http://127.0.0.1:\${server.address().port}/webhook\`;
+    const url = `http://127.0.0.1:${server.address().port}/webhook`;
 
     async function seed(label) {
-      const suffix = \`\${label}-\${process.pid}-\${Date.now()}\`;
+      const suffix = `${label}-${process.pid}-${Date.now()}`;
       // Stock 3 means 2 units are already reserved out of 5.
       const product = await Product.create({
-        name: \`Concurrency \${label}\`,
-        slug: \`concurrency-\${suffix}\`,
+        name: `Concurrency ${label}`,
+        slug: `concurrency-${suffix}`,
         category: "Testing",
         price: 125,
         stock: 3,
@@ -66,8 +66,8 @@ test("parallel duplicate webhooks apply each payment transition once", async () 
       const attempt = await PaymentAttempt.create({
         orderId: order._id,
         amountPaise: 25000,
-        idempotencyKey: \`conc-\${suffix}\`,
-        razorpayOrderId: \`order_\${suffix}\`,
+        idempotencyKey: `conc-${suffix}`,
+        razorpayOrderId: `order_${suffix}`,
         expiresAt: new Date(Date.now() + 600_000),
       });
       created.push({ product, order, attempt });
@@ -80,7 +80,7 @@ test("parallel duplicate webhooks apply each payment transition once", async () 
         payload: {
           payment: {
             entity: {
-              id: \`pay_\${attempt._id}\`,
+              id: `pay_${attempt._id}`,
               order_id: attempt.razorpayOrderId,
               amount: attempt.amountPaise,
               currency: "INR",
@@ -90,7 +90,7 @@ test("parallel duplicate webhooks apply each payment transition once", async () 
       }));
       const headers = {
         "content-type": "application/json",
-        "x-razorpay-event-id": \`evt-\${attempt._id}\`,
+        "x-razorpay-event-id": `evt-${attempt._id}`,
         "x-razorpay-signature": createWebhookSignature({ rawBody, webhookSecret }),
       };
       return Promise.all(Array.from({ length: count }, async () => {
