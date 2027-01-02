@@ -75,7 +75,7 @@ router.post("/", async (req, res) => {
       if (payload.event === "payment.captured" && attempt.razorpayPaymentId &&
           attempt.razorpayPaymentId !== entity.id &&
           ["AUTHORIZED", "CAPTURED", "REFUND_PENDING", "REFUNDED"].includes(attempt.status)) {
-        await PaymentAttempt.updateOne(
+        const recorded = await PaymentAttempt.updateOne(
           {
             _id: attempt._id,
             webhookEventIds: { $ne: eventId.trim() },
@@ -94,6 +94,20 @@ router.post("/", async (req, res) => {
           },
           { session, runValidators: true }
         );
+        if (!recorded.modifiedCount) {
+          // A different webhook event may report the same extra payment. Keep
+          // its event ID for idempotency without creating a second review item.
+          const duplicate = await PaymentAttempt.updateOne(
+            { _id: attempt._id, "extraCaptures.providerPaymentId": entity.id },
+            { $addToSet: { webhookEventIds: eventId.trim() } },
+            { session }
+          );
+          if (!duplicate.matchedCount) {
+            const error = new Error("Extra capture changed concurrently; retry webhook.");
+            error.statusCode = 409;
+            throw error;
+          }
+        }
         console.warn("Extra captured payment needs review:", String(attempt._id), entity.id);
         return;
       }
