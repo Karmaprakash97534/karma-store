@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
-import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils";
+import { getAvailableStock, getProductDetailSelection, hasAvailableStock, parseProductList } from "./productDetailUtils";
 import { addCartItem, normalizeCartItems } from "./cart";
 import RequestQuote from "./RequestQuote";
 
@@ -102,6 +102,18 @@ function ProductDetail() {
 
   useEffect(() => {
     let cancelled = false;
+
+    // Clear state from the previous product immediately when the route slug changes.
+    setProduct(null);
+    setRelated([]);
+    setLoading(true);
+    setError("");
+    setSelectedSize("");
+    setQuantity(1);
+    setNotice("");
+    setSelectedImage("");
+    setZoomOpen(false);
+
     async function loadProduct() {
       try {
         const response = await fetch(PRODUCTS_URL);
@@ -111,8 +123,11 @@ function ProductDetail() {
         const found = list.find((item) => String(item.slug || item._id) === slug || String(item._id) === slug);
         if (!found) throw new Error("This product is not available or may have been removed.");
         if (!cancelled) {
+          const selection = getProductDetailSelection(found);
           setProduct(found);
-          setSelectedSize(Array.isArray(found.sizes) && found.sizes.length ? found.sizes[0] : "One Size");
+          setSelectedSize(selection.selectedSize);
+          setQuantity(selection.quantity);
+          setSelectedImage(selection.selectedImage);
           setRelated(list.filter((item) => item._id !== found._id && item.category === found.category).slice(0, 4));
         }
       } catch (loadError) {
