@@ -80,6 +80,24 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     return { status: response.status, body: await response.json() };
   }
 
+  async function sendRefundEvent(eventName, eventId, entity) {
+    const rawBody = Buffer.from(JSON.stringify({
+      event: eventName,
+      payload: { refund: { entity } },
+    }));
+    const signature = createWebhookSignature({ rawBody, webhookSecret });
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-razorpay-event-id": eventId,
+        "x-razorpay-signature": signature,
+      },
+      body: rawBody,
+    });
+    return { status: response.status, body: await response.json() };
+  }
+
   let lateOrder;
   let lateAttempt;
 
@@ -177,6 +195,46 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     });
     assert.equal(duplicateLateCapture.status, 200);
     assert.equal((await PaymentAttempt.findById(lateAttempt._id)).webhookEventIds.length, 1);
+
+    // Refund created is pending, partial processed refunds are cumulative,
+    // and only a fully processed total resolves the late-capture reconciliation.
+    const refundOne = {
+      id: `rfnd_one_${suffix}`, payment_id: `pay_late_${suffix}`,
+      amount: 5000, currency: "INR", status: "pending",
+    };
+    assert.equal((await sendRefundEvent("refund.created", "evt-refund-created", refundOne)).status, 200);
+    let refundState = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(refundState.status, "REFUND_PENDING");
+    assert.equal(refundState.refundedAmountPaise, 0);
+    assert.equal(refundState.refunds[0].status, "PENDING");
+
+    assert.equal((await sendRefundEvent("refund.processed", "evt-refund-one-processed", {
+      ...refundOne, status: "processed",
+    })).status, 200);
+    refundState = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(refundState.refundedAmountPaise, 5000);
+    assert.equal(refundState.status, "REFUND_PENDING");
+    assert.equal((await Order.findById(lateOrder._id)).paymentStatus, "REFUND_PENDING");
+
+    const refundTwo = {
+      id: `rfnd_two_${suffix}`, payment_id: `pay_late_${suffix}`,
+      amount: 7500, currency: "INR", status: "processed",
+    };
+    assert.equal((await sendRefundEvent("refund.processed", "evt-refund-two-processed", refundTwo)).status, 200);
+    refundState = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(refundState.status, "REFUNDED");
+    assert.equal(refundState.refundedAmountPaise, 12500);
+    assert.equal(refundState.reconciliation.status, "RESOLVED");
+    assert.equal(refundState.reconciliation.resolution, "REFUNDED");
+    assert.equal((await Order.findById(lateOrder._id)).paymentStatus, "REFUNDED");
+
+    // A delayed refund.created event cannot regress a processed refund.
+    assert.equal((await sendRefundEvent("refund.created", "evt-refund-created-late", {
+      ...refundTwo, status: "pending",
+    })).status, 200);
+    refundState = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(refundState.status, "REFUNDED");
+    assert.equal(refundState.refundedAmountPaise, 12500);
 
     // A failed payment releases previously reserved stock exactly once.
     const failedProduct = await Product.create({
