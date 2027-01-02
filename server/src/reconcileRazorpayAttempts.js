@@ -68,7 +68,9 @@ async function reconcileUnknownRazorpayOrders() {
         !providerOrder.id.startsWith("order_") ||
         providerOrder.amount !== attempt.amountPaise ||
         providerOrder.currency !== attempt.currency ||
-        providerOrder.receipt !== attempt.razorpayReceipt
+        providerOrder.receipt !== attempt.razorpayReceipt ||
+        providerOrder.notes?.paymentAttemptId !== String(attempt._id) ||
+        providerOrder.notes?.karvioOrderId !== String(attempt.orderId)
       ) {
         await PaymentAttempt.updateOne(
           { _id: attempt._id, razorpayOrderId: null, failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" },
