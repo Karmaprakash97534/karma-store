@@ -591,7 +591,11 @@ router.patch("/:id/status", requireAdmin, async (req, res) => {
         // Order status and inventory restoration commit or roll back together.
         const updatedOrder = await Order.findOneAndUpdate(
           { _id: id, status: currentOrder.status },
-          { $set: { status, ...(status === "Delivered" && currentOrder.status !== "Delivered" ? { deliveredAt: new Date() } : {}) } },
+          { $set: {
+            status,
+            ...(status === "Delivered" && currentOrder.status !== "Delivered" ? { deliveredAt: new Date() } : {}),
+            ...(status === "Cancelled" && currentOrder.stockState === "reserved" ? { stockState: "released" } : {}),
+          } },
           { new: true, runValidators: true, session }
         );
 

@@ -13,6 +13,15 @@ const reconciliationSchema = new mongoose.Schema({
   resolution: { type: String, enum: ["REFUNDED", "MANUAL_REVIEW"], default: null },
 }, { _id: false });
 
+const refundSchema = new mongoose.Schema({
+  razorpayRefundId: { type: String, required: true, trim: true },
+  amountPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+  currency: { type: String, enum: ["INR"], required: true },
+  status: { type: String, enum: ["PENDING", "PROCESSED", "FAILED"], required: true },
+  createdAtProvider: { type: Date, default: null },
+  processedAt: { type: Date, default: null },
+}, { _id: false });
+
 const paymentAttemptSchema = new mongoose.Schema(
   {
     orderId: {
@@ -65,6 +74,8 @@ const paymentAttemptSchema = new mongoose.Schema(
     razorpayReceipt: { type: String, default: null, trim: true, maxlength: 40 },
     razorpayPaymentId: { type: String, default: null, trim: true },
     webhookEventIds: { type: [String], default: [] },
+    refunds: { type: [refundSchema], default: [] },
+    refundedAmountPaise: { type: Number, default: 0, min: 0 },
     reconciliation: { type: reconciliationSchema, default: null },
     expiresAt: { type: Date, required: true, index: true },
     verifiedAt: { type: Date, default: null },
@@ -80,11 +91,17 @@ const paymentAttemptSchema = new mongoose.Schema(
 paymentAttemptSchema.index({ idempotencyKey: 1 }, { unique: true });
 paymentAttemptSchema.index(
   { razorpayOrderId: 1 },
-  { unique: true, sparse: true }
+  {
+    unique: true,
+    partialFilterExpression: { razorpayOrderId: { $type: "string" } },
+  }
 );
 paymentAttemptSchema.index(
   { razorpayPaymentId: 1 },
-  { unique: true, sparse: true }
+  {
+    unique: true,
+    partialFilterExpression: { razorpayPaymentId: { $type: "string" } },
+  }
 );
 paymentAttemptSchema.index({ orderId: 1, createdAt: -1 });
 paymentAttemptSchema.index({ failureCode: 1, razorpayReceipt: 1, createdAt: 1 });

@@ -109,7 +109,7 @@ async function createRazorpayOrder({
       ? payload.error.code.slice(0, 80)
       : "RAZORPAY_REQUEST_FAILED";
     const error = new Error(`Razorpay order request failed (${response.status}, ${code}).`);
-    error.outcomeUnknown = response.status >= 500;
+    error.outcomeUnknown = response.status >= 500 || [408, 409, 429].includes(response.status);
     throw error;
   }
 

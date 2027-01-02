@@ -64,19 +64,27 @@ router.post("/verify", async (req, res) => {
         throw error;
       }
       const order = await Order.findById(attempt.orderId).session(session);
-      if (!order || order.status !== "Pending" || order.paymentStatus !== "PENDING") {
-        const error = new Error("Order is not awaiting payment.");
-        error.statusCode = 409;
-        throw error;
-      }
+      // A signed browser verification may arrive after the webhook has already
+      // captured the payment. Return idempotent success only when the matching
+      // payment is still reflected as PAID on a non-cancelled order.
       if (attempt.status === "CAPTURED") {
         if (attempt.razorpayPaymentId !== razorpayPaymentId) {
           const error = new Error("A different payment is already attached to this attempt.");
           error.statusCode = 409;
           throw error;
         }
+        if (!order || order.paymentStatus !== "PAID" || order.status === "Cancelled") {
+          const error = new Error("Captured payment requires reconciliation; order is not confirmed as paid.");
+          error.statusCode = 409;
+          throw error;
+        }
         result = { status: attempt.status, alreadyVerified: true };
         return;
+      }
+      if (!order || order.status !== "Pending" || order.paymentStatus !== "PENDING") {
+        const error = new Error("Order is not awaiting payment.");
+        error.statusCode = 409;
+        throw error;
       }
       if (attempt.razorpayPaymentId && attempt.razorpayPaymentId !== razorpayPaymentId) {
         const error = new Error("A different payment is already attached to this attempt.");

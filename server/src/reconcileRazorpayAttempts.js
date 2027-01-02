@@ -7,11 +7,18 @@ const mongoose = require("mongoose");
 const PaymentAttempt = require("./models/PaymentAttempt");
 const { fetchRazorpayOrdersByReceipt } = require("./utils/razorpayClient");
 
-async function reconcileUnknownRazorpayOrders() {
-  if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is required.");
-  await mongoose.connect(process.env.MONGODB_URI);
+async function reconcileUnknownRazorpayOrders({
+  mongoUri = process.env.MONGODB_URI,
+  fetchOrders = fetchRazorpayOrdersByReceipt,
+  attemptIds,
+} = {}) {
+  if (!mongoUri) throw new Error("MONGODB_URI is required.");
+  // Reuse an existing connection in integration tests and worker processes.
+  // The CLI entry point remains responsible for disconnecting its connection.
+  if (mongoose.connection.readyState === 0) await mongoose.connect(mongoUri);
 
   const attempts = await PaymentAttempt.find({
+    ...(Array.isArray(attemptIds) ? { _id: { $in: attemptIds } } : {}),
     provider: "razorpay",
     status: "CREATED",
     razorpayOrderId: null,
@@ -23,7 +30,7 @@ async function reconcileUnknownRazorpayOrders() {
 
   for (const attempt of attempts) {
     try {
-      const orders = await fetchRazorpayOrdersByReceipt({ receipt: attempt.razorpayReceipt });
+      const orders = await fetchOrders({ receipt: attempt.razorpayReceipt });
       if (orders.length === 0) {
         summary.notFound += 1;
         continue;

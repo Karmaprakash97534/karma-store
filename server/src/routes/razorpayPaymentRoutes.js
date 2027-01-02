@@ -142,6 +142,7 @@ async function reserveCheckout({ body, idempotencyKey }) {
         paymentMethod: "Razorpay",
         paymentStatus: "PENDING",
         status: "Pending",
+        stockState: "reserved",
       }], { session });
       order = createdOrder;
       const paymentAttemptId = new mongoose.Types.ObjectId();
@@ -168,24 +169,103 @@ async function reserveCheckout({ body, idempotencyKey }) {
   }
 }
 
+async function linkProviderOrder({ attemptId, orderId, providerOrderId }) {
+  const session = await mongoose.startSession();
+  let checkoutAvailable = false;
+  try {
+    await session.withTransaction(async () => {
+      // Write the order in the same transaction as the payment-attempt link.
+      // This serializes the link against admin cancellation, which also writes
+      // the order, so a cancellation committed first cannot expose a payable
+      // Razorpay checkout for an already-released reservation.
+      const order = await Order.findOneAndUpdate(
+        {
+          _id: orderId,
+          paymentMethod: "Razorpay",
+          status: "Pending",
+          paymentStatus: "PENDING",
+          stockState: "reserved",
+        },
+        { $set: { razorpayCheckoutLinkedAt: new Date() } },
+        { new: true, session }
+      );
+
+      const attemptUpdate = {
+        razorpayOrderId: providerOrderId,
+        ...(order
+          ? { failureCode: null }
+          : {
+              status: "CANCELLED",
+              failureCode: "ORDER_CANCELLED_DURING_PROVIDER_CREATION",
+            }),
+      };
+      const attempt = await PaymentAttempt.findOneAndUpdate(
+        { _id: attemptId, orderId, status: "CREATED", razorpayOrderId: null },
+        { $set: attemptUpdate },
+        { new: true, runValidators: true, session }
+      );
+      if (!attempt) {
+        const error = new Error("Payment attempt could not be linked after provider order creation.");
+        error.code = "PAYMENT_ATTEMPT_LINK_CONFLICT";
+        throw error;
+      }
+      checkoutAvailable = Boolean(order);
+    }, {
+      readPreference: "primary",
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
+    return checkoutAvailable;
+  } finally {
+    await session.endSession();
+  }
+}
+
 async function rollbackUninitialisedAttempt(attemptId, orderId) {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      // Claim the reservation first. This conditional state transition is the
+      // exactly-once gate for every stock increment below.
+      const order = await Order.findOneAndUpdate(
+        {
+          _id: orderId,
+          paymentMethod: "Razorpay",
+          status: "Pending",
+          paymentStatus: "PENDING",
+          stockState: "reserved",
+        },
+        {
+          $set: {
+            status: "Cancelled",
+            paymentStatus: "FAILED",
+            stockState: "released",
+          },
+        },
+        { new: true, session }
+      );
+
+      // A missing reservation means another rollback already released it (or
+      // this order is no longer eligible). Treat retries as safe no-ops.
+      if (!order) return;
+
       const attempt = await PaymentAttempt.findOneAndUpdate(
-        { _id: attemptId, status: "CREATED", razorpayOrderId: null },
+        { _id: attemptId, orderId, status: "CREATED", razorpayOrderId: null },
         { $set: { status: "FAILED", failureCode: "PROVIDER_ORDER_CREATION_FAILED" } },
         { new: true, session }
       );
-      if (!attempt) return;
-      const order = await Order.findOneAndUpdate(
-        { _id: orderId, status: "Pending", paymentStatus: "PENDING" },
-        { $set: { status: "Cancelled", paymentStatus: "FAILED" } },
-        { new: true, session }
-      );
-      if (order) {
-        const operations = buildRestockOperations(order.items);
-        if (operations.length) await Product.bulkWrite(operations, { ordered: true, session });
+
+      // Abort the transaction if the expected attempt cannot be claimed;
+      // otherwise the order and inventory could diverge.
+      if (!attempt) {
+        const error = new Error("Payment attempt could not be claimed for rollback.");
+        error.code = "PAYMENT_ATTEMPT_ROLLBACK_CONFLICT";
+        throw error;
+      }
+
+      const operations = buildRestockOperations(order.items);
+      if (operations.length) {
+        await Product.bulkWrite(operations, { ordered: true, session });
       }
     }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
   } finally {
@@ -269,13 +349,42 @@ router.post("/orders", async (req, res) => {
       });
     }
 
-    const saved = await PaymentAttempt.findOneAndUpdate(
-      { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
-      { $set: { razorpayOrderId: providerOrder.id } },
-      { new: true, runValidators: true }
-    );
+    let checkoutAvailable;
+    try {
+      checkoutAvailable = await linkProviderOrder({
+        attemptId: attempt._id,
+        orderId: order._id,
+        providerOrderId: providerOrder.id,
+      });
+    } catch (linkError) {
+      // Razorpay may already have created a payable provider order. If the
+      // local link transaction fails, keep the reservation discoverable for
+      // receipt-based reconciliation instead of allowing a fresh checkout.
+      try {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+          { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
+        );
+      } catch (markerError) {
+        console.error("Unable to persist Razorpay reconciliation marker:", markerError.message);
+      }
+      console.error("Razorpay provider order link failed:", linkError.message);
+      return res.status(503).json({
+        success: false,
+        reconciliationRequired: true,
+        message: "Payment setup is being reconciled. Do not retry with a new checkout or make another payment.",
+      });
+    }
+    if (!checkoutAvailable) {
+      return res.status(409).json({
+        success: false,
+        reconciliationRequired: true,
+        message: "This order was cancelled while payment setup was in progress. Do not pay; any late capture will be reconciled.",
+      });
+    }
+    const saved = await PaymentAttempt.findById(attempt._id).lean();
     if (!saved) {
-      return res.status(503).json({ success: false, message: "Payment attempt needs reconciliation. Please contact support before retrying." });
+      return res.status(503).json({ success: false, reconciliationRequired: true, message: "Payment attempt needs reconciliation. Please contact support before retrying." });
     }
     return res.status(201).json({
       success: true,
@@ -320,4 +429,6 @@ router.post("/orders", async (req, res) => {
 });
 
 router.validateCheckout = validateCheckout;
+router.rollbackUninitialisedAttempt = rollbackUninitialisedAttempt;
+router.linkProviderOrder = linkProviderOrder;
 module.exports = router;
