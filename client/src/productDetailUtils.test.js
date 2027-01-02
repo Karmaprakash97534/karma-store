@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getAvailableStock, hasAvailableStock, parseProductList } from "./productDetailUtils.js";
+import { getAvailableStock, getProductDetailSelection, hasAvailableStock, parseProductList } from "./productDetailUtils.js";
 
 test("parses direct product arrays", () => {
   const products = [{ _id: "p1" }];
@@ -42,4 +42,21 @@ test("only finite positive stock is purchasable", () => {
 test("null product is safely treated as unavailable", () => {
   assert.equal(hasAvailableStock(null), false);
   assert.equal(getAvailableStock(undefined), 0);
+});
+
+
+test("resets product-specific selections when navigating to a different product", () => {
+  assert.deepEqual(getProductDetailSelection({ sizes: ["XL", "M"], stock: 8 }), {
+    selectedSize: "XL",
+    quantity: 1,
+    selectedImage: "",
+  });
+});
+
+test("uses One Size and clears the image for products without size options", () => {
+  assert.deepEqual(getProductDetailSelection({ stock: 2 }), {
+    selectedSize: "One Size",
+    quantity: 1,
+    selectedImage: "",
+  });
 });
