@@ -146,8 +146,13 @@ router.post("/", async (req, res) => {
         // state guard prevents duplicate events or concurrent cancellation from
         // restoring the same inventory twice.
         const failedOrder = await Order.findOneAndUpdate(
-          { _id: attempt.orderId, status: "Pending", paymentStatus: "PENDING" },
-          { $set: { paymentStatus: "FAILED", status: "Cancelled" } },
+          {
+            _id: attempt.orderId,
+            status: "Pending",
+            paymentStatus: "PENDING",
+            stockState: "reserved",
+          },
+          { $set: { paymentStatus: "FAILED", status: "Cancelled", stockState: "released" } },
           { new: true, session }
         );
         if (failedOrder) {
