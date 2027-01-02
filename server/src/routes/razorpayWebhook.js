@@ -116,8 +116,12 @@ router.post("/", async (req, res) => {
         const processedTotal = attempt.refunds
           .filter((refund) => refund.status === "PROCESSED")
           .reduce((sum, refund) => sum + refund.amountPaise, 0);
-        if (!Number.isSafeInteger(processedTotal) || processedTotal > attempt.amountPaise) {
-          const error = new Error("Processed refunds exceed the original captured payment amount.");
+        const nonFailedTotal = attempt.refunds
+          .filter((refund) => refund.status !== "FAILED")
+          .reduce((sum, refund) => sum + refund.amountPaise, 0);
+        if (!Number.isSafeInteger(processedTotal) || processedTotal > attempt.amountPaise ||
+            !Number.isSafeInteger(nonFailedTotal) || nonFailedTotal > attempt.amountPaise) {
+          const error = new Error("Refund amounts exceed the original captured payment amount.");
           error.statusCode = 409;
           throw error;
         }
