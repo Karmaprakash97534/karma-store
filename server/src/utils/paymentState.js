@@ -29,6 +29,23 @@ function resolveRazorpayEvent(eventName) {
   return RAZORPAY_EVENT_STATUS[eventName] || null;
 }
 
+// Expired CREATED/AUTHORIZED attempts must be treated as terminal before a
+// delayed capture is evaluated. A cancelled order is terminal regardless of TTL.
+function getCaptureAttemptStatus({ status, expiresAt, orderStatus, now = new Date() }) {
+  if (!["CREATED", "AUTHORIZED"].includes(status)) return status;
+  if (orderStatus === "Cancelled") return "CANCELLED";
+  if (expiresAt && new Date(expiresAt).getTime() <= new Date(now).getTime()) return "EXPIRED";
+  return status;
+}
+
+// Only an unexpired CREATED attempt with a linked provider order can be reused.
+// AUTHORIZED and terminal attempts must not reopen the hosted checkout.
+function canReuseCheckoutAttempt({ status, expiresAt, razorpayOrderId, now = new Date() }) {
+  return status === "CREATED" && typeof razorpayOrderId === "string" &&
+    /^order_[A-Za-z0-9]+$/.test(razorpayOrderId) && expiresAt != null &&
+    new Date(expiresAt).getTime() > new Date(now).getTime();
+}
+
 function applyPaymentEvent(attempt, event) {
   if (!attempt || !Array.isArray(attempt.webhookEventIds)) {
     throw new TypeError("A payment attempt with webhookEventIds is required.");
@@ -69,4 +86,4 @@ function applyPaymentEvent(attempt, event) {
   };
 }
 
-module.exports = { canTransitionPayment, resolveRazorpayEvent, applyPaymentEvent };
+module.exports = { canTransitionPayment, resolveRazorpayEvent, getCaptureAttemptStatus, canReuseCheckoutAttempt, applyPaymentEvent };

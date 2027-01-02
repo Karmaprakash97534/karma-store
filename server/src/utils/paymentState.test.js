@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const {
   canTransitionPayment,
   resolveRazorpayEvent,
+  getCaptureAttemptStatus,
+  canReuseCheckoutAttempt,
   applyPaymentEvent,
 } = require("../utils/paymentState");
 
@@ -98,4 +100,58 @@ test("does not treat a late failed event as a capture reconciliation", () => {
   assert.equal(result.accepted, false);
   assert.equal(result.conflict, true);
   assert.equal(result.status, "EXPIRED");
+});
+
+
+test("marks an elapsed CREATED attempt expired before processing a delayed capture", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  assert.equal(getCaptureAttemptStatus({
+    status: "CREATED",
+    expiresAt: new Date("2027-01-02T11:59:59.000Z"),
+    orderStatus: "Pending",
+    now,
+  }), "EXPIRED");
+});
+
+test("keeps an unexpired CREATED attempt eligible for capture", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  assert.equal(getCaptureAttemptStatus({
+    status: "CREATED",
+    expiresAt: new Date("2027-01-02T12:00:01.000Z"),
+    orderStatus: "Pending",
+    now,
+  }), "CREATED");
+});
+
+test("marks a cancelled order terminal even when the payment attempt TTL remains", () => {
+  assert.equal(getCaptureAttemptStatus({
+    status: "AUTHORIZED",
+    expiresAt: new Date("2027-01-02T13:00:00.000Z"),
+    orderStatus: "Cancelled",
+    now: new Date("2027-01-02T12:00:00.000Z"),
+  }), "CANCELLED");
+});
+
+test("does not overwrite already terminal or captured attempt states", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  for (const status of ["CAPTURED", "FAILED", "CANCELLED", "EXPIRED", "REFUND_PENDING", "REFUNDED"]) {
+    assert.equal(getCaptureAttemptStatus({
+      status,
+      expiresAt: new Date("2027-01-02T11:00:00.000Z"),
+      orderStatus: "Pending",
+      now,
+    }), status);
+  }
+});
+
+
+test("reuses only a linked, unexpired CREATED checkout attempt", () => {
+  const now = new Date("2027-01-02T12:00:00.000Z");
+  const base = { status: "CREATED", razorpayOrderId: "order_123ABC", expiresAt: new Date("2027-01-02T12:01:00.000Z"), now };
+  assert.equal(canReuseCheckoutAttempt(base), true);
+  assert.equal(canReuseCheckoutAttempt({ ...base, expiresAt: new Date("2027-01-02T11:59:00.000Z") }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, status: "AUTHORIZED" }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, status: "CAPTURED" }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, status: "EXPIRED" }), false);
+  assert.equal(canReuseCheckoutAttempt({ ...base, razorpayOrderId: null }), false);
 });

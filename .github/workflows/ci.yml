@@ -8,6 +8,7 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -79,6 +80,7 @@ jobs:
           echo "MongoDB replica set did not become PRIMARY."
           exit 1
       - name: Test backend utilities and MongoDB integration
+        timeout-minutes: 20
         run: npm test --workspace server
         env:
           TEST_MONGODB_URI: mongodb://127.0.0.1:27017/karvio_ci?replicaSet=rs0

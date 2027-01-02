@@ -7,7 +7,7 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const { buildRestockOperations } = require("../utils/orderStock");
 const { verifyWebhookSignature } = require("../utils/razorpaySecurity");
-const { applyPaymentEvent } = require("../utils/paymentState");
+const { applyPaymentEvent, getCaptureAttemptStatus } = require("../utils/paymentState");
 
 const router = express.Router();
 const SUPPORTED_EVENTS = new Set([
@@ -82,18 +82,19 @@ router.post("/", async (req, res) => {
         throw error;
       }
 
-      // A capture after order cancellation is real money, but inventory has
-      // already been released. Route it to reconciliation instead of fulfilment.
-      const transitionAttempt = payload.event === "payment.captured" &&
-        order.status === "Cancelled" &&
-        !["FAILED", "CANCELLED", "EXPIRED", "REFUND_PENDING", "REFUNDED"].includes(attempt.status)
-        ? { ...attempt.toObject(), status: "CANCELLED" }
-        : attempt;
-      let transition = applyPaymentEvent(transitionAttempt, { id: eventId.trim(), event: payload.event });
-      if (payload.event === "payment.captured" && order.status === "Cancelled" &&
-          transition.accepted && !transition.reconciliationRequired) {
-        transition = { ...transition, status: "REFUND_PENDING", reconciliationRequired: true };
-      }
+      // A capture after expiry or cancellation is real money, but the order
+      // must not be fulfilled from an expired/cancelled checkout attempt.
+      const captureAttemptStatus = payload.event === "payment.captured"
+        ? getCaptureAttemptStatus({
+            status: attempt.status,
+            expiresAt: attempt.expiresAt,
+            orderStatus: order.status,
+          })
+        : attempt.status;
+      const transitionAttempt = captureAttemptStatus === attempt.status
+        ? attempt
+        : { ...attempt.toObject(), status: captureAttemptStatus };
+      const transition = applyPaymentEvent(transitionAttempt, { id: eventId.trim(), event: payload.event });
       // Unknown or stale events are acknowledged without changing payment state.
       if (transition.ignored || transition.conflict || !transition.accepted) return;
 

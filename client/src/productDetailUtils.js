@@ -14,3 +14,16 @@ export function getAvailableStock(product) {
 export function hasAvailableStock(product) {
   return getAvailableStock(product) > 0;
 }
+
+
+// A product change must start with clean, product-specific selection state.
+export function getProductDetailSelection(product) {
+  const sizes = Array.isArray(product?.sizes) && product.sizes.length
+    ? product.sizes
+    : ["One Size"];
+  return {
+    selectedSize: sizes[0],
+    quantity: 1,
+    selectedImage: "",
+  };
+}
