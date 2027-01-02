@@ -237,3 +237,22 @@ test("rejects invalid receipt lookup input and malformed provider responses", as
     /response is invalid/
   );
 });
+
+
+test("treats provider 408, 409 and 429 responses as ambiguous outcomes", async () => {
+  for (const status of [408, 409, 429]) {
+    await assert.rejects(
+      createRazorpayOrder({
+        amountPaise: 100,
+        receipt: `karvio-ambiguous-${status}`,
+        credentials,
+        fetchImpl: async () => ({
+          ok: false,
+          status,
+          json: async () => ({ error: { code: "REQUEST_OUTCOME_UNCERTAIN" } }),
+        }),
+      }),
+      (error) => error.outcomeUnknown === true
+    );
+  }
+});
