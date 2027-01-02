@@ -142,7 +142,7 @@ test("checkout timeout is recovered by the reconciliation worker without releasi
     assert.equal(await Product.findById(product._id).then((saved) => saved.stock), 4,
       "checkout must reserve one unit before the provider request");
 
-    const summary = await reconcileUnknownRazorpayOrders();
+    const summary = await reconcileUnknownRazorpayOrders({ attemptIds: [attemptId] });
     assert.equal(summary.examined, 1);
     assert.equal(summary.linked, 1);
     assert.equal(summary.invalid, 0);
