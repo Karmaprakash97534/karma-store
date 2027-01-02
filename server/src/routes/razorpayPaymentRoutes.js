@@ -349,11 +349,32 @@ router.post("/orders", async (req, res) => {
       });
     }
 
-    const checkoutAvailable = await linkProviderOrder({
-      attemptId: attempt._id,
-      orderId: order._id,
-      providerOrderId: providerOrder.id,
-    });
+    let checkoutAvailable;
+    try {
+      checkoutAvailable = await linkProviderOrder({
+        attemptId: attempt._id,
+        orderId: order._id,
+        providerOrderId: providerOrder.id,
+      });
+    } catch (linkError) {
+      // Razorpay may already have created a payable provider order. If the
+      // local link transaction fails, keep the reservation discoverable for
+      // receipt-based reconciliation instead of allowing a fresh checkout.
+      try {
+        await PaymentAttempt.updateOne(
+          { _id: attempt._id, status: "CREATED", razorpayOrderId: null },
+          { $set: { failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN" } }
+        );
+      } catch (markerError) {
+        console.error("Unable to persist Razorpay reconciliation marker:", markerError.message);
+      }
+      console.error("Razorpay provider order link failed:", linkError.message);
+      return res.status(503).json({
+        success: false,
+        reconciliationRequired: true,
+        message: "Payment setup is being reconciled. Do not retry with a new checkout or make another payment.",
+      });
+    }
     if (!checkoutAvailable) {
       return res.status(409).json({
         success: false,
