@@ -9,17 +9,21 @@ const { fetchRazorpayOrdersByReceipt } = require("./utils/razorpayClient");
 
 const REVIEW_AFTER_MS = 30 * 60 * 1000;
 
-async function reconcileUnknownRazorpayOrders() {
+async function reconcileUnknownRazorpayOrders({ attemptIds } = {}) {
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is required.");
   await mongoose.connect(process.env.MONGODB_URI);
 
-  const attempts = await PaymentAttempt.find({
+  const filter = {
     provider: "razorpay",
     status: "CREATED",
     razorpayOrderId: null,
     razorpayReceipt: { $type: "string", $ne: "" },
     failureCode: "PROVIDER_ORDER_CREATION_OUTCOME_UNKNOWN",
-  }).sort({ createdAt: 1 }).limit(100).lean();
+  };
+  if (Array.isArray(attemptIds) && attemptIds.length) {
+    filter._id = { $in: attemptIds };
+  }
+  const attempts = await PaymentAttempt.find(filter).sort({ createdAt: 1 }).limit(100).lean();
 
   const summary = { examined: attempts.length, linked: 0, notFound: 0, ambiguous: 0, invalid: 0, errors: 0, needsReview: 0 };
 
