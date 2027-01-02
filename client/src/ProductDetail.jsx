@@ -43,15 +43,16 @@ function ProductRating({ product }) {
 
 function ProductDetail() {
   const slug = decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop() || "");
-  const [product, setProduct] = useState(null);
+  const [loadedProduct, setLoadedProduct] = useState(null);
   const [related, setRelated] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState(null);
   const [selectedSize, setSelectedSize] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
-  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomState, setZoomState] = useState({ slug: "", open: false });
+  const zoomOpen = zoomState.slug === slug && zoomState.open;
+  const setZoomOpen = (open) => setZoomState({ slug, open });
   const zoomTriggerRef = useRef(null);
   const zoomDialogRef = useRef(null);
 
@@ -102,18 +103,6 @@ function ProductDetail() {
 
   useEffect(() => {
     let cancelled = false;
-
-    // Clear state from the previous product immediately when the route slug changes.
-    setProduct(null);
-    setRelated([]);
-    setLoading(true);
-    setError("");
-    setSelectedSize("");
-    setQuantity(1);
-    setNotice("");
-    setSelectedImage("");
-    setZoomOpen(false);
-
     async function loadProduct() {
       try {
         const response = await fetch(PRODUCTS_URL);
@@ -124,16 +113,16 @@ function ProductDetail() {
         if (!found) throw new Error("This product is not available or may have been removed.");
         if (!cancelled) {
           const selection = getProductDetailSelection(found);
-          setProduct(found);
+          setLoadedProduct(found);
           setSelectedSize(selection.selectedSize);
           setQuantity(selection.quantity);
           setSelectedImage(selection.selectedImage);
+          setNotice("");
+          setZoomOpen(false);
           setRelated(list.filter((item) => item._id !== found._id && item.category === found.category).slice(0, 4));
         }
       } catch (loadError) {
-        if (!cancelled) setError(loadError.message || "Unable to load this product.");
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadError({ slug, message: loadError.message || "Unable to load this product." });
       }
     }
     loadProduct();
@@ -164,6 +153,10 @@ function ProductDetail() {
     setNotice(`${product.name} added to your cart.`);
     if (redirectToCart) window.location.href = "/?cart=open";
   }
+
+  const product = loadedProduct && (String(loadedProduct.slug || loadedProduct._id) === slug || String(loadedProduct._id) === slug) ? loadedProduct : null;
+  const error = loadError?.slug === slug ? loadError.message : "";
+  const loading = !product && !error;
 
   const sizes = Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : ["One Size"];
   const availableStock = getAvailableStock(product);
