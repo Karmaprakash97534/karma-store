@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./ProductDetail.css";
 import { getProductImage } from "./productImages";
 import { getAvailableStock, getProductDetailSelection, hasAvailableStock, parseProductList } from "./productDetailUtils";
@@ -52,7 +52,7 @@ function ProductDetail() {
   const [selectedImage, setSelectedImage] = useState("");
   const [zoomState, setZoomState] = useState({ slug: "", open: false });
   const zoomOpen = zoomState.slug === slug && zoomState.open;
-  const setZoomOpen = (open) => setZoomState({ slug, open });
+  const setZoomOpen = useCallback((open) => setZoomState({ slug, open }), [slug]);
   const zoomTriggerRef = useRef(null);
   const zoomDialogRef = useRef(null);
 
@@ -99,7 +99,7 @@ function ProductDetail() {
       document.body.style.overflow = previousBodyOverflow;
       triggerElement?.focus();
     };
-  }, [zoomOpen]);
+  }, [zoomOpen, setZoomOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,7 +127,7 @@ function ProductDetail() {
     }
     loadProduct();
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, setZoomOpen]);
 
   function addToCart(redirectToCart = false) {
     if (!product) return;
@@ -151,7 +151,7 @@ function ProductDetail() {
       return;
     }
     setNotice(`${product.name} added to your cart.`);
-    if (redirectToCart) window.location.href = "/?cart=open";
+    if (redirectToCart) window.location.assign("/?cart=open");
   }
 
   const product = loadedProduct && (String(loadedProduct.slug || loadedProduct._id) === slug || String(loadedProduct._id) === slug) ? loadedProduct : null;
