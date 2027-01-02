@@ -176,6 +176,22 @@ test("marks network failures and provider 5xx responses as unknown outcomes", as
   );
 });
 
+test("classifies malformed successful provider JSON as an unknown outcome", async () => {
+  await assert.rejects(
+    createRazorpayOrder({
+      amountPaise: 100,
+      receipt: "karvio-malformed-2xx",
+      credentials,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => { throw new SyntaxError("invalid JSON"); },
+      }),
+    }),
+    (error) => error.outcomeUnknown === true
+  );
+});
+
 test("keeps explicit provider 4xx rejections classified as known failures", async () => {
   await assert.rejects(
     createRazorpayOrder({
