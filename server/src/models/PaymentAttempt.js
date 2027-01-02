@@ -80,11 +80,17 @@ const paymentAttemptSchema = new mongoose.Schema(
 paymentAttemptSchema.index({ idempotencyKey: 1 }, { unique: true });
 paymentAttemptSchema.index(
   { razorpayOrderId: 1 },
-  { unique: true, sparse: true }
+  {
+    unique: true,
+    partialFilterExpression: { razorpayOrderId: { $type: "string" } },
+  }
 );
 paymentAttemptSchema.index(
   { razorpayPaymentId: 1 },
-  { unique: true, sparse: true }
+  {
+    unique: true,
+    partialFilterExpression: { razorpayPaymentId: { $type: "string" } },
+  }
 );
 paymentAttemptSchema.index({ orderId: 1, createdAt: -1 });
 paymentAttemptSchema.index({ failureCode: 1, razorpayReceipt: 1, createdAt: 1 });
