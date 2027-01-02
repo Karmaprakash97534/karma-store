@@ -42,6 +42,7 @@ const orderSchema = new mongoose.Schema(
     paymentMethod: { type: String, enum: ["COD", "Razorpay"], default: "COD" },
     // Only Razorpay checkout creates a stock reservation; null preserves legacy/COD semantics.
     stockState: { type: String, enum: ["reserved", "released"], default: null, index: true },
+    razorpayCheckoutLinkedAt: { type: Date, default: null },
     paymentStatus: {
       type: String,
       enum: ["PENDING", "PAID", "FAILED", "REFUND_PENDING", "REFUNDED"],
