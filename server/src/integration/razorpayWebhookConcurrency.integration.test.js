@@ -164,6 +164,31 @@ test("parallel duplicate webhooks apply each payment transition once", async () 
       await assertPaidOnce(race);
     }
 
+    // A late provider capture after cancellation must be reconciled, never fulfilled.
+    const late = await seed("late-capture-after-cancel");
+    await Product.updateOne({ _id: late.product._id }, { $set: { stock: 5 } });
+    await Order.updateOne(
+      { _id: late.order._id },
+      { $set: { status: "Cancelled", paymentStatus: "FAILED", stockState: "released" } }
+    );
+    await PaymentAttempt.updateOne(
+      { _id: late.attempt._id },
+      { $set: { status: "CANCELLED", failureCode: "ORDER_CANCELLED" } }
+    );
+    assert.deepEqual(await sendParallel("payment.captured", late.attempt), Array(8).fill(200));
+    const lateAttempt = await PaymentAttempt.findById(late.attempt._id).lean();
+    const lateOrder = await Order.findById(late.order._id).lean();
+    assert.equal(lateAttempt.status, "REFUND_PENDING");
+    assert.equal(lateAttempt.reconciliation.status, "REQUIRED");
+    assert.equal(lateAttempt.reconciliation.reason, "CAPTURE_AFTER_TERMINAL_ATTEMPT");
+    assert.equal(lateAttempt.reconciliation.providerPaymentId, `pay_${late.attempt._id}`);
+    assert.equal(lateAttempt.webhookEventIds.length, 1);
+    assert.equal(lateOrder.status, "Cancelled", "late capture must not confirm a cancelled order");
+    assert.equal(lateOrder.paymentStatus, "REFUND_PENDING");
+    assert.equal(lateOrder.stockState, "released");
+    assert.equal((await Product.findById(late.product._id).lean()).stock, 5,
+      "late capture must not deduct already-restored stock");
+
     await check("payment.captured", {
       attemptStatus: "CAPTURED",
       paymentStatus: "PAID",
