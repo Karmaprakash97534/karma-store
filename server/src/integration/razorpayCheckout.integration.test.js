@@ -303,6 +303,9 @@ test("Razorpay retry reconciles one exact provider order without releasing stock
       status: "CREATED", expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
     receipt = "kv-" + String(attempt._id).slice(-24);
+    // The retry path reads the receipt from the persisted attempt. Mirror the
+    // production invariant rather than keeping it only in this test's closure.
+    await PaymentAttempt.updateOne({ _id: attempt._id }, { $set: { razorpayReceipt: receipt } });
 
     const first = await postJson(url, body, { "Idempotency-Key": idempotencyKey });
     assert.equal(first.status, 200);
@@ -539,6 +542,9 @@ test("concurrent Razorpay reconciliation retries both return the single persiste
       status: "CREATED",
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
+    const receipt = "kv-" + String(attempt._id).slice(-24);
+    // Concurrent retries must both load the same persisted receipt before lookup.
+    await PaymentAttempt.updateOne({ _id: attempt._id }, { $set: { razorpayReceipt: receipt } });
 
     let lookupWatchdog;
     let first;
