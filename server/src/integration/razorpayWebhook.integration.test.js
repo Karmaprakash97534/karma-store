@@ -228,6 +228,15 @@ test("Razorpay webhook verifies raw bytes and applies payment updates idempotent
     assert.equal(refundState.reconciliation.resolution, "REFUNDED");
     assert.equal((await Order.findById(lateOrder._id)).paymentStatus, "REFUNDED");
 
+    const excessiveRefund = await sendRefundEvent("refund.processed", "evt-refund-overflow", {
+      id: `rfnd_overflow_${suffix}`, payment_id: `pay_late_${suffix}`,
+      amount: 1, currency: "INR", status: "processed",
+    });
+    assert.equal(excessiveRefund.status, 409);
+    refundState = await PaymentAttempt.findById(lateAttempt._id).lean();
+    assert.equal(refundState.refundedAmountPaise, 12500);
+    assert.equal(refundState.refunds.length, 2);
+
     // A delayed refund.created event cannot regress a processed refund.
     assert.equal((await sendRefundEvent("refund.created", "evt-refund-created-late", {
       ...refundTwo, status: "pending",
